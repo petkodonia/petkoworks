@@ -743,13 +743,13 @@ function execPaint(d, meta) {
     }).join('') + '</div>' : '<div class="muted small">부족 품목이 없습니다. 재고액 ' + money(st.총재고액) + '원</div>') + '</div>';
   html += '</div>';
 
-  /* 4) 팀장 일일업무 브리핑 */
-  html += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot" style="background:' + (br.완료 ? '#2E7D32' : '#B26A00') + '"></span>팀장 일일업무 브리핑' +
+  /* 4) 일일업무계획 */
+  html += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot" style="background:' + (br.완료 ? '#2E7D32' : '#B26A00') + '"></span>일일업무계획' +
     '<span class="chip ' + (br.완료 ? 'ok' : 'warn') + '" style="margin-left:auto">' +
     (br.완료 ? '완료 · ' + esc(br.작성자 || '') + ' ' + esc(String(br.완료시각 || '').substring(11, 16)) : (br.지연 ? '기준 ' + esc(br.기준시각) + ' 지남' : '기준 ' + esc(br.기준시각 || '07:40'))) + '</span></div>' +
     '<div class="muted small" style="margin-bottom:6px">' + esc(br.요약 || '자동 요약 없음') + '</div>' +
     (br.본문 ? '<div style="white-space:pre-wrap;line-height:1.55;font-size:14px;max-height:190px;overflow:auto">' + esc(br.본문) + '</div>'
-             : '<div class="muted">아직 오늘 브리핑이 등록되지 않았습니다. <a href="#/board">타임라인 보드</a>에서 작성하세요.</div>') +
+             : '<div class="muted" style="color:#C80808;font-weight:700">일일업무계획 미확정 — 근무 시작 전 반드시 확정하세요. <a href="#/board">근무표</a>에서 작성합니다.</div>') +
     '</div>';
 
   /* 5) 바로가기 */
@@ -783,7 +783,7 @@ function viewExec() {
   var rl = $('#exReload');
   if (rl) rl.onclick = function () { cacheBustAction('exec_home'); viewExec(); toast('새로 불러왔습니다'); };
   swr('exec_home', { date: state.date }, execPaint);
-  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
+  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 일일보고 */
   v170ExecLoad();
 }
 
@@ -795,8 +795,8 @@ var OFF_CODES = ['휴', '연차', '병가', '공가', '동원', '교육'];
 
 /* ---- 현장 플레이어 제외 (2026-12-09 사용자 지시) ----
  * 임원·총괄(지은석·천성욱·장진희·김영상)과 사무 부문(경영·경영지원·마케팅·운영기획)은
- * 현장 보드 타임라인과 배정 후보(칠판·대체·등원견·픽드랍)에서 뺀다.
- * 경영총괄 화면·조직도·GPS 출퇴근·인사평가·브리핑 작성 권한은 그대로 둔다. */
+ * 현장 보드 타임라인과 배정 후보(근무표·대체·등원견·픽드랍)에서 뺀다.
+ * 경영총괄 화면·조직도·GPS 출퇴근·인사평가·일일업무계획 작성 권한은 그대로 둔다. */
 var FIELD_OUT_IDS = { S001: 1, S002: 1, S012: 1, S018: 1 };
 var FIELD_OUT_PARTS = { '경영지원': 1, '마케팅': 1, '운영기획': 1 };
 var FIELD_OUT_TEAMS = { '경영': 1, '경영지원': 1, '운영': 1, '콘텐츠기획': 1 };
@@ -850,7 +850,7 @@ function viewBoard() {
 }
 
 
-/* ---- 팀장 일일업무 브리핑 ---- */
+/* ---- 일일업무계획 ---- */
 function briefAutoLines(a) {
   var out = [];
   a = a || {};
@@ -880,7 +880,7 @@ function briefAutoLines(a) {
 function briefCardHtml(d) {
   var br = d.briefing || {}, a = br.auto || {}, b = br.briefing || null;
   var done = !!br.완료;
-  var stamp = done ? ('완료 · ' + esc(b.작성자 || '') + ' ' + esc(tsLabel(b.완료시각))) : (br.지연 ? ('미완료 · 기준 ' + esc(br.기준시각 || '07:40') + ' 지남') : ('기준 ' + esc(br.기준시각 || '07:40')));
+  var stamp = done ? ('확정 · ' + esc(b.작성자 || '') + ' ' + esc(tsLabel(b.완료시각))) : ('미확정 — 근무 시작 전 확정하세요 · 기준 ' + esc(br.기준시각 || '07:40'));
   var chips = [];
   if (a.등원) {
     chips.push('<span class="chip">등원 ' + (a.등원.입실 + a.등원.예정) + ' · 유치원 ' + a.등원.유치원 + ' / 호텔 ' + a.등원.호텔 + '</span>');
@@ -894,20 +894,20 @@ function briefCardHtml(d) {
   (a.미배정 || []).forEach(function (m) { chips.push('<span class="chip bad">미배정 ' + esc(m.이름 || m.유형) + ' ' + esc(m.start || '') + '</span>'); });
 
   var h = '<div class="card" style="margin-bottom:12px;border-color:' + (done ? '#BFE3C8' : '#F3D9A4') + '">' +
-    '<div class="card-t"><span class="dot" style="background:' + (done ? '#2E7D32' : '#B26A00') + '"></span>팀장 일일업무 브리핑' +
+    '<div class="card-t"><span class="dot" style="background:' + (done ? '#2E7D32' : '#B26A00') + '"></span>일일업무계획' +
     '<span class="chip ' + (done ? 'ok' : 'warn') + '" style="margin-left:auto">' + stamp + '</span></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' + chips.join('') + '</div>' +
     '<div style="white-space:pre-wrap;line-height:1.55;font-size:14px;' + (done ? '' : 'color:var(--idle)') + '">' +
-    (b && b.본문 ? esc(b.본문) : '아직 오늘 브리핑이 등록되지 않았습니다.') + '</div>';
+    (b && b.본문 ? esc(b.본문) : '<b style="color:#C80808">일일업무계획 미확정 — 근무 시작 전 반드시 확정하세요.</b>') + '</div>';
   if (d.canLead) {
     h += '<details style="margin-top:8px"' + (done ? '' : ' open') + '>' +
-      '<summary class="small" style="cursor:pointer">브리핑 작성 · 수정</summary>' +
-      '<label class="f" style="margin-top:6px"><span class="l">브리핑 메모</span>' +
+      '<summary class="small" style="cursor:pointer">일일업무계획 작성 · 확정</summary>' +
+      '<label class="f" style="margin-top:6px"><span class="l">일일업무계획 메모</span>' +
       '<textarea id="brBody" rows="3" placeholder="오늘 등원·투약·주의 개체·인력 배치 전달사항">' + esc((b && b.본문) || '') + '</textarea></label>' +
       '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' +
       '<button class="btn sm" id="brAuto">자동 요약 불러오기</button>' +
       '<button class="btn sm" id="brSave">저장</button>' +
-      '<button class="btn sm primary" id="brDone">브리핑 완료</button></div>' +
+      '<button class="btn sm primary" id="brDone">일일업무계획 확정</button></div>' +
       '<div id="brTrain" class="v170-brtrain"></div></details>';
   }
   return h + '</div>';
@@ -936,13 +936,13 @@ function bindBrief(d) {
   };
   if (save) save.onclick = function () { briefSend(body.value, 'save'); };
   if (done) done.onclick = function () { briefSend(body.value, 'complete'); };
-  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
+  /* v1.7.0 — 일일업무계획 모달의 오늘의 훈련 지정 */
   if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
   function briefSend(text, op) {
-    if (op === 'complete' && !String(text || '').trim()) { toast('브리핑 내용을 입력해 주세요.'); return; }
+    if (op === 'complete' && !String(text || '').trim()) { toast('일일업무계획 내용을 먼저 입력해 주세요 — 확정은 내용이 있어야 됩니다.'); return; }
     api('briefing_save', { date: d.date, body: text, op: op }).then(function (r) {
       if (!r) return;
-      toast(op === 'complete' ? '브리핑 완료 · 크루 보드에 노출' : '브리핑 저장');
+      toast(op === 'complete' ? '일일업무계획 확정 · 크루 홈에 노출' : '일일업무계획 저장');
       var merged = Object.assign({}, window._board, { briefing: r });
       window._board = merged;
       $('#bBrief').innerHTML = briefCardHtml(merged);
@@ -951,16 +951,16 @@ function bindBrief(d) {
   }
 }
 
-/* ---- 칠판 6역할 근무표 (화이트보드 실물과 같은 요약 스트립) ---- */
+/* ---- 근무표 6역할 (화이트보드 실물과 같은 요약 스트립) ---- */
 function chalkStripHtml(d) {
   var c = d.칠판;
   if (!c) return '';
   var cyc = c.순환 || {};
   var done = c.확정 === '확정';
   var h = '<div class="chalk card' + (done ? ' chalk-done' : '') + '">' +
-    '<div class="card-t"><span class="dot" style="background:#1F1F1F"></span>칠판 6역할 근무표' +
+    '<div class="card-t"><span class="dot" style="background:#1F1F1F"></span>근무표' +
     (cyc.순환 ? '<span class="chip" title="화·수·목 밀어내기">화·수·목 <b>' + esc(cyc.순환) + '</b>' +
-      (cyc.앞팀 ? ' ' + esc(cyc.앞팀) + ' 풀타임 / ' + esc(cyc.뒤팀) + ' 오후' : '') + '</span>' : '') +
+      (cyc.앞팀 ? ' ' + esc(cyc.앞팀) + ' 08:00 / ' + esc(cyc.뒤팀) + ' 12:00 합류' : '') + '</span>' : '') +
     '<span class="chip ' + (done ? 'ok' : 'warn') + '" style="margin-left:auto">' + esc(c.확정) + '</span>' +
     (c.canEdit ? '<button class="btn sm" id="chalkConfirm">' + (done ? '확정 해제' : '확정') + '</button>' : '') +
     '</div><div class="chalk-grid">';
@@ -971,9 +971,9 @@ function chalkStripHtml(d) {
     var tag = local ? '<span class="chip warn tiny">' + (lst.running ? '저장 중' : '확인 필요') + '</span>'
       : (r.저장 ? '<span class="chip ok tiny">저장</span>' : (r.비움 ? '<span class="chip tiny">비움</span>' : '<span class="chip tiny">자동</span>'));
     h += '<div class="chalk-card' + (r.저장 || local ? ' saved' : '') + '" data-role="' + esc(r.역할) + '">' +
-      '<div class="chalk-h"><span>' + esc(r.아이콘) + ' ' + esc(r.역할) + '</span>' + tag +
+      '<div class="chalk-h"><span>' + esc(r.아이콘) + ' ' + esc(chalkName(r.역할)) + '</span>' + tag +
       (c.canEdit ? '<button class="chalk-add" data-role="' + esc(r.역할) + '" title="배정">＋</button>' : '') + '</div>' +
-      '<div class="chalk-hint">' + esc(r.안내 || '') + '</div>' +
+      '<div class="chalk-hint">' + esc(chalkHint(r.역할, r.안내)) + '</div>' +
       '<div class="chalk-people">' + ((items || []).length ? (function () {
         var all = items, shown = all.slice(0, 6);
         var out = shown.map(function (i) {
@@ -983,7 +983,9 @@ function chalkStripHtml(d) {
         }).join('');
         if (all.length > shown.length) out += '<span class="chalk-chip more">+' + (all.length - shown.length) + '</span>';
         return out;
-      })() : '<span class="muted small">미배정</span>') + '</div></div>';
+      })() : '<span class="muted small">' + (r.역할 === '전체근무'
+        ? (chalkHasPM(d) ? '오후합류 미배정 — 오후 출근조를 배정하세요' : '오후 합류 없음 — 전원 오전 출근')
+        : '미배정') + '</span>') + '</div></div>';
   });
   h += '</div>';
   var att = c.근태 || {};
@@ -993,7 +995,9 @@ function chalkStripHtml(d) {
     h += '<span class="chip tiny' + (att.지각 ? ' warn' : '') + '">근태 출근 ' + att.출근 + ' · 퇴근 ' + att.퇴근 +
       (att.지각 ? ' · 지각 ' + att.지각 : '') + '</span>';
   }
-  h += '<span class="muted small">' + (c.canEdit ? '칸의 ＋ 로 배정·수정 · 날짜마다 누적 저장' : '날짜별 실제 근무 기록') + '</span>';
+  h += '<span class="muted small">' + (c.canEdit
+    ? '오픈(오전 출근조)과 전체근무(오후 출근조)는 같은 사람을 넣을 수 없습니다 · ＋ 로 배정·수정'
+    : '날짜별 실제 근무 기록') + '</span>';
   return h + '</div></div>';
 }
 
@@ -1007,7 +1011,7 @@ function bindChalk(d) {
   if (cf) cf.onclick = function () {
     api('board_role', { date: d.date, op: 'confirm', on: c.확정 === '확정' ? '0' : '1' }).then(function (r) {
       if (!r) return;
-      toast(r.확정 === '확정' ? '칠판 확정 · ' + d.date : '확정 해제 · ' + d.date);
+      toast(r.확정 === '확정' ? '근무표 확정 · ' + d.date : '확정 해제 · ' + d.date);
       window._board = Object.assign({}, window._board, { 칠판: r });
       chalkRepaint();
     }).catch(function (e) { toast(e.message || '실패'); });
@@ -1139,7 +1143,7 @@ function chalkOtherRoles(d, role, sid) {
   chalkRoleList(d).forEach(function (r) {
     if (r.역할 === role) return;
     var items = chalkItemsFor(d, r.역할);
-    for (var i = 0; i < items.length; i++) if (items[i].staff_id === sid) { out.push(r.역할); break; }
+    for (var i = 0; i < items.length; i++) if (items[i].staff_id === sid) { out.push(chalkName(r.역할)); break; }
   });
   return out;
 }
@@ -1148,6 +1152,8 @@ function chalkOtherRoles(d, role, sid) {
 function chalkToggle(d, role, sid, name, on) {
   var st = chalkStateOf(d, role);
   if (on) {
+    var why = chalkShiftConflict(d, role, sid);
+    if (why) { toast(why); chalkModalSync(d, role); return; }
     if (st.items[sid]) return;
     st.items[sid] = { staff_id: sid, 이름: name, 구분: '' };
   } else {
@@ -1208,14 +1214,16 @@ function chalkFlush(d, role) {
   step();
 }
 
-function cmRow(x, checked, roles) {
+function cmRow(x, checked, roles, block) {
   var meta = [(x.팀 || x.파트 || ''), (x.직급군 || '')].filter(Boolean).join(' · ');
   var time = x.코드 ? (x.코드 + ' ' + (x.시작 || '') + (x.종료 ? '~' + x.종료 : '')) : (x.휴무 ? (x.코드 || '휴무') : (x.기본근무 || ''));
-  return '<label class="cm-row' + (checked ? ' on' : '') + '" data-sid="' + esc(x.staff_id) + '">' +
-    '<input type="checkbox" class="cm-ck" data-sid="' + esc(x.staff_id) + '" data-name="' + esc(x.이름) + '"' + (checked ? ' checked' : '') + '>' +
+  var lock = !!block && !checked;
+  return '<label class="cm-row' + (checked ? ' on' : '') + (block ? ' cm-block' : '') + '" data-sid="' + esc(x.staff_id) + '"' + (block ? ' title="' + esc(block) + '"' : '') + '>' +
+    '<input type="checkbox" class="cm-ck" data-sid="' + esc(x.staff_id) + '" data-name="' + esc(x.이름) + '"' + (checked ? ' checked' : '') + (lock ? ' disabled' : '') + '>' +
     '<span class="cm-name">' + esc(x.표시 || x.이름) + '</span>' +
     '<span class="cm-meta">' + esc(meta) + '</span>' +
     '<span class="cm-time">' + esc(time) + '</span>' +
+    (block ? '<span class="cm-block-tag">' + esc(block) + '</span>' : '') +
     (roles && roles.length ? '<span class="cm-roles">' + esc(roles.join('·')) + '</span>' : '') +
     '</label>';
 }
@@ -1243,13 +1251,22 @@ function chalkModalSync(d, role) {
 function chalkRoleModal(d, role) {
   var r = chalkRoleOf(d, role);
   var crew = chalkCrew(d);
+  function roleBlock(x) {
+    var st0 = chalkStartMin(x.시작);
+    if (st0 === null) return '';
+    if (role === '오픈' && st0 >= CHALK_PM_MIN) return '오후 출근조 — 오픈 불가';
+    if (role === '전체근무' && st0 < CHALK_PM_MIN) return '오전 출근조 — 전체근무 제외';
+    return '';
+  }
   CHALK_MODAL = { date: d.date, role: role };
   if (CHALK_SHOWALL[role] === undefined) CHALK_SHOWALL[role] = false;
-  var h = '<h3>' + esc(r.아이콘 || '') + ' ' + esc(role) + ' · ' + esc(d.date) + '(' + esc(d.요일 || weekdayKo(d.date)) + ')</h3>' +
+  var h = '<h3>' + esc(r.아이콘 || '') + ' ' + esc(chalkName(role)) + ' · ' + esc(d.date) + '(' + esc(d.요일 || weekdayKo(d.date)) + ')</h3>' +
     '<div class="cm-head"><span class="muted small" id="cmMode"></span><span style="flex:1"></span>' +
     '<button class="btn sm ghost" id="cmAll">' + (CHALK_SHOWALL[role] ? '기본만' : '전체 보기') + '</button></div>' +
     '<div class="cm-list" id="cmList"></div>' +
-    '<div class="cm-note">' + esc(r.안내 || '') + ' · 배정은 이 날짜에만 쌓입니다 · 퇴사·퇴사예정자는 목록에서 제외됩니다.</div>' +
+    '<div class="cm-note">' + esc(chalkHint(role, r.안내)) +
+    ((role === '오픈' || role === '전체근무') ? ' · <b>오전 출근조와 오후 출근조는 같은 사람을 넣을 수 없습니다.</b>' : '') +
+    ' · 배정은 이 날짜에만 쌓입니다 · 퇴사·퇴사예정자는 목록에서 제외됩니다.</div>' +
     '<div class="foot"><span class="cm-state" id="cmState"></span><button class="btn primary" id="cmDone">완료</button></div>';
   var m = modal(h);
   m.querySelector('#cmDone').onclick = closeModal;
@@ -1273,7 +1290,9 @@ function chalkRoleModal(d, role) {
     var html = '';
     if (!crew.list.length) html += '<div class="empty">' + (crew.mode === '근무표' ? '이 날짜 근무표에 근무자가 없습니다.' : '이 날짜 근무요일에 해당하는 크루가 없습니다.') + '</div>';
     var isHospital = (role === '병원' || isSplitRole(role));
-    html += crew.list.filter(function (x) { return !(isHospital && chalkSkipStaff(x)); }).map(function (x) { return cmRow(x, !!set[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('');
+    html += crew.list.filter(function (x) { return !(isHospital && chalkSkipStaff(x)); }).map(function (x) {
+      return cmRow(x, !!set[x.staff_id], chalkOtherRoles(d, role, x.staff_id), roleBlock(x));
+    }).join('');
     if (CHALK_SHOWALL[role]) {
       var extra = crew.off.concat(crew.rest);
       html += '<div class="cm-sec">휴무·미근무 ' + extra.length + '명</div>';
@@ -1455,14 +1474,14 @@ function boardBodyRepaint() {
 }
 
 /* ================= 타임테이블 보드 (07:30~21:30) =================
- * 행 = 오늘 근무자, 가로축 = 시간. 출근~퇴근 바 위에 칠판 6역할과 시간대별 업무 블록을
+ * 행 = 오늘 근무자, 가로축 = 시간. 출근~퇴근 바 위에 근무표 역할과 시간대별 업무 블록을
  * 색으로 올린다. 블록/빈 칸을 누르면 바로 그 자리에서 담당을 바꾼다(팝업은 0ms). */
 var TT_START = 450, TT_END = 1290;   // 07:30 ~ 21:30
 var TT_PPM = 1.15;                    // 1분당 픽셀
 var TT_ROLE_ANCHOR = { '병원오픈': 540, '병원마감': 1200, '오픈': 450, '오픈픽업': 510, '병원': 540, '전체근무': 720, '마감': 1230, '마감픽업': 1275 };
 var TT_ROLE_COLOR = { '병원오픈': '#8E0B2B', '병원마감': '#A8163A', '병원': '#8E0B2B', '오픈': '#C98A00', '오픈픽업': '#2B4C7E', '전체근무': '#4F4F4F', '마감': '#6A4C93', '마감픽업': '#2B4C7E' };
 
-/* ---- 칠판 역할 표시 — 병원은 '병원 오픈 · 병원 마감'으로 나눠 보여준다 ----
+/* ---- 근무표 역할 표시 — 병원은 '병원 오픈 · 병원 마감'으로 나눠 보여준다 ----
  * 저장은 백엔드 규격을 그대로 쓴다: 역할='병원' + 구분='오픈'/'마감'.
  * (백엔드 CHALK_ROLES 6역할에 '병원오픈/병원마감'을 새로 넣지 않고도 화면에서 분리) */
 var CHALK_SPLIT = {
@@ -1472,10 +1491,53 @@ var CHALK_SPLIT = {
 function isSplitRole(role) { return !!CHALK_SPLIT[role]; }
 function saveRoleOf(role) { return CHALK_SPLIT[role] ? CHALK_SPLIT[role].base : role; }
 function saveGuOf(role) { return CHALK_SPLIT[role] ? CHALK_SPLIT[role].구분 : ''; }
+
+/* v1.7.1 — 화면에 보이는 역할 이름·설명. 저장 키(오픈픽업·전체근무·마감픽업)는 그대로 둔다.
+ * 오픈 = 오전 출근조(08:00) · 전체근무 = 오후합류해 업무 전반을 맡는 오후 출근조 — 같은 사람을 양쪽에 넣을 수 없다. */
+var CHALK_NAME = { '오픈픽업': '등원운행', '마감픽업': '하원운행' };
+var CHALK_HINT = {
+  '병원오픈': '병원 오픈 담당',
+  '병원마감': '병원 마감 담당',
+  '오픈': '오전 출근조 (08:00 · 오후 전체근무와 중복 배정 금지)',
+  '오픈픽업': '오전 픽업',
+  '전체근무': '오후합류 (12시~마감)',
+  '마감': '',
+  '마감픽업': '오후·저녁 드랍'
+};
+function chalkName(role) { return CHALK_NAME[role] || role || ''; }
+function chalkHint(role, fallback) { return CHALK_HINT.hasOwnProperty(role) ? CHALK_HINT[role] : (fallback || ''); }
+/** 11:00 이후 출근 = 오후 출근조. (케M 12:00 · 책M 11:40) */
+var CHALK_PM_MIN = 660;
+function chalkStartMin(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+/** 오전 출근조(오픈) ↔ 오후 출근조(전체근무) 중복 금지 — 막아야 하면 사유 문구를 돌려준다. */
+function chalkShiftConflict(d, role, sid) {
+  var c = chalkCrew(d).byId[sid] || {};
+  var st = chalkStartMin(c.시작);
+  if (st === null) return '';
+  if (role === '오픈' && st >= CHALK_PM_MIN) return '오후 출근조(' + (c.시작 || '12:00') + ')는 오픈(오전 출근조)에 넣을 수 없습니다 — 오전조·오후조는 겹치지 않습니다.';
+  if (role === '전체근무' && st < CHALK_PM_MIN) return '오전 출근조(' + (c.시작 || '08:00') + ')는 전체근무(오후 출근조)에 넣을 수 없습니다 — 오전조·오후조는 겹치지 않습니다.';
+  return '';
+}
+/** 오후 합류가 있는 날인지 — 없으면 빈 전체근무는 미배정이 아니다. */
+function chalkHasPM(d) {
+  var staff = ((d || window._board || {}).staff) || [], hit = false;
+  staff.forEach(function (s) { var m = chalkStartMin(s.시작); if (m !== null && m >= CHALK_PM_MIN) hit = true; });
+  return hit;
+}
+/** 빈 역할 수 — 오후 합류가 없는 날의 전체근무는 빈 역할로 세지 않는다. */
+function chalkEmptyRoles(d) {
+  var ch = (d || {}).칠판 || {}, pm = chalkHasPM(d), n = 0;
+  (ch.roles || []).forEach(function (r) {
+    if ((r.items || []).length) return;
+    if (r.역할 === '전체근무' && !pm) return;
+    n++;
+  });
+  return n;
+}
 /* 대표원장(장진희)·임원·사무 부문은 현장 역할 후보에서 뺀다 (2026-12-09 사용자 지시). */
 function chalkSkipStaff(x) { return fieldOutStaff(x) || (x && (x.staff_id === 'S012' || x.이름 === '장진희')); }
 
-/** 화면에 그릴 칠판 역할 목록 — 병원 하나를 병원오픈·병원마감 둘로 펼친다. */
+/** 화면에 그릴 근무표 역할 목록 — 병원 하나를 병원오픈·병원마감 둘로 펼친다. */
 function chalkRoleList(d) {
   var out = [];
   (((d || {}).칠판 || {}).roles || []).forEach(function (r) {
@@ -1517,7 +1579,7 @@ function staffDisp(s, d) {
   return m ? n + '(' + m[1] + ')' : n;
 }
 
-/* 칠판 칩의 이름 — staff_id 가 있으면 직원 탭의 성 포함 풀네임을 쓴다.
+/* 근무표 칩의 이름 — staff_id 가 있으면 직원 탭의 성 포함 풀네임을 쓴다.
  * 동명이인(김은빈 S005/S028)은 호칭 괄호로 구분해 '김은빈(수의)'까지 보여 준다. */
 function chalkDisp(i, d) {
   i = i || {};
@@ -1567,7 +1629,7 @@ function boardTimelineHtml(d) {
   var legend = '<div class="tt-legend"><span><i style="background:#C80808"></i>케어</span><span><i style="background:#E51B54"></i>훈련</span>' +
     '<span><i style="background:#2E86AB"></i>아쿠아</span><span><i style="background:#6A4C93"></i>재활</span>' +
     '<span><i style="background:#B5651D"></i>살롱</span><span><i style="background:#8E0B2B"></i>진료</span>' +
-    '<span class="tt-dim">역할 배지는 칠판 6역할(시작 기준)</span></div>';
+    '<span class="tt-dim">역할 배지는 근무표 역할(시작 기준) · 오픈(오전 출근조)과 전체근무(오후 출근조)는 겹치지 않습니다</span></div>';
   return '<div class="tt-wrap"><div class="tt-scroll">' +
     '<div class="tt-pin">' + head + '</div>' + body + '</div></div>' + legend +
     '<div class="muted small" style="margin-top:6px">' + (crew.mode === '근무표' ? '근무표 기준' : '근무표 없음 · 근무요일 기준') +
@@ -1593,7 +1655,7 @@ function ttRowHtml(d, st, roles, totalW) {
     if (anchor === undefined) anchor = (s !== null ? s : TT_START);
     if (s !== null && anchor < s) anchor = s;
     return '<span class="tt-role" style="left:' + ttX(anchor) + 'px;top:' + (2 + (i % 3) * 15) + 'px;background:' + (TT_ROLE_COLOR[r.역할] || '#4F4F4F') + '"' +
-      ' title="' + esc('칠판 역할 · ' + r.역할 + (r.구분 && !isSplitRole(r.역할) ? ' ' + r.구분 : '') + ' (시간 미지정)') + '">' + esc(r.아이콘) + esc(r.역할) + '</span>';
+      ' title="' + esc('근무표 역할 · ' + chalkName(r.역할) + (r.구분 && !isSplitRole(r.역할) ? ' ' + r.구분 : '') + ' (시간 미지정)') + '">' + esc(r.아이콘) + esc(chalkName(r.역할)) + '</span>';
   }).join('');
   var empty = '';
   for (var h = 480; h < 1260; h += 120) {
@@ -1633,10 +1695,10 @@ function ttSlotSheet(d, staffId, min) {
   var hhmm = pad2(Math.floor(min / 60)) + ':' + pad2(min % 60);
   var roles = ['병원오픈', '병원마감', '오픈', '오픈픽업', '전체근무', '마감', '마감픽업'];
   var h = '<h3>' + esc(hhmm) + ' · ' + esc(who) + '</h3>' +
-    '<div class="muted small" style="margin-bottom:10px">칠판 역할을 골라 담당을 배정합니다.</div>' +
+    '<div class="muted small" style="margin-bottom:10px">근무표 역할을 골라 담당을 배정합니다. 오픈(오전 출근조)과 전체근무(오후 출근조)는 겹치지 않습니다.</div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap">' +
     roles.map(function (r) {
-      return '<button class="btn sm" data-role="' + esc(r) + '">' + esc((TT_ICON[r] || '') + ' ' + r) + '</button>';
+      return '<button class="btn sm" data-role="' + esc(r) + '">' + esc((TT_ICON[r] || '') + ' ' + chalkName(r)) + '</button>';
     }).join('') + '</div>' +
     '<div class="cm-note">시간대별 업무(픽업·훈련·4슬롯·휴게)는 <a href="#/training-plan">훈련·휴게 배정</a>에서 넣습니다.</div>' +
     '<div class="foot"><button class="btn ghost" id="ttX">닫기</button></div>';
@@ -2247,7 +2309,7 @@ function admitConfirmRun() {
       '<div class="small" style="margin:8px 0">' + esc(brief) + '</div>' +
       '<div style="margin:10px 0">픽드랍 시스템으로 넘어가 <b>1호차·2호차 자동 루트 설정</b>을 실행할까요?</div>' +
       '<div class="muted small">실행하면 1.5km 이내는 1·2호차에 나눠 배정하고, 초과분은 우주펫 위탁으로 넘깁니다. ' +
-      '운행 담당자(오픈픽업·마감픽업)에게 알림이 갑니다.</div>' +
+      '운행 담당자(등원운행·하원운행)에게 알림이 갑니다.</div>' +
       '<div class="foot"><button class="btn" id="rtNo">나중에</button><button class="btn primary" id="rtYes">자동 루트 설정 실행</button></div>');
     var no = m.querySelector('#rtNo'), yes = m.querySelector('#rtYes');
     if (no) no.onclick = function () { closeModal(); };
@@ -2273,7 +2335,7 @@ function admitRouteRun() {
       return '<div class="list-item"><div style="flex:1"><b>' + esc(rd.이름) + '</b> <span class="muted small">대상 ' +
         (rd.대상 || 0) + '곳</span><div class="small">' + esc(parts.join(' / ') || '대상 없음') + '</div></div></div>';
     }).join('');
-    var who = (r.알림 && r.알림.받는사람 && r.알림.받는사람.length) ? r.알림.받는사람.join(', ') : '운행 담당자 미지정(칠판에 오픈픽업·마감픽업 없음)';
+    var who = (r.알림 && r.알림.받는사람 && r.알림.받는사람.length) ? r.알림.받는사람.join(', ') : '운행 담당자 미지정 — 근무표에 등원운행·하원운행 담당이 없습니다';
     var m = modal('<h3>자동 루트 설정 완료</h3>' +
       '<div class="muted">' + esc(dateKo(ADMIT.date)) + ' · 배정 ' + (r.배정 || 0) + '건 · 우주펫 ' + (r.우주펫 || 0) + '건</div>' +
       '<div class="card" style="margin:8px 0;padding:8px">' + (lines || '<div class="empty">배정할 대상이 없습니다.</div>') + '</div>' +
@@ -5246,7 +5308,7 @@ function viewFormClose() {
 }
 
 /* 25. 내 업무 — v1.6.11 맡은 임무·직무·등급별 필터 (지시 #19578)
- *   칠판에서 맡은 역할(오픈픽업·마감·마감픽업·병원 등) + 파트/부서 + 사원등급에 맞는
+ *   근무표에서 맡은 역할(등원운행·마감·하원운행·병원 등) + 파트/부서 + 사원등급에 맞는
  *   할일만 보여 준다. 경영진은 현장 할일 대신 경영총괄·승인대기 요약만. */
 function viewTasks() {
   var v = $('#view');
@@ -5273,10 +5335,10 @@ function viewTasks() {
     if (d.exec) {
       chips = '<span class="chip">경영진 · 현장 업무 제외</span>';
     } else {
-      (fl.칠판 || []).forEach(function (r) { chips += '<span class="chip pink">' + esc(r) + '</span>'; });
+      (fl.칠판 || []).forEach(function (r) { chips += '<span class="chip pink">' + esc(chalkName(r)) + '</span>'; });
       if (fl.파트) chips += '<span class="chip">' + esc(fl.파트) + (fl.팀 ? ' · ' + esc(fl.팀) : '') + '</span>';
       if (fl.등급) chips += '<span class="chip">' + esc(fl.등급) + (fl.직급군 ? ' · ' + esc(fl.직급군) : '') + '</span>';
-      if (!(fl.칠판 || []).length) chips += '<span class="chip">오늘 칠판 역할 없음 → 직무 기준</span>';
+      if (!(fl.칠판 || []).length) chips += '<span class="chip">오늘 근무표 역할 없음 → 직무 기준</span>';
     }
     var html = '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>보이는 기준' +
       '<span class="muted small" style="margin-left:auto">' + esc(fl.이름 || '') + '</span></div>' +
@@ -7855,7 +7917,7 @@ var V161_MANUAL = [
   { id: 'manual-exec', title: '경영총괄 · 펫코포탈', icon: '📊', link: '#/exec',
     desc: '오늘 매출·등원·픽드랍·미결제·특이사항·영상 검수·연차를 한 화면에서 보는 경영 요약입니다.',
     why: '현장은 화면을 여러 번 오갈 시간이 없습니다. 의사결정에 필요한 숫자만 먼저 보여 주고, 누르면 해당 화면으로 바로 들어가게 설계했습니다.',
-    use: ['상단 KPI에서 오늘 등원·매출·미결제·픽드랍 진행을 확인합니다.', '특이사항·검수 대기 카드에서 바로 처리 화면으로 이동합니다.', '브리핑 문장은 07:30 자동 생성분과 같은 기준입니다.'] },
+    use: ['상단 KPI에서 오늘 등원·매출·미결제·픽드랍 진행을 확인합니다.', '특이사항·검수 대기 카드에서 바로 처리 화면으로 이동합니다.', '일일업무계획 문장은 07:30 자동 생성분과 같은 기준입니다.'] },
   { id: 'manual-board', title: '타임라인 · 집중훈련/교대휴게', icon: '◧', link: '#/board',
     desc: '아이별 하루 흐름과 선생님 근무를 시간축으로 보여 주고, 집중훈련과 교대 휴게·영상검토/발송 슬롯을 구분해 배정합니다.',
     why: '촬영은 집중훈련 때 몰아서 하고, 편집·승인 요청은 휴게·검토 시간에 하도록 분리하면 촬영 품질과 발송 속도가 함께 올라갑니다.',
@@ -7920,14 +7982,18 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.1', date: '2026-12-09', items: [
+    '근무표 역할명 정비 — 오픈픽업→등원운행 · 마감픽업→하원운행 (전체근무는 그대로)',
+    '오전 출근조(오픈)와 오후 출근조(전체근무) 중복 배정 금지 — 화면 잠금 + 서버 검증',
+    '팀장 브리핑 → 일일업무계획 명칭 통일', '김수진 직위 표기 수정(실장→수의테크니션)'] },
   { v: '1.7.0', date: '2026-12-09', items: [
     '직군·역할별 첫 화면 — 크루 #/home · 팀장 #/lead · 메디컬 #/medical-home · 경영 #/exec',
-    '당일 칠판 임무 → 자동 섹터 내비게이터(오픈픽업·마감픽업 → 현장 운행)',
-    '크루 홈 — 하루 일과 브리핑 · 전체/내 타임테이블 · 내 담당견 카드 · 특이사항 노티',
-    '팀장 홈 — 미처리 큐(칠판·등원·픽드랍·훈련·검토) + 업무보고 분리',
-    '메디컬 홈 — 당일 브리핑 · 투약 대상 · 수의 테크니션 교대 인수인계서',
-    '경영 홈 — 팀장 미처리 점검 · 출퇴근 현황 · 보고 제출/열람 · 대표 보고 브리핑 자동 생성',
-    '오늘의 훈련 지정(경영 주간 테마 → 팀장 브리핑 기본값) + 시뮬레이션 학습 카드',
+    '당일 근무표 임무 → 자동 섹터 내비게이터(등원운행·하원운행 → 현장 운행)',
+    '크루 홈 — 일일업무계획 · 전체/내 타임테이블 · 내 담당견 카드 · 특이사항 노티',
+    '팀장 홈 — 미처리 큐(근무표·등원·픽드랍·훈련·검토) + 업무보고 분리',
+    '메디컬 홈 — 일일업무계획 · 투약 대상 · 수의 테크니션 교대 인수인계서',
+    '경영 홈 — 팀장 미처리 점검 · 출퇴근 현황 · 보고 제출/열람 · 대표 보고 일일보고 자동 생성',
+    '오늘의 훈련 지정(경영 주간 테마 → 일일업무계획 기본값) + 시뮬레이션 학습 카드',
     '🎓 훈련 가이드 페이지 — 테마별 시범 영상 등록·단계 설명·15초 팁·미니 퀴즈',
     '등원견 소지품(약·용품·멍바디노트) 픽업 수령 → 드랍 인계 체크',
     '펫코 공식 BGM 4곡 — 편집 모달 선택·미리듣기·영상 내보내기 믹싱'] },
@@ -10948,6 +11014,8 @@ var SCH_ROLES = [
   { 역할: '전체근무', 아이콘: '👥' }, { 역할: '마감', 아이콘: '🔒' },
   { 역할: '마감픽업', 아이콘: '🌙' }, { 역할: '병원', 아이콘: '🏥' }
 ];
+/** 배치 팔레트에 보이는 이름 — 저장 키는 그대로. */
+function schRoleLabel(r) { return chalkName(r) + (r === '전체근무' ? ' · 오후합류' : ''); }
 var SCH_OFF = ['휴', '연차', '병가', '공가', '동원', '교육'];
 
 function schWeekStart(d) {
@@ -11053,7 +11121,7 @@ function schPaint() {
   var days = d.days || [];
   var people = schPeople();
   var html = '';
-  /* 날짜별 칠판 6역할 요약 */
+  /* 날짜별 근무표 역할 요약 */
   html += '<div class="sch-chalk" id="schChalk">';
   days.forEach(function (day) {
     var items = (d.칠판 || {})[day] || [];
@@ -11065,11 +11133,11 @@ function schPaint() {
     });
     var label = (+day.substring(8, 10)) + '(' + weekdayKo(day) + ')';
     var body = Object.keys(byRole).map(function (k) {
-      return '<span class="chk"><b>' + esc(k) + '</b> ' + esc(byRole[k].join('·')) + '</span>';
+      return '<span class="chk"><b>' + esc(chalkName(k)) + '</b> ' + esc(byRole[k].join('·')) + '</span>';
     }).join('');
     html += '<div class="sch-chalk-day' + (day === todayStr() ? ' today' : '') + '"><div class="d">' + esc(label) + '</div>' +
       v170SchThemeHtml(day) +
-      (body || '<span class="muted small">칠판 미배정</span>') + '</div>';
+      (body || '<span class="muted small">근무표 미배정</span>') + '</div>';
   });
   html += '</div>';
   /* 직원 × 날짜 매트릭스 */
@@ -11166,9 +11234,9 @@ function schPalette(keys) {
     '<div class="grid g4" id="schCode">' + (d.codes || []).map(function (c) {
       return '<button class="chip" data-code="' + esc(c.code) + '" style="justify-content:center;background:' + c.색상 + ';color:#fff">' + esc(c.code) + '</button>';
     }).join('') + '</div>' +
-    '<div class="muted small" style="margin:12px 0 4px">칠판 역할 빠른 배정 (선택한 날짜에 역할만 넣기)</div>' +
+    '<div class="muted small" style="margin:12px 0 4px">근무표 역할 빠른 배정 (선택한 날짜에 역할만 넣기 · 오픈=오전 출근조 / 전체근무=오후 출근조)</div>' +
     '<div class="grid g3" id="schRole">' + SCH_ROLES.map(function (x) {
-      return '<button class="chip" data-role="' + esc(x.역할) + '" style="justify-content:center">' + x.아이콘 + ' ' + esc(x.역할) + '</button>';
+      return '<button class="chip" data-role="' + esc(x.역할) + '" style="justify-content:center">' + x.아이콘 + ' ' + esc(schRoleLabel(x.역할)) + '</button>';
     }).join('') + '</div>' +
     '<div class="row" style="margin-top:12px"><button class="btn ghost" id="schX">닫기</button>' +
     '<button class="btn" id="schBlank">비우기</button></div>');
@@ -11192,7 +11260,7 @@ function schPalette(keys) {
   };
 }
 
-/** 칠판 역할 배정 — 날짜마다 1회 호출(선택한 직원). */
+/** 근무표 역할 배정 — 날짜마다 1회 호출(선택한 직원). */
 function schApplyRole(role, keys) {
   var byDate = {};
   keys.forEach(function (k) {
@@ -11204,7 +11272,7 @@ function schApplyRole(role, keys) {
   function next() {
     if (i >= dates.length) {
       closeModal();
-      toast('칠판 ' + role + ' · ' + dates.length + '일 배정');
+      toast('근무표 ' + chalkName(role) + ' · ' + dates.length + '일 배정');
       schLoad();
       return;
     }
@@ -11710,7 +11778,7 @@ function v170TodayDogs(admit, board) {
   return out;
 }
 
-/* ---------------- 훈련 지정 UI (팀장 홈 · 브리핑 카드 공용) ---------------- */
+/* ---------------- 훈련 지정 UI (팀장 홈 · 일일업무계획 카드 공용) ---------------- */
 
 function v170TrainState(date) {
   if (!V170_TRAIN_ST || V170_TRAIN_ST.date !== date) {
@@ -11754,7 +11822,7 @@ function v170TrainCardHtml(st, opts) {
     '<input type="text" data-train-trainer="1" value="' + esc(plan.trainer || '') + '" placeholder="예: 진인후 · 미지정이면 비워 두세요"></label>' +
     '<label class="f" style="flex:1;margin:0"><span class="l">오늘 테마</span>' +
     '<input type="text" data-train-theme="1" value="' + esc(plan.theme || '') + '" placeholder="주간 테마 그대로"></label></div>' +
-    '<label class="f"><span class="l">브리핑 메모(선택)</span>' +
+    '<label class="f"><span class="l">일일업무계획 메모(선택)</span>' +
     '<input type="text" data-train-memo="1" value="' + esc(plan.memo || '') + '" placeholder="예: 1시 이후 실내 훈련, 간식 사용"></label>';
 
   var dogs = st.dogs || [];
@@ -11850,7 +11918,7 @@ function v170TrainDogModal(st, dogId, done) {
   };
 }
 
-/** 브리핑 본문에 붙일 훈련 한 줄. */
+/** 일일업무계획 본문에 붙일 훈련 한 줄. */
 function v170TrainBriefLine(st) {
   var plan = st && st.plan;
   if (!plan) return '';
@@ -11927,8 +11995,8 @@ function v170BelongBox(stage, dog, opt) {
   V170_BEL.items = base.slice();
   var title = stage === '드랍' ? '🎒 소지품 인계 확인' : '🎒 소지품 수령';
   var hint = stage === '드랍'
-    ? (base.length ? '픽업 때 받은 소지품입니다. 보호자에게 모두 인계하고 체크하세요.' : '픽업 기록이 없습니다. 실제 인계한 소지품을 체크하세요.')
-    : '아이에게서 받은 소지품을 체크하세요. (약·용품·멍바디노트)';
+    ? (base.length ? '픽업 때 받은 소지품입니다. 보호자에게 하나도 빠짐없이 인계하고 체크하세요.' : '픽업 기록이 없습니다. 실제로 인계한 소지품을 빠짐없이 체크하세요.')
+    : '아이에게서 받은 소지품을 빠짐없이 체크하세요. (약·용품·멍바디노트)';
   var h = '<div class="v170-bel" id="pdBelong">' +
     '<div class="v170-bel-h">' + title + '<span class="muted small" data-bel-count="1"></span></div>' +
     '<div class="muted small" style="margin-bottom:6px">' + esc(hint) + '</div>' +
@@ -11940,7 +12008,7 @@ function v170BelongBox(stage, dog, opt) {
     '<div class="row" style="gap:6px;margin-top:6px">' +
     '<input type="text" data-bel-memo="1" placeholder="기타 (하네스, 여벌패드 등)" style="flex:1">' +
     '<button type="button" class="btn sm" data-bel-add="1">추가</button></div>' +
-    '<div class="v170-bel-warn" data-bel-warn="1" hidden>픽업 때 받은 소지품을 모두 인계 체크해야 완료할 수 있습니다.</div>' +
+    '<div class="v170-bel-warn" data-bel-warn="1" hidden>인계 체크가 빠졌습니다 — 픽업 때 받은 소지품을 모두 체크해야 완료할 수 있습니다.</div>' +
     '</div>';
   return h;
 }
@@ -12137,7 +12205,7 @@ function v170GuideBind(root) {
 /* ============================================================================
  * v1.7.0 — 직군·역할별 첫 화면 (크루 / 팀장 / 수의테크니션)
  *  · 로그인 직후 기본 진입: 경영지원 #/exec · 메디컬 #/medical-home · 팀장 #/lead · 크루 #/home
- *  · 오늘 칠판 임무 → 자동 섹터 내비게이터(최상단)
+ *  · 오늘 근무표 임무 → 자동 섹터 내비게이터(최상단)
  * ========================================================================== */
 
 function v170Role(u) {
@@ -12156,7 +12224,7 @@ function v170HomeHash(u) {
   return k === 'exec' ? '#/exec' : k === 'medical' ? '#/medical-home' : k === 'lead' ? '#/lead' : '#/home';
 }
 
-/** 오늘 내 칠판 역할 — staff_id 로 찾는다(이름 중복 방지). */
+/** 오늘 내 근무표 역할 — staff_id 로 찾는다(이름 중복 방지). */
 function v170MyChalk(board) {
   var me = state.user || {}, out = [];
   var roles = (board && board.칠판 && board.칠판.roles) || [];
@@ -12170,23 +12238,23 @@ function v170MyChalk(board) {
 
 var V170_ROLE_NAV = {
   '오픈': { icon: '🌅', label: '오픈 체크리스트', href: '#/report-form/close', tone: 'primary' },
-  '오픈픽업': { icon: '🚐', label: '오픈픽업 · 현장 운행', href: '#/pickdrop/driver', tone: 'primary' },
-  '전체근무': { icon: '◧', label: '타임라인 보드', href: '#/board', tone: '' },
+  '오픈픽업': { icon: '🚐', label: '등원운행 · 현장 운행', href: '#/pickdrop/driver', tone: 'primary' },
+  '전체근무': { icon: '◧', label: '전체근무 · 오후합류', href: '#/board', tone: '' },
   '마감': { icon: '🌙', label: '마감 체크리스트', href: '#/report-form/close', tone: 'primary' },
-  '마감픽업': { icon: '🚐', label: '마감픽업 · 현장 운행', href: '#/pickdrop/driver', tone: 'primary' },
+  '마감픽업': { icon: '🚐', label: '하원운행 · 현장 운행', href: '#/pickdrop/driver', tone: 'primary' },
   '병원': { icon: '🏥', label: '병원 · 메디컬 인수인계', href: '#/medical-home', tone: 'primary' }
 };
 
-/** 자동 섹터 내비게이터 — 당일 칠판 임무 + 촬영·내 업무. */
+/** 자동 섹터 내비게이터 — 당일 근무표 임무 + 촬영·내 업무. */
 function v170NavHtml(board) {
   var roles = v170MyChalk(board);
   var h = '<div class="v170-nav card">' +
     '<div class="v170-nav-h"><span class="v170-nav-k">오늘 내 임무</span>' +
     (roles.length ? roles.map(function (r) {
-      return '<span class="v170-badge">' + esc((V170_ROLE_NAV[r.역할] || {}).icon || '•') + ' ' + esc(r.역할) +
+      return '<span class="v170-badge">' + esc((V170_ROLE_NAV[r.역할] || {}).icon || '•') + ' ' + esc(chalkName(r.역할)) +
         (r.구분 ? ' <i>' + esc(r.구분) + '</i>' : '') + '</span>';
-    }).join('') : '<span class="v170-badge none">칠판 임무 없음</span>') +
-    '<span class="spacer"></span><a class="muted small" href="#/board">칠판 전체</a></div>' +
+    }).join('') : '<span class="v170-badge none">오늘 근무표 임무 없음</span>') +
+    '<span class="spacer"></span><a class="muted small" href="#/board">근무표 전체</a></div>' +
     '<div class="v170-nav-b">';
   var seen = {};
   roles.forEach(function (r) {
@@ -12257,14 +12325,14 @@ function v170HomeBrief(d) {
   if (a.미배정 && a.미배정.length) chips.push('<span class="chip warn">미배정 ' + a.미배정.length + '</span>');
   var mine = v170MyChalk(d);
   var h = '<div class="card v170-brief" style="border-color:' + (done ? '#BFE3C8' : '#F3D9A4') + '">' +
-    '<div class="card-t"><span class="dot" style="background:' + (done ? '#2E7D32' : '#B26A00') + '"></span>오늘의 하루 일과 브리핑' +
+    '<div class="card-t"><span class="dot" style="background:' + (done ? '#2E7D32' : '#B26A00') + '"></span>일일업무계획' +
     '<span class="chip ' + (done ? 'ok' : 'warn') + '" style="margin-left:auto">' +
-    (done ? '팀장 브리핑 완료 · ' + esc(tsLabel(b && b.완료시각)) : '기준 ' + esc(br.기준시각 || '07:40')) + '</span></div>' +
+    (done ? '확정 · ' + esc(tsLabel(b && b.완료시각)) : '미확정 — 근무 시작 전 확정하세요') + '</span></div>' +
     (mine.length ? '<div class="v170-myr">내 임무 ' + mine.map(function (r) {
-      return '<span class="chip mini pink">' + esc(r.역할) + '</span>';
+      return '<span class="chip mini pink">' + esc(chalkName(r.역할)) + '</span>';
     }).join('') + '</div>' : '') +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' + chips.join('') + '</div>' +
-    '<div class="v170-brief-body">' + (b && b.본문 ? esc(b.본문) : '<span class="muted">아직 오늘 팀장 브리핑이 등록되지 않았습니다. 시간표와 내 담당 아이부터 확인하세요.</span>') + '</div>';
+    '<div class="v170-brief-body">' + (b && b.본문 ? esc(b.본문) : '<b style="color:#C80808">일일업무계획 미확정 — 근무 시작 전 반드시 확정하세요.</b><br><span class="muted">확정 전에는 내 시간표·담당 아이부터 확인하세요.</span>') + '</div>';
   var tr = v170TrainOf(V170_HANDOVER[state.date] || {});
   var trItems = v170TrainNames(tr.plan, tr.theme);
   try {
@@ -12449,7 +12517,7 @@ function v170HomeNoti() {
         (a.sub ? '<i>' + esc(a.sub) + '</i>' : '') + '</a>';
     }).join('');
   }
-  if (!alerts.length) h += '<div class="muted small">투약·이슈·지참 소지품 특이사항이 없습니다.</div>';
+  if (!alerts.length) h += '<div class="muted small">투약·이슈·지참 소지품 특이사항 없음 — 오늘 처리할 노티는 없습니다.</div>';
   else {
     if (myAlerts.length) h += '<div class="v170-noti-g">내 담당</div>' + list(myAlerts);
     if (otherAlerts.length) h += '<div class="v170-noti-g">오늘 전체</div>' + list(otherAlerts.slice(0, 24));
@@ -12459,9 +12527,9 @@ function v170HomeNoti() {
 }
 var V170_DOGDETAIL = {};
 
-/* ---------------- 브리핑 모달 · 리포트 · 촬영 화면 연결 ---------------- */
+/* ---------------- 일일업무계획 모달 · 리포트 · 촬영 화면 연결 ---------------- */
 
-/** 팀장 일일업무 브리핑 모달 안의 '오늘의 훈련 지정' */
+/** 일일업무계획 모달 안의 '오늘의 훈련 지정' */
 function v170BriefTrainBind() {
   var box = document.querySelector('#brTrain');
   if (!box) return;
@@ -12586,12 +12654,11 @@ function v170LeadQueue() {
   if (!box) return;
   var d = V170_BOARD || {}, sum = d.summary || {}, ch = d.칠판 || {};
   var c = (V170_ADMIT && V170_ADMIT.count) || {};
-  var empty = 0;
-  (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
+  var empty = chalkEmptyRoles(d);
   var unconfirmed = ch.확정 !== '확정';
   var fs = V170_FS ? v170FsCount(v170FsRows(V170_FS)) : null;
   var items = [
-    { k: 'chalk', label: '① 크루 세부 롤 배정', sub: (unconfirmed ? '칠판 미확정' : '칠판 확정') + (empty ? ' · 빈 역할 ' + empty + '개' : ''), n: empty + (unconfirmed ? 1 : 0), href: '#/board' },
+    { k: 'chalk', label: '① 근무표 역할 배정·확정', sub: (unconfirmed ? '미확정 — 근무 시작 전 확정하세요' : '확정') + (empty ? ' · 빈 역할 ' + empty + '개' : ''), n: empty + (unconfirmed ? 1 : 0), href: '#/board' },
     { k: 'admit', label: '② 등원견 정리 · 픽드랍 배차', sub: '등원 ' + (c.등원 || 0) + '마리 · 담당 미지정 ' + (c.미배정 || 0) + ' · 픽드랍 미배차 ' + ((V170_PDSUM && V170_PDSUM.미배정) || 0), n: (c.미배정 || 0) + ((V170_PDSUM && V170_PDSUM.미배정) || 0), href: '#/admit' },
     { k: 'train', label: '③ 오늘의 훈련 지정', sub: v170TrainState(state.date).plan && (v170TrainState(state.date).plan.items || []).length ? '지정 완료' : '아직 지정 전', n: (v170TrainState(state.date).plan && (v170TrainState(state.date).plan.items || []).length) ? 0 : 1, href: '#/lead' },
     { k: 'video', label: '④ 영상 승인 · 리포트 검수', sub: '영상 미승인 ' + (sum.승인대기 || 0) + ' · 보고 미제출 ' + (sum.보고미제출 || 0) + '/' + (sum.보고대상 || 0), n: (sum.승인대기 || 0) + (fs ? fs.미제출 + fs.반려 : 0), href: '#/media/review' },
@@ -12670,7 +12737,7 @@ function v170LeadReport(d) {
 function viewMedicalHome() {
   var u = state.user || {};
   var v = $('#view');
-  v.innerHTML = pageHead('메디컬 홈', (u.호칭 || u.이름 || '') + ' · 당일 업무 브리핑 · 교대 인수인계 · ' + dateKo(state.date),
+  v.innerHTML = pageHead('메디컬 홈', (u.호칭 || u.이름 || '') + ' · 일일업무계획 · 교대 인수인계 · ' + dateKo(state.date),
     dateNav('mdDate', state.date) + '<a class="btn sm" href="#/handover">인수인계 전체</a>') +
     '<div id="mdNav"></div><div id="mdShift"></div><div id="mdBrief"></div><div id="mdMeds"></div><div id="mdHand"></div>';
   bindDateNav('mdDate', viewMedicalHome);
@@ -12718,14 +12785,14 @@ function v170MedBrief(d) {
   if (!box) return;
   var br = d.briefing || {}, a = br.auto || {}, b = br.briefing || null;
   var sum = d.summary || {};
-  var h = '<div class="card"><div class="card-t"><span class="dot"></span>당일 메디컬 업무 브리핑' +
-    '<span class="chip ' + (br.완료 ? 'ok' : 'warn') + '" style="margin-left:auto">' + (br.완료 ? '팀장 브리핑 완료' : '브리핑 전') + '</span></div>' +
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>일일업무계획 · 메디컬' +
+    '<span class="chip ' + (br.완료 ? 'ok' : 'warn') + '" style="margin-left:auto">' + (br.완료 ? '확정' : '미확정 — 근무 시작 전 확정') + '</span></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
     '<span class="chip">등원 ' + ((a.등원 && (a.등원.입실 + a.등원.예정)) || 0) + '</span>' +
     '<span class="chip ' + (sum.멍바디미체크 ? 'warn' : 'ok') + '">멍바디 미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0) + '</span>' +
     '<span class="chip ' + ((d.투약 || []).length ? 'bad' : 'ok') + '">투약 대상 ' + (d.투약 || []).length + '</span>' +
     (a.휴무 && a.휴무.length ? '<span class="chip">휴무 ' + a.휴무.length + '</span>' : '') + '</div>' +
-    '<div class="v170-brief-body">' + (b && b.본문 ? esc(b.본문) : '<span class="muted">팀장 브리핑이 아직 없습니다. 아래 투약·인수인계로 오늘 업무를 확인하세요.</span>') + '</div></div>';
+    '<div class="v170-brief-body">' + (b && b.본문 ? esc(b.본문) : '<b style="color:#C80808">일일업무계획 미확정 — 근무 시작 전 반드시 확정하세요.</b><br><span class="muted">아래 투약·인수인계로 오늘 업무를 먼저 확인하세요.</span>') + '</div></div>';
   box.innerHTML = h;
 }
 
@@ -12801,7 +12868,7 @@ function v170MedHand(d) {
 /* ============================================================================
  * v1.7.0 — 경영지원·경영총괄 #/exec 첫 화면 개편
  *  ① 팀장 미처리 항목 점검 ② 당일 크루 출퇴근 현황
- *  ③ 업무 보고서 제출 여부(+내용 열람) ④ 대표님 보고용 일일 브리핑 자동 생성
+ *  ③ 업무 보고서 제출 여부(+내용 열람) ④ 대표님 보고용 일일보고 자동 생성
  * exec_home 응답은 그대로 먼저 그리고, 아래 패널은 보드·등원·보고현황을 SWR 로 붙인다.
  * ========================================================================== */
 
@@ -12815,18 +12882,17 @@ function v170ExecLoad() {
   v170Handover(day, function () { v170ExecBrief(); });
 }
 
-/* ① 팀장 미처리 — 팀장 홈과 같은 기준(칠판·등원·픽드랍·영상·보고). */
+/* ① 팀장 미처리 — 팀장 홈과 같은 기준(근무표·등원·픽드랍·영상·보고). */
 function v170ExecQueue() {
   var box = $('#exQueue');
   if (!box) return;
   var d = V170_BOARD || {}, sum = d.summary || {}, ch = d.칠판 || {};
   var c = (V170_ADMIT && V170_ADMIT.count) || {};
-  var empty = 0;
-  (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
+  var empty = chalkEmptyRoles(d);
   var unconfirmed = ch.확정 !== '확정';
   var fs = V170_FS ? v170FsCount(v170FsRows(V170_FS)) : null;
   var rows = [
-    { label: '칠판 6역할 배정·확정', sub: (unconfirmed ? '미확정' : '확정') + (empty ? ' · 빈 역할 ' + empty : ''), n: empty + (unconfirmed ? 1 : 0), href: '#/board', who: '팀장' },
+    { label: '근무표 역할 배정·확정', sub: (unconfirmed ? '미확정 — 근무 시작 전 확정' : '확정') + (empty ? ' · 빈 역할 ' + empty : ''), n: empty + (unconfirmed ? 1 : 0), href: '#/board', who: '팀장' },
     { label: '등원견 담당 배정', sub: '등원 ' + (c.등원 || 0) + '마리 · 미지정 ' + (c.미배정 || 0), n: c.미배정 || 0, href: '#/admit', who: '팀장' },
     { label: '영상 승인 대기', sub: '미승인 ' + ((d.summary || {}).승인대기 || 0), n: sum.승인대기 || 0, href: '#/media/review', who: '팀장' },
     { label: '업무보고 미제출·반려', sub: fs ? '미제출 ' + fs.미제출 + ' · 반려 ' + fs.반려 : '현황 불러오는 중', n: fs ? fs.미제출 + fs.반려 : 0, href: '#/report-form/status', who: '팀장' },
@@ -12967,7 +13033,7 @@ function v170ReportView(reportId, staffId) {
   });
 }
 
-/* ④ 대표님 보고용 일일 브리핑 — 자동 종합 + 복사/전달 */
+/* ④ 대표님 보고용 일일보고 — 자동 종합 + 복사/전달 */
 function v170BriefText() {
   var d = window._exec || {}, o = d.운영 || {}, s = d.매출 || {}, u = d.미결제 || {};
   var de = o.등원 || {}, is = o.이슈 || {}, md = o.영상 || {}, rp = o.보고 || {};
@@ -12988,10 +13054,9 @@ function v170BriefText() {
   lines.push('');
   lines.push('■ 팀장 미처리');
   var board = V170_BOARD || {}, sum = board.summary || {}, ch = board.칠판 || {};
-  var empty = 0;
-  (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
+  var empty = chalkEmptyRoles(board);
   var fs = V170_FS ? v170FsCount(v170FsRows(V170_FS)) : null;
-  lines.push('- 칠판 ' + (ch.확정 === '확정' ? '확정' : '미확정') + (empty ? ' · 빈 역할 ' + empty : '') +
+  lines.push('- 근무표 ' + (ch.확정 === '확정' ? '확정' : '미확정') + (empty ? ' · 빈 역할 ' + empty : '') +
     ' · 영상 미승인 ' + (sum.승인대기 || 0) + ' · 보고 미제출 ' + ((fs && fs.미제출) || sum.보고미제출 || 0) + '/' + ((fs ? v170FsRows(V170_FS).length : sum.보고대상) || 0));
   lines.push('');
   lines.push('■ 출퇴근');
@@ -13012,7 +13077,7 @@ function v170BriefText() {
   }
   if (br && br.본문) {
     lines.push('');
-    lines.push('■ 팀장 브리핑');
+    lines.push('■ 일일업무계획');
     lines.push(br.본문);
   }
   return lines.join('\n');
@@ -13022,7 +13087,7 @@ function v170ExecBrief() {
   var box = $('#exBrief');
   if (!box) return;
   var txt = v170BriefText();
-  var h = '<div class="card v170-exec-brief"><div class="card-t"><span class="dot" style="background:#0E7C66"></span>④ 대표님 보고용 일일 브리핑' +
+  var h = '<div class="card v170-exec-brief"><div class="card-t"><span class="dot" style="background:#0E7C66"></span>④ 대표님 보고용 일일보고' +
     '<span class="chip ok" style="margin-left:auto">자동 종합</span></div>' +
     '<div class="muted small" style="margin-bottom:6px">①~③과 당일 등원·이슈·매출·픽드랍을 한 번에 정리했습니다. 복사해서 그대로 보내세요.</div>' +
     '<textarea id="exBriefTx" rows="14" class="v170-exec-tx">' + esc(txt) + '</textarea>' +
@@ -13035,7 +13100,7 @@ function v170ExecBrief() {
   var cp = $('#exBriefCopy');
   if (cp) cp.onclick = function () {
     var tx = $('#exBriefTx');
-    copyText(tx ? tx.value : txt).then(function () { toast('대표님 보고용 브리핑을 복사했습니다'); })
+    copyText(tx ? tx.value : txt).then(function () { toast('대표님 보고용 일일보고를 복사했습니다'); })
       .catch(function () { toast('복사 권한이 없습니다. 본문을 길게 눌러 복사하세요.'); });
   };
   var re = $('#exBriefRe');
@@ -13304,7 +13369,7 @@ function v161ShotSubmit() {
   var stage = s.구분 === '드랍' ? '드랍' : '픽업';
   var bel = v170StopBelong(s);
   var base = (stage === '드랍' && bel.픽업) ? (bel.픽업.items || []) : [];
-  if (!v170BelongOk(stage, base)) { toast('픽업 때 받은 소지품을 모두 인계 체크해 주세요'); return; }
+  if (!v170BelongOk(stage, base)) { toast('인계 미완료 — 픽업 때 받은 소지품을 모두 인계 체크해야 저장됩니다.'); return; }
   var go = document.querySelector('#pdShotGo');
   if (go) { go.disabled = true; go.textContent = '업로드 중…'; }
   var note = (document.querySelector('#pdShotNote') || {}).value || '';
@@ -13347,7 +13412,7 @@ function pdCompleteModal(stopId) {
   v170BelongBind($('#pdBelong'), stage, dogForBel, { pick: bel.픽업 });
   $('#pdDoneGo').onclick = function () {
     var base = (stage === '드랍' && bel.픽업) ? (bel.픽업.items || []) : [];
-    if (!v170BelongOk(stage, base)) { toast('픽업 때 받은 소지품을 모두 인계 체크해 주세요'); return; }
+    if (!v170BelongOk(stage, base)) { toast('인계 미완료 — 픽업 때 받은 소지품을 모두 인계 체크해야 저장됩니다.'); return; }
     var t = $('#pdDoneTime').value || nowHM();
     var note = ($('#pdDoneNote').value || '').trim();
     var btn = $('#pdDoneGo');
@@ -13448,7 +13513,7 @@ function viewCheckin() {
           v170BelongBind($('#pdBelong'), '드랍', dogForBel, { pick: bl.픽업 });
           m2.querySelector('#outGo').onclick = function () {
             var base = bl.픽업 ? (bl.픽업.items || []) : [];
-            if (!v170BelongOk('드랍', base)) { toast('픽업 때 받은 소지품을 모두 인계 체크해 주세요'); return; }
+            if (!v170BelongOk('드랍', base)) { toast('인계 미완료 — 픽업 때 받은 소지품을 모두 인계 체크해야 저장됩니다.'); return; }
             api('session_check', { session_id: id, kind: 'out' })
               .then(function (r) {
                 if (!r) return;

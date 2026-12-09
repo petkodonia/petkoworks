@@ -1144,3 +1144,9 @@ body.cap-live .capv-tip{display:none}
 }
 
 /* ===== v1.7.0 CSS END ===== */
+
+/* ===== v1.7.1 CSS BEGIN ===== */
+.cm-row.cm-block{opacity:.55;cursor:not-allowed}
+.cm-row.cm-block .cm-name{text-decoration:line-through}
+.cm-block-tag{font-size:10px;font-weight:800;color:#C80808;background:#FDECEC;border:1px solid #F3BFBF;border-radius:999px;padding:1px 6px;white-space:nowrap}
+/* ===== v1.7.1 CSS END ===== */
