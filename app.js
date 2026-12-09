@@ -689,7 +689,11 @@ function execPaint(d, meta) {
 
   /* 5) 바로가기 */
   html += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>바로가기</div>' +
-    '<div class="row" style="gap:8px;flex-wrap:wrap">' + (d.바로가기 || []).map(function (x) {
+    '<div class="row" style="gap:8px;flex-wrap:wrap">' + (d.바로가기 || []).filter(function (x) {
+      if (x.hash === '#/master') return !!(state.user && state.user.canMaster);
+      if (x.hash === '#/leave/check' || x.hash === '#/report-form/close') return !!(state.user && state.user.canLead) || !!(state.user && state.user.canAdmin);
+      return true;
+    }).map(function (x) {
       return '<a class="btn sm" href="' + esc(x.hash) + '">' + esc(x.icon) + ' ' + esc(x.label) +
         (x.badge ? ' <span class="chip mini">' + esc(x.badge) + '</span>' : '') + '</a>';
     }).join('') + '</div></div>';
