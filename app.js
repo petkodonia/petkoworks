@@ -2630,7 +2630,30 @@ function viewDog(id) {
     }
     html += '</div>';
 
-    // 투약 배지 — 있으면 최상단 경고 카드
+    /* v1.7.2 — 픽드랍 카드: 기사·크루가 개체 카드만 보고 바로 출발할 수 있게 */
+    if (own && (own.주소 || own.출입안내 || own.특이사항 || en.요일 || en.등원회차 || en.하원회차)) {
+      var ph = String(own.연락처 || '').replace(/[^0-9]/g, '');
+      var fx = [];
+      if (en.요일) fx.push('고정 ' + en.요일);
+      if (en.등원회차) fx.push('등원 ' + en.등원회차);
+      if (en.하원회차) fx.push('하원 ' + en.하원회차);
+      html += '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>🚐 픽드랍 · 등하원' +
+        (/예민|컴플레인/.test(own.특이사항 || '') ? ' <span class="chip bad tiny">★예민 고객</span>' : '') +
+        '<span class="spacer"></span>' +
+        (ph ? '<a class="btn sm" href="tel:' + esc(ph) + '">📞 ' + esc(own.연락처) + '</a>' : '') +
+        '<a class="btn sm ghost" href="#/pickdrop">배차 화면</a></div>' +
+        '<div class="kv">' +
+        kv('고정 요일·회차', esc(fx.join(' · ') || '-')) +
+        kv('기본 차량', esc(en.픽업노선 || (en.픽업여부 === 'N' ? '직접 등하원' : '-'))) +
+        kv('주소', esc(own.주소 || '-')) +
+        (own.보조주소 ? kv('보조주소', esc(own.보조주소)) : '') +
+        kv('출입·비번', esc(own.출입안내 || '-')) +
+        kv('특이사항', esc(own.특이사항 || '-')) +
+        (own.픽드랍메모 ? kv('픽드랍 메모', esc(own.픽드랍메모)) : '') +
+        kv('비상연락', esc(own.비상연락 || '-')) +
+        '</div>' +
+        '<div class="muted small" style="margin-top:6px">출입 안내는 크루 전용입니다 — 보호자 화면(펫코노트)에는 나가지 않습니다.</div></div>';
+    }
     if (g.투약여부 === '있음') {
       html += '<div class="card" style="border-color:#F3BFBF;background:#FDECEC;margin-bottom:12px">' +
         '<div class="card-t" style="color:#C80808"><span class="dot" style="background:#C80808"></span>💊 투약 중 — 급여 전 반드시 확인</div>' +
@@ -3051,6 +3074,10 @@ function viewOwner(id) {
     html += '<div class="grid g2"><div class="card"><div class="card-t"><span class="dot"></span>연락·결제 정보</div><div class="kv">' +
       kv('연락처(알림톡 키)', esc(o.연락처)) + kv('비상연락', esc(o.비상연락)) + kv('이메일', esc(o.이메일)) +
       kv('현금영수증', esc(o.현금영수증번호)) + kv('주소', esc((o.zone ? '[' + o.zone + '] ' : '') + o.주소)) +
+      (o.보조주소 ? kv('보조주소', esc(o.보조주소)) : '') +
+      kv('출입·비번(크루 전용)', esc(o.출입안내 || '-')) +
+      (o.특이사항 ? kv('특이사항', '<span style="color:#C80808">' + esc(o.특이사항) + '</span>') : '') +
+      (o.픽드랍메모 ? kv('픽드랍 메모', esc(o.픽드랍메모)) : '') +
       kv('동의', '촬영 ' + esc(o.사진동의 || '-') + ' · 마케팅 ' + esc(o.마케팅동의 || '-') + ' · 알림톡 ' + esc(o.알림톡동의 || '-')) +
       kv('카카오 연동', esc(o.채널연동상태 || '-') + (o.kakao_id ? ' · ' + esc(o.kakao_id) : '')) +
       kv('메모', esc(o.메모)) + '</div></div>';
@@ -3096,6 +3123,10 @@ function viewOwnerForm(id) {
       '<label class="f"><span class="l">카카오 연동키</span><input id="ofKakaoKey" type="text" value="' + esc(o.카카오연동키 || '') + '"></label>' +
       '</div>' +
       '<label class="f"><span class="l">주소</span><input id="ofAddr" type="text" value="' + esc(o.주소 || '') + '"></label>' +
+      '<label class="f"><span class="l">보조주소 (둘째 집·회사 등)</span><input id="ofAddr2" type="text" value="' + esc(o.보조주소 || '') + '"></label>' +
+      '<label class="f"><span class="l">출입·비번 안내 (크루 전용)</span><input id="ofAccess" type="text" value="' + esc(o.출입안내 || '') + '" placeholder="공동현관 #1234# · 집 5678* · 주차등록 필요 등"></label>' +
+      '<label class="f"><span class="l">특이사항 (예민 고객·막집 요청 등)</span><input id="ofSpecial" type="text" value="' + esc(o.특이사항 || '') + '"></label>' +
+      '<label class="f"><span class="l">픽드랍 메모</span><input id="ofPdMemo" type="text" value="' + esc(o.픽드랍메모 || '') + '" placeholder="주3회 월수금 고정 · 요일변동 등"></label>' +
       '<label class="f"><span class="l">메모</span><input id="ofMemo" type="text" value="' + esc(o.메모 || '') + '"></label>' +
       '<div id="ofWarn" class="small"></div>' +
       '<button class="btn primary block" id="ofSave" style="margin-top:10px">' + (isNew ? '보호자 등록' : '저장') + '</button>' +
@@ -3119,7 +3150,8 @@ function viewOwnerForm(id) {
         '비상연락': val('ofEmergency'), '현금영수증번호': val('ofReceipt'), '현금영수증구분': val('ofReceiptKind'), 'zone': val('ofZone'),
         '주소': val('ofAddr'), '사진동의': val('ofPhoto'), '마케팅동의': val('ofMkt'),
         '알림톡동의': val('ofTalk'), '채널연동상태': val('ofChannel'), 'kakao_id': val('ofKakao'),
-        '카카오연동키': val('ofKakaoKey'), '메모': val('ofMemo')
+        '카카오연동키': val('ofKakaoKey'), '메모': val('ofMemo'),
+        '보조주소': val('ofAddr2'), '출입안내': val('ofAccess'), '특이사항': val('ofSpecial'), '픽드랍메모': val('ofPdMemo')
       }).then(function (r) {
         if (!r) return;
         toast(isNew ? '보호자 등록 · ' + r.owner_id : '저장 완료');
@@ -6525,7 +6557,7 @@ function issueModal(dogId) {
  * ===================================================================== */
 
 var PD = {
-  date: todayStr(), round: '1회차', mode: '최단거리', data: null,
+  date: todayStr(), round: '1차픽업 1호', mode: '최단거리', data: null,
   map: null, layer: null, routeLayer: null, poll: null, geoBusy: false,
   geoDone: {}, routes: {}, focus: '', pickFor: '', lastNotice: '', view: 'map'
 };
@@ -6579,7 +6611,7 @@ function pdMapReset() {
 function viewPickdrop() {
   pdMapReset();
   var v = $('#view');
-  v.innerHTML = pageHead('픽드랍 라이브맵', '보호자 집 · 1·2회차 추천경로 · 완료/지연 · 팀장 알림',
+  v.innerHTML = pageHead('픽드랍 라이브맵', '보호자 집 · 회차·호차 추천경로 · 완료/지연 · 팀장 알림',
     '<a class="btn sm" href="#/cart">미결제 장바구니</a>') +
     pdDateRow(state.pdData || PD.data) +
     '<div class="row" style="gap:6px;align-items:center;margin-bottom:10px">' +
@@ -6707,7 +6739,7 @@ function pdRender(d, meta) {
 }
 
 /* ---------------- 픽드랍 타임테이블 (1호차 · 2호차 · 우주펫) ---------------- */
-var PDT_START = 420, PDT_END = 1290, PDT_PPM = 0.95;   // 07:00 ~ 21:30 (v1.6.11 저녁 드랍 포함)
+var PDT_START = 420, PDT_END = 1260, PDT_PPM = 0.95;   // 07:00 ~ 21:00 (v1.7.2 실제 정규배차표: 8시픽업 08:00 ~ 2차하원 20:00)
 var PD_VEH_LANE = ['1호차', '2호차', '우주펫'];
 
 function pdtX(min) { return Math.max(0, min - PDT_START) * PDT_PPM; }
@@ -6746,7 +6778,7 @@ function pdTimetableHtml(d) {
   function stopMin(s) {
     var t = pdTime(s.도착예상) || pdTime(s.예정시각) || pdTime(s.완료시각);
     var m = minutes(t);
-    if (!m) m = roundDepart(s.회차 || '1회차') + Math.max(0, (Number(s.순번) || 0) - 1) * 4;
+    if (!m) m = roundDepart(s.회차 || '') + Math.max(0, (Number(s.순번) || 0) - 1) * 4;
     return m;
   }
   var lanes = [];
@@ -6758,17 +6790,26 @@ function pdTimetableHtml(d) {
     vehs.forEach(function (v) { lanes.push({ key: r.회차 + '|' + v, 회차: r.회차, 호차: v, 블록: r.블록 || '' }); });
   });
   lanes.forEach(function (l) {
-    l.스톱 = stops.filter(function (s) { return (s.회차 || '1회차') === l.회차 && (s.호차 || '') === l.호차; });
+    l.스톱 = stops.filter(function (s) { return (s.회차 || '') === l.회차 && (s.호차 || '') === l.호차; });
     l.스톱.sort(function (a, b) { return stopMin(a) - stopMin(b) || ((Number(a.순번) || 0) - (Number(b.순번) || 0)); });
+  });
+  /* v1.7.2 — 배정 전(회차 없음) 스톱은 구분별 '미배정' 레인에 모아 보여 준다. */
+  ['픽업', '드랍'].forEach(function (g) {
+    var free = stops.filter(function (s) { return !s.회차 && (s.구분 || '픽업') === g; });
+    if (!free.length) return;
+    free.sort(function (a, b) { return ((Number(a.순번) || 0) - (Number(b.순번) || 0)) || (String(a.개체) < String(b.개체) ? -1 : 1); });
+    lanes.push({ key: '미배분|' + g, 회차: '미배정', 호차: g === '픽업' ? '픽업' : '드랍', 블록: '미배정', 스톱: free, 미배정: true });
   });
   var used = lanes.filter(function (l) { return l.스톱.length; });
   var empty = lanes.filter(function (l) { return !l.스톱.length; });
+  /* v1.7.2 — 배차 전에도 그날 회차 구조가 보이게 빈 레인도 흐리게 그린다. */
+  var drawLanes = used.concat(empty);
   var totalW = pdtX(PDT_END);
   var axis = '<div class="tt-axis" style="width:' + totalW + 'px">';
   for (var m = PDT_START; m <= PDT_END; m += 60) axis += '<span class="tt-tick" style="left:' + pdtX(m) + 'px">' + pad2(Math.floor(m / 60)) + ':00</span>';
   axis += '</div>';
   var body = '';
-  used.forEach(function (l) {
+  drawLanes.forEach(function (l) {
     var rows = [0, 0, 0, 0];   // 겹침 방지: 서브행별 마지막 x
     var maxTop = 0;
     var chips = l.스톱.map(function (s) {
@@ -6789,19 +6830,18 @@ function pdTimetableHtml(d) {
         '<span>' + esc(t1 || '-') + (t2 ? '→' + esc(t2) : '') + '</span></div>';
     }).join('');
     var h = maxTop + 38;
-    body += '<div class="tt-row"><div class="tt-who tt-who-pd"><b>' + esc(l.호차) + '</b><span class="tt-dim">' + esc(l.회차) +
-      ' · ' + l.스톱.length + '곳</span></div>';
-    body += '<div class="tt-lane" style="width:' + totalW + 'px;height:' + h + 'px">' +
+    body += '<div class="tt-row"' + (l.스톱.length ? '' : ' style="opacity:.5"') + '><div class="tt-who tt-who-pd"><b>' + esc(l.호차) + '</b><span class="tt-dim">' + esc(l.회차) +
+      ' · ' + l.스톱.length + '곳</span></div>';    body += '<div class="tt-lane" style="width:' + totalW + 'px;height:' + h + 'px">' +
       '<div class="tt-band" style="left:' + pdtX(roundDepart(l.회차)) + 'px"></div>' + chips + '</div></div>';
   });
-  if (empty.length && !used.length) body = '<div class="empty">배정된 차량이 없습니다.</div>';
+  if (!lanes.length) body = '<div class="empty">배정된 차량이 없습니다.</div>';
   /* 시간순 테이블 — 예정·완료·상태·보호자/견명 */
   var sorted = stops.slice().sort(function (a, b) { return stopMin(a) - stopMin(b); });
   var tbl = '<table class="tt-tbl"><thead><tr><th>시각</th><th>회차·호차</th><th>견명</th><th>보호자</th><th>예정→완료</th><th>상태</th></tr></thead><tbody>' +
     sorted.map(function (s) {
       var cls = s.상태 === '완료' ? 'ok' : (Number(s.지연분) > 0 ? 'bad' : 'warn');
       return '<tr data-pd-stop="' + esc(s.stop_id) + '"><td>' + esc(pdTime(s.도착예상) || pdTime(s.예정시각) || '-') + '</td>' +
-        '<td>' + esc((s.회차 || '') + ' ' + (s.호차 || '미배정')) + '</td>' +
+        '<td>' + esc((s.회차 ? s.회차 + ' ' : '') + (s.호차 || '미배정')) + '</td>' +
         '<td><b>' + esc(s.개체) + '</b></td><td>' + esc(s.보호자 || '-') + '</td>' +
         '<td>' + esc(pdTime(s.예정시각) || '-') + '→' + esc(pdTime(s.완료시각) || '-') + '</td>' +
         '<td><span class="chip ' + cls + ' tiny">' + esc(s.상태 || '대기') + '</span></td></tr>';
@@ -6825,7 +6865,7 @@ function pdStopById(d, id) {
  *  요청시간 지각 0 · 방면 클러스터로 하루치를 한 번에 배정한다. 먼저 미리보기 → 확인 후 반영. */
 function pdAutoModal() {
   var m = modal('<h3>⚡ 픽드랍 자동배차</h3><div class="muted">요청시간이 있는 건은 <b>예상도착 ≤ 요청시간</b>(지각 0)으로 묶고, ' +
-    '없는 건은 방면·동선이 가까운 회차에 채웁니다. 오전 픽업 1·2호차 각 2회전, 오후 드랍 1호차, 저녁 드랍 1·2호차 각 2회전(21:30 복귀).</div>' +
+    '없는 건은 방면·동선이 가까운 회차에 채웁니다. 평일 8시픽업 1호차 → 1차픽업(09:00, 1·2호차) → 2차픽업(10:00~10:30) → 정규외(12~14시), 하원은 4시하원 → 1차하원(18:00) → 2차하원(19:30~20:00). 주말은 8시차 없이 1차픽업부터입니다.</div>' +
     '<div class="row" style="gap:6px;margin:10px 0"><label class="f" style="flex:1"><span class="l">기준</span><select id="paMode">' +
     '<option value="최단시간">최단시간(체류 최소)</option><option value="최단거리">최단거리</option></select></label></div>' +
     '<div id="paBody" class="empty">계산 중…</div>' +
@@ -6895,17 +6935,27 @@ function pdServiceChip(s) {
 
 function pdStopRow(s, idx) {
   var late = Number(s.지연분) || 0;
-  return '<div class="pd-stop' + (s.상태 === '완료' ? ' done' : '') + (s.특이사항 ? ' noted' : '') + '" data-pd-stop="' + esc(s.stop_id) + '">' +
+  var ph = String(s.연락처 || '').replace(/[^0-9]/g, '');
+  var note = s.보호자특이 || s.특이사항 || '';
+  var fixed = [];
+  if (s.고정요일) fixed.push(s.고정요일);
+  if (s.등원회차) fixed.push('등원 ' + s.등원회차);
+  if (s.하원회차) fixed.push('하원 ' + s.하원회차);
+  return '<div class="pd-stop' + (s.상태 === '완료' ? ' done' : '') + (note ? ' noted' : '') + '" data-pd-stop="' + esc(s.stop_id) + '">' +
     '<span class="pd-seq">' + (idx || s.순번 || '·') + '</span>' +
     dogAva({ 이름: s.개체, 사진URL: s.사진URL }, { w: 32, h: 32, r: 8, cls: 'pd-ava' }) +
     '<div class="pd-stop-main">' +
-      '<div class="pd-stop-t"><b>' + esc(s.개체) + '</b> <span class="muted">' + esc(s.견종 || '') + '</span> ' + pdStatusChip(s) + '</div>' +
-      '<div class="pd-stop-s">' + esc(s.주소 || '주소 없음') + '</div>' +
+      '<div class="pd-stop-t"><b>' + esc(s.개체) + '</b> <span class="muted">' + esc(s.견종 || '') + '</span> ' + pdStatusChip(s) +
+        (s.예민 ? ' <span class="chip bad tiny">★예민</span>' : '') + '</div>' +
+      '<div class="pd-stop-s">' + esc(s.주소 || '주소 없음') + (s.보조주소 ? ' <span class="muted">/ ' + esc(s.보조주소) + '</span>' : '') + '</div>' +
+      (s.출입안내 ? '<div class="pd-stop-s" style="color:#8A5A00">🔑 ' + esc(s.출입안내) + '</div>' : '') +
       '<div class="pd-stop-m">예정 ' + esc(pdTime(s.예정시각) || '-') + ' · 예상 ' + esc(pdTime(s.도착예상) || '-') +
         (s.주행분 ? ' · ' + s.주행분 + '분 ' + (s.거리km ? s.거리km + 'km' : '') : '') + ' ' + pdServiceChip(s) + '</div>' +
-      (s.특이사항 ? '<div class="pd-note">⚠ ' + esc(s.특이사항) + '</div>' : '') +
+      (fixed.length ? '<div class="pd-stop-s muted">' + esc(fixed.join(' · ')) + (s.픽드랍메모 ? ' · ' + esc(s.픽드랍메모) : '') + '</div>' : (s.픽드랍메모 ? '<div class="pd-stop-s muted">' + esc(s.픽드랍메모) + '</div>' : '')) +
+      (note ? '<div class="pd-note">⚠ ' + esc(note) + '</div>' : '') +
     '</div>' +
     '<div class="pd-stop-act">' +
+      (ph ? '<a class="btn sm" href="tel:' + esc(ph) + '">📞 ' + esc(s.연락처) + '</a>' : '') +
       (s.상태 === '완료'
         ? '<button class="btn sm" data-pd-reopen="' + esc(s.stop_id) + '">되돌리기</button>'
         : '<button class="btn sm primary" data-pd-done="' + esc(s.stop_id) + '">완료</button>' +
@@ -6919,7 +6969,7 @@ function pdStopRow(s, idx) {
 function pdSideHtml(d) {
   var html = '';
   var rounds = d.rounds || [];
-  /* v1.6.11 — 회차 9개(오전 픽업 4 · 오후 드랍 1 · 저녁 드랍 4)를 블록별로 묶어 보여 준다. */
+  /* v1.7.2 — 회차 12개(8시픽업 1 · 1차픽업 2 · 2차픽업 2 · 정규외 1 · 4시하원 2 · 1차하원 2 · 2차하원 2)를 블록별로 묶어 보여 준다. */
   var blocks = [];
   rounds.forEach(function (r) {
     var b = r.블록 || r.구분;
@@ -6963,7 +7013,16 @@ function pdSideHtml(d) {
     html += '</div>';
   }
   var free = [];
+  var allStops = (d && d.stops) || [];
+  /* v1.7.2 — 배정 전 스톱은 회차가 비어 있다. 고른 회차와 같은 구분의 미배정 스톱을 모아 보여 준다. */
   for (var s = 0; s < (round.스톱 || []).length; s++) if (!round.스톱[s].호차) free.push(round.스톱[s]);
+  for (var s2 = 0; s2 < allStops.length; s2++) {
+    var x2 = allStops[s2];
+    if (x2.호차 || x2.회차) continue;
+    if ((x2.구분 || '') !== (round.구분 || '')) continue;
+    if (free.some(function (f) { return f.stop_id === x2.stop_id; })) continue;
+    free.push(x2);
+  }
   if (free.length) {
     html += '<div class="card pd-veh"><div class="pd-veh-h"><b>미배정</b><span class="muted">' + free.length + '곳</span></div>';
     for (var f = 0; f < free.length; f++) html += pdStopRow(free[f], 0);
@@ -7028,7 +7087,7 @@ function pdMapDraw(d) {
     }
     return;
   }
-  /* 지도에는 지금 보고 있는 회차(1회차 픽업 / 2회차 드랍)의 집만 그린다 — 같은 집이 두 번 찍히지 않게. */
+  /* 지도에는 지금 보고 있는 회차의 집 + 아직 배정 전(회차 없음)인 집만 그린다 — 같은 집이 두 번 찍히지 않게. */
   function pinLatLng(s) {
     var lat = pdNum(s.lat), lng = pdNum(s.lng);
     if (lat === null || lng === null) return null;
@@ -7083,11 +7142,22 @@ function pdMapDraw(d) {
 
 function pdPopupHtml(s) {
   var q = "'";
-  return '<div class="pd-pop"><b>' + esc(s.개체) + '</b> <span class="muted">' + esc(s.회차) + ' ' + esc(s.구분) + '</span><br>' +
+  var ph = String(s.연락처 || '').replace(/[^0-9]/g, '');
+  var note = s.보호자특이 || s.특이사항 || '';
+  var fx = [];
+  if (s.고정요일) fx.push(s.고정요일);
+  if (s.등원회차) fx.push('등원 ' + s.등원회차);
+  if (s.하원회차) fx.push('하원 ' + s.하원회차);
+  return '<div class="pd-pop"><b>' + esc(s.개체) + '</b> <span class="muted">' + esc(s.회차) + ' ' + esc(s.구분) + '</span>' +
+    (s.예민 ? ' <span class="chip bad tiny">★예민</span>' : '') + '<br>' +
     '<span class="muted">' + esc(s.보호자 || '') + ' · ' + esc(s.연락처 || '') + '</span><br>' +
-    esc(s.주소 || '주소 없음') + '<br>' +
+    esc(s.주소 || '주소 없음') + (s.보조주소 ? '<br><span class="muted">보조 ' + esc(s.보조주소) + '</span>' : '') + '<br>' +
+    (s.출입안내 ? '<span style="color:#8A5A00">🔑 ' + esc(s.출입안내) + '</span><br>' : '') +
+    (fx.length ? '<span class="muted">' + esc(fx.join(' · ')) + '</span><br>' : '') +
+    (note ? '<span style="color:#C80808">⚠ ' + esc(note) + '</span><br>' : '') +
     '예정 ' + esc(pdTime(s.예정시각) || '-') + ' · 예상 ' + esc(pdTime(s.도착예상) || '-') + ' ' + pdStatusChip(s) +
     '<div class="row" style="gap:4px;margin-top:6px">' +
+      (ph ? '<a class="btn sm" href="tel:' + esc(ph) + '">📞 전화</a>' : '') +
       '<button class="btn sm primary" onclick="pdPickVehicle(' + q + s.stop_id + q + ',' + q + '1호차' + q + ')">1호차</button>' +
       '<button class="btn sm" onclick="pdPickVehicle(' + q + s.stop_id + q + ',' + q + '2호차' + q + ')">2호차</button>' +
       (s.상태 === '완료' ? '' : '<button class="btn sm" onclick="pdCompleteModal(' + q + s.stop_id + q + ')">완료 체크</button>') +
@@ -7937,10 +8007,10 @@ var V161_MANUAL = [
     why: '슬롯을 비워 두면 보호자 알림장이 빕니다. 촬영·승인·발송 상태를 같은 판에서 보여 주어 누가 무엇을 해야 하는지 즉시 보이게 했습니다.',
     use: ['슬롯 셀을 눌러 촬영·승인·발송 상태를 확인합니다.', '팀장은 영상 승인함에서 반려 사유를 남길 수 있습니다.', '포토제닉 지정은 동의 미확인 아이에게는 막힙니다.'] },
   { id: 'manual-pickdrop', title: '픽드랍 라이브맵 · 자체 내비', icon: '🚐', link: '#/pickdrop',
-    desc: '1·2호차 위치를 실시간으로 보고, 실제 도로 경로를 따라가는 앱 내 내비게이션과 카카오내비·티맵 길안내를 함께 씁니다. 센터 1.5km 이내는 1호차, 초과는 우주펫 위탁으로 자동 분류합니다.',
+    desc: '회차·호차별로 보호자 집을 배차하고, 실제 도로 경로를 따라가는 앱 내 내비게이션과 카카오내비·티맵 길안내를 함께 씁니다. 각 스톱에 보호자 연락처·주소·공동현관/집 비번·특이사항·고정 요일·차량이 함께 보입니다. 센터 1.5km 이내는 1호차, 초과는 우주펫 위탁으로 자동 분류합니다.',
     why: '기사가 다른 앱을 오가면 도착이 늦어집니다. 앱 안에서 다음 목적지·남은 거리·회전 안내를 주고, 익숙한 내비는 한 번에 넘길 수 있게 했습니다.',
     use: ['#/pickdrop(배차·라이브맵)에서 지도와 회차·스톱을 봅니다.',
-          '#/pickdrop/timetable(운행 타임테이블)에서 9회차 시간축을 봅니다.',
+          '#/pickdrop/timetable(운행 타임테이블)에서 회차 시간축(8시픽업~2차하원)을 봅니다.',
           '#/pickdrop/driver(현장 운행 모드)는 큰 버튼으로 완료 사진·다음 목적지·전화까지 한 화면입니다.',
           '#/pickdrop/spacepet(우주펫 위탁 관리)에서 1.5km 초과 위탁 건과 운임을 확인합니다.'] },
   { id: 'manual-att', title: 'GPS 30m 출퇴근 위젯', icon: '📍', link: '#/attendance',
@@ -7986,6 +8056,14 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.2', date: '2026-12-10', items: [
+    '픽드랍 정규배차표 현행화 — 평일 8시픽업(1호만)·1차 09:00·2차 10:00~10:30·정규외 12~14시, 하원 4시·18:00·19:30 (주말 8시차 없음)',
+    '케어센터 주소록 69집 반영 — 보호자 69명·개체 78마리 연결(연락처 32·주소 66·출입/비번 46)',
+    '픽드랍 스톱·핀 팝업에 보호자 연락처(전화 걸기)·주소·출입/비번·특이사항·고정 요일·회차 표시',
+    '개체 카드에 🚐 픽드랍 카드(고정 요일·등원/하원 회차·출입 안내·예민 고객 배지)',
+    '보호자에 보조주소·출입안내·특이사항·픽드랍메모 필드 추가(출입 안내는 크루 전용, 보호자 화면 비노출)',
+    '주소 좌표 캐시 52곳 — 지도·동선 최적화가 실제 주소로 동작',
+    '타임테이블에 미배정 레인 · 07:30~20:30 시간축'] },
   { v: '1.7.1', date: '2026-12-09', items: [
     '근무표 역할명 정비 — 오픈픽업→등원운행 · 마감픽업→하원운행 (전체근무는 그대로)',
     '오전 출근조(오픈)와 오후 출근조(전체근무) 중복 배정 금지 — 화면 잠금 + 서버 검증',
@@ -11467,7 +11545,7 @@ function viewPickdropTT() {
   pdMapReset();
   PD.page = 'tt'; PD.sideSig = '';
   var v = $('#view');
-  v.innerHTML = pageHead('픽드랍 타임테이블', '9회차 · 1호차/2호차/우주펫 시간축 · 예정→완료',
+  v.innerHTML = pageHead('픽드랍 타임테이블', '8시픽업~2차하원 · 1호차/2호차/우주펫 시간축 · 예정→완료',
     '<a class="btn sm" href="#/pickdrop">배차 화면</a>') +
     pdDateRow(state.pdData || PD.data) +
     pdSubNav('tt') +
