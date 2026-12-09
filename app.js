@@ -2269,7 +2269,7 @@ function viewDogs() {
   var load = function () {
     swr('dogs', { q: $('#dogQ').value }, function (d) {
       if (!d) return;
-      var html = '<div class="grid g3">';
+      var html = '<div class="grid g3 dg-grid">';
       d.dogs.forEach(function (x) {
         html += '<a class="card" href="#/dogs/' + esc(x.dog_id) + '" style="display:block">' +
           '<div class="row">' +

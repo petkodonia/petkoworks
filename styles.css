@@ -243,9 +243,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
   .page-h h1{font-size:19px}
 }
 /* v1.6.9 — 휴대폭에서는 아이들 카드를 1열로: "유치원"·"촬영동의"가 한 글자씩 줄바꿈되던 문제. */
+.dg-grid > a.card{min-width:0}
+.dg-grid .row{min-width:0}
+.dg-grid .row > div{min-width:0}
 @media(max-width:520px){
-  #dgBody .g3{grid-template-columns:1fr}
-  #dgBody .card .row{gap:10px}
+  .dg-grid{grid-template-columns:1fr}
+  .dg-grid .card .row{gap:10px}
 }
 
 /* ---------- board team grouping / duty edit / org / billing ---------- */
