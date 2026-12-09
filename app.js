@@ -6989,7 +6989,22 @@ function pdSideHtml(d) {
   });
   var round = pdRound(d, PD.round);
   if (!round) return html + '<div class="empty">이 날짜에 픽드랍 대상이 없습니다.</div>';
+  /* v1.7.2 — 배정 전(회차 없음) 스톱은 회차와 무관하게 '미배분' 카드로 보여 준다. */
+  var freeStops = [];
+  var allStops = d.stops || [];
+  for (var fs = 0; fs < allStops.length; fs++) {
+    var sf = allStops[fs];
+    if (sf.호차 || sf.회차) continue;
+    if ((sf.구분 || '') !== (round.구분 || '')) continue;
+    freeStops.push(sf);
+  }
   if (!round.전체) {
+    if (freeStops.length) {
+      html += '<div class="card pd-veh"><div class="pd-veh-h"><b>미배정</b><span class="muted">' + freeStops.length + '곳 · ' + esc(round.구분 || '') + '</span></div>';
+      for (var f0 = 0; f0 < freeStops.length; f0++) html += pdStopRow(freeStops[f0], 0);
+      html += '</div>';
+      return html;
+    }
     html += '<div class="empty">' + esc(d.dateLabel) + ' 픽드랍 대상이 없습니다.<br><span class="muted">등록(요일·픽업여부)이나 그날 세션에 픽업이 있으면 자동으로 잡힙니다.</span></div>';
     return html;
   }
