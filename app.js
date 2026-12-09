@@ -1157,7 +1157,8 @@ function chalkRoleModal(d, role) {
     else (chalkRoleOf(d, role).items || []).forEach(function (x) { set[x.staff_id] = x; });
     var html = '';
     if (!crew.list.length) html += '<div class="empty">' + (crew.mode === '근무표' ? '이 날짜 근무표에 근무자가 없습니다.' : '이 날짜 근무요일에 해당하는 크루가 없습니다.') + '</div>';
-    html += crew.list.map(function (x) { return cmRow(x, !!set[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('');
+    var isHospital = (role === '병원' || isSplitRole(role));
+    html += crew.list.filter(function (x) { return !(isHospital && chalkSkipStaff(x)); }).map(function (x) { return cmRow(x, !!set[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('');
     if (CHALK_SHOWALL[role]) {
       var extra = crew.off.concat(crew.rest);
       html += '<div class="cm-sec">휴무·미근무 ' + extra.length + '명</div>';
