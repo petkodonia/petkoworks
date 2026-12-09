@@ -6949,13 +6949,13 @@ function pdStopRow(s, idx) {
         (s.예민 ? ' <span class="chip bad tiny">★예민</span>' : '') + '</div>' +
       '<div class="pd-stop-s">' + esc(s.주소 || '주소 없음') + (s.보조주소 ? ' <span class="muted">/ ' + esc(s.보조주소) + '</span>' : '') + '</div>' +
       (s.출입안내 ? '<div class="pd-stop-s" style="color:#8A5A00">🔑 ' + esc(s.출입안내) + '</div>' : '') +
-      '<div class="pd-stop-m">예정 ' + esc(pdTime(s.예정시각) || '-') + ' · 예상 ' + esc(pdTime(s.도착예상) || '-') +
+      '<div class="pd-stop-m">' + (ph ? '<a href="tel:' + esc(ph) + '" style="font-weight:600">📞 ' + esc(s.연락처) + '</a> · ' : '') +
+        '예정 ' + esc(pdTime(s.예정시각) || '-') + ' · 예상 ' + esc(pdTime(s.도착예상) || '-') +
         (s.주행분 ? ' · ' + s.주행분 + '분 ' + (s.거리km ? s.거리km + 'km' : '') : '') + ' ' + pdServiceChip(s) + '</div>' +
       (fixed.length ? '<div class="pd-stop-s muted">' + esc(fixed.join(' · ')) + (s.픽드랍메모 ? ' · ' + esc(s.픽드랍메모) : '') + '</div>' : (s.픽드랍메모 ? '<div class="pd-stop-s muted">' + esc(s.픽드랍메모) + '</div>' : '')) +
       (note ? '<div class="pd-note">⚠ ' + esc(note) + '</div>' : '') +
     '</div>' +
     '<div class="pd-stop-act">' +
-      (ph ? '<a class="btn sm" href="tel:' + esc(ph) + '">📞 ' + esc(s.연락처) + '</a>' : '') +
       (s.상태 === '완료'
         ? '<button class="btn sm" data-pd-reopen="' + esc(s.stop_id) + '">되돌리기</button>'
         : '<button class="btn sm primary" data-pd-done="' + esc(s.stop_id) + '">완료</button>' +
