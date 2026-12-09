@@ -10464,8 +10464,9 @@ routes.push([/^#\/coupon\/?$/, viewCoupon, 'coupon']);
 (function () {
   var side = document.querySelector('#side');
   if (!side) return;
-  var groups = side.querySelectorAll('.side-group');
-  if (groups[3] && !side.querySelector('a[href="#/voucher"]')) groups[3].insertAdjacentHTML('beforeend',
+  /* v1.6.12 — 섹션 순서가 바뀌어도 아이들 섹션에 붙도록 이름(data-group)으로 찾는다. */
+  var grp = side.querySelector('[data-group="kids"]') || side.querySelector('[data-group="today"]');
+  if (grp && !side.querySelector('a[href="#/voucher"]')) grp.insertAdjacentHTML('beforeend',
     '<a href="#/voucher" data-nav="voucher">🎟 바우처·회차권</a><a href="#/coupon" data-nav="coupon">🏷 인앱 쿠폰</a>');
 })();
 

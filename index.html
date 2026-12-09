@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=1796822272">
+<link rel="stylesheet" href="styles.css?v=1796822662">
 </head>
 <body data-app="staff">
 <div id="boot" class="boot"><div class="boot-mark">PETKODONIA</div><div class="boot-sub">ISLAND FOR ALL PET.</div></div>
@@ -38,7 +38,7 @@
     <div class="side-label">경영</div>
     <a href="#/exec" data-nav="exec" data-exec="1">경영총괄</a>
   </div>
-  <div class="side-group">
+  <div class="side-group" data-group="today">
     <div class="side-label">오늘</div>
     <a href="#/chat" data-nav="chat">💬 채팅 · 알림</a>
     <a href="#/board" data-nav="board">타임라인 보드</a>
@@ -63,7 +63,7 @@
     <a href="#/pickdrop/driver" data-nav="pickdrop-drv">현장 운행 모드</a>
     <a href="#/pickdrop/spacepet" data-nav="pickdrop-sp">우주펫 위탁 관리</a>
   </div>
-  <div class="side-group">
+  <div class="side-group" data-group="kids">
     <div class="side-label">아이들</div>
     <a href="#/dogs" data-nav="dogs">개체 목록</a>
     <a href="#/salon" data-nav="salon">펫살롱</a>
@@ -126,8 +126,8 @@
 <div id="modalRoot"></div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="config.js?v=1796822272"></script>
-<script src="app.js?v=1796822272"></script>
+<script src="config.js?v=1796822662"></script>
+<script src="app.js?v=1796822662"></script>
 <script>
 /* iOS 홈 화면 추가 안내 — 사파리 전체화면 메타 보강 */
 if (window.navigator && window.navigator.standalone !== undefined) {
