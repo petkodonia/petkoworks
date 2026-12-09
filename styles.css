@@ -843,3 +843,160 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 .sch.month td{padding:2px 1px}
 .sch.month .cell{font-size:9.5px;padding:3px 1px}
 .sch-chalk-day{max-height:132px;overflow:auto}
+
+/* ============================================================================
+ * v1.6.12 — 인앱 촬영 풀스크린 뷰파인더 · 드래프트/편집 · 픽드랍 서비스 페이지
+ * ==========================================================================*/
+
+/* ---------- 촬영: 풀스크린 스튜디오 ---------- */
+.cap-card{max-width:560px;margin:0 auto;background:#0B0B0B;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.16)}
+.capv-studio{position:relative;display:flex;flex-direction:column;height:min(72dvh,760px);min-height:420px;background:#000}
+.capv-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#000}
+.capv-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;filter:brightness(1.05)}
+.capv-guide{position:absolute;border:2px solid rgba(255,255,255,.78);border-radius:10px;box-shadow:0 0 0 4000px rgba(0,0,0,.42);pointer-events:none}
+.capv-guide[hidden]{display:none}
+.capv-hint{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);width:min(320px,86%);background:rgba(0,0,0,.58);color:#fff;font-size:13px;line-height:1.55;border-radius:12px;padding:12px 14px;text-align:center}
+.capv-hint[hidden]{display:none}
+.capv-hint b{color:#fff}
+.capv-open{position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);background:var(--red);color:#fff;border:0;border-radius:999px;padding:16px 26px;font-size:16px;font-weight:800;box-shadow:0 10px 28px rgba(200,8,8,.45)}
+.capv-open[hidden]{display:none}
+.capv-top{position:absolute;top:0;left:0;right:0;z-index:6;padding:calc(10px + env(safe-area-inset-top)) 10px 14px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(to bottom,rgba(0,0,0,.62),rgba(0,0,0,0));pointer-events:none}
+.capv-top > *{pointer-events:auto}
+.capv-r1{display:flex;gap:8px;align-items:center}
+.capv-pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:999px;background:rgba(24,24,24,.55);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:14px;font-weight:700;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);cursor:pointer}
+.capv-dog{flex:1;min-width:0;padding-right:8px}
+.capv-dog select{flex:1;min-width:0;border:0;background:transparent;color:#fff;font-size:14px;font-weight:700;appearance:none;-webkit-appearance:none;text-overflow:ellipsis}
+.capv-dog select option{color:#1F1F1F;background:#fff}
+.capv-sq{width:44px;flex:0 0 44px;justify-content:center;padding:0;font-size:15px;line-height:1}
+.capv-slots{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.capv-slots::-webkit-scrollbar{display:none}
+.capv-slot{flex:0 0 auto;min-height:40px;padding:8px 16px;border-radius:999px;background:rgba(24,24,24,.5);border:1px solid rgba(255,255,255,.2);color:rgba(255,255,255,.9);font-size:13px;font-weight:700}
+.capv-slot.on{background:#fff;color:var(--red);border-color:#fff}
+.capv-bar{position:absolute;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;padding:8px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(0,0,0,.82),rgba(0,0,0,0))}
+.capv-ratios{grid-column:1/-1;display:flex;gap:6px;justify-content:center;margin-bottom:2px}
+.capv-rbtn{min-width:50px;min-height:34px;padding:6px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.24);background:rgba(0,0,0,.34);color:rgba(255,255,255,.82);font-size:11.5px;font-weight:800}
+.capv-rbtn.on{background:#fff;color:#111;border-color:#fff}
+.capv-clock{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:7px;color:#fff;margin-bottom:2px}
+.capv-clock[hidden]{display:none}
+.capv-clock b{font-family:'Bebas Neue',monospace;font-size:23px;letter-spacing:.06em}
+.capv-clock i{width:10px;height:10px;border-radius:50%;background:#FF3B30;animation:capvRec 1s steps(2) infinite}
+@keyframes capvRec{50%{opacity:.15}}
+.capv-recent{justify-self:start;width:56px;height:56px;border-radius:14px;border:2px solid rgba(255,255,255,.5);background:rgba(255,255,255,.12);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;padding:0}
+.capv-recent video,.capv-recent img{width:100%;height:100%;object-fit:cover}
+.capv-recent em{position:absolute;right:-4px;top:-4px;background:var(--magenta);color:#fff;font-style:normal;font-size:10px;font-weight:800;border-radius:999px;min-width:18px;height:18px;line-height:18px;padding:0 4px}
+.capv-recent em[hidden]{display:none}
+.capv-shutter{justify-self:center;width:76px;height:76px;border-radius:50%;border:4px solid rgba(255,255,255,.92);background:transparent;display:flex;align-items:center;justify-content:center;padding:0;touch-action:manipulation}
+.capv-sh-in{display:block;width:58px;height:58px;border-radius:50%;background:#fff;transition:width .16s,height .16s,border-radius .16s,background .16s}
+.capv-mode-photo .capv-sh-in{background:#FF3B30}
+.cap-recording .capv-sh-in{width:28px;height:28px;border-radius:7px;background:#FF3B30}
+.capv-mode-photo.cap-recording .capv-sh-in{width:28px;height:28px;border-radius:7px;background:#fff}
+.capv-modes{justify-self:end;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.capv-modes button{min-height:38px;min-width:56px;padding:8px 15px;border-radius:999px;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:13px;font-weight:800}
+.capv-modes button.on{background:#fff;color:#111}
+.capv-flash:after{content:'';position:absolute;inset:0;background:#fff;opacity:.75;animation:capvFlash .2s ease-out;pointer-events:none;z-index:5}
+@keyframes capvFlash{from{opacity:.85}to{opacity:0}}
+.capv-tip{padding:9px 12px 11px;color:rgba(255,255,255,.72);font-size:11.5px;text-align:center;background:#0B0B0B}
+.capv-tip b{color:#fff}
+
+/* 전체화면(라이브) 모드 — 헤더·탭·사이드바를 숨기고 카메라만 */
+body.cap-live{overflow:hidden;background:#000}
+body.cap-live .hdr,body.cap-live .side,body.cap-live .tabs,body.cap-live .page-h{display:none!important}
+body.cap-live .view{padding:0!important;max-width:none}
+body.cap-live .cap-card{position:fixed;inset:0;z-index:200;max-width:none;border-radius:0;box-shadow:none;display:flex;flex-direction:column}
+body.cap-live .capv-studio{flex:1;height:auto;min-height:0}
+body.cap-live .capv-tip{display:none}
+@media(min-width:820px){
+  .cap-card{max-width:520px}
+  body.cap-live .cap-card{inset:0 auto 0 50%;transform:translateX(-50%);width:min(560px,100%);box-shadow:0 0 80px rgba(0,0,0,.7)}
+}
+
+/* ---------- 드래프트 · 편집함 ---------- */
+.cap-drafts{display:flex;flex-direction:column;gap:8px}
+.cap-drafts-page{max-height:none}
+.cap-draft{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px}
+.cd-thumb{position:relative;width:68px;height:84px;border-radius:10px;overflow:hidden;background:#111;flex:0 0 68px}
+.cd-tag{position:absolute;left:3px;bottom:3px;background:rgba(0,0,0,.62);color:#fff;font-size:9.5px;font-weight:700;border-radius:4px;padding:0 4px}
+.cap-draft .cd-main{font-size:13px}
+.cd-act .btn{min-height:40px;min-width:54px;display:flex;align-items:center;justify-content:center}
+.cd-act{gap:6px}
+.cap-drafts-note{margin-top:12px;text-align:center}
+@media(max-width:430px){
+  .cap-draft{flex-wrap:wrap}
+  .cd-act{flex-direction:row;width:100%;justify-content:flex-end}
+}
+
+/* ---------- 편집 모달 ---------- */
+.ce-modal{max-width:640px;padding:16px 16px 0}
+.ce-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ce-head h3{flex:1;font-size:17px;margin:0}
+.ce-x{width:44px;height:44px;flex:0 0 44px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:16px;color:var(--ink)}
+.ce-prev{position:relative;background:#000;border-radius:14px;overflow:hidden;margin-bottom:12px}
+.ce-prev video,.ce-prev img{display:block;width:100%;max-height:52dvh;object-fit:contain;background:#000}
+.ce-badge{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.6);color:#fff;font-size:11.5px;font-weight:700;border-radius:999px;padding:5px 10px}
+.ce-ctl{padding-bottom:4px}
+.ce-sec{font-size:12px;font-weight:800;color:var(--red);letter-spacing:.02em;margin:12px 0 4px}
+.ce-f{display:flex;align-items:center;gap:10px;min-height:48px}
+.ce-f .ce-l{flex:0 0 38px;font-size:13px;color:var(--ink);font-weight:700}
+.ce-f input[type=range]{flex:1;height:44px}
+.ce-f .ce-v{flex:0 0 60px;text-align:right;font-size:14px;color:var(--ink-strong)}
+.ce-sw{display:flex;align-items:center;gap:12px;min-height:52px;font-size:14px;font-weight:700;color:var(--ink-strong);position:relative}
+.ce-sw input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.ce-sw i{width:54px;height:32px;border-radius:999px;background:#DCDCDC;position:relative;transition:.15s;flex:0 0 54px}
+.ce-sw i:after{content:'';position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.ce-sw input:checked + i{background:var(--red)}
+.ce-sw input:checked + i:after{left:25px}
+.ce-seg{display:flex;gap:6px;flex-wrap:wrap}
+.ce-seg button{flex:1;min-width:58px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:14px;font-weight:700;color:var(--ink)}
+.ce-seg button.on{background:var(--red);border-color:var(--red);color:#fff}
+.ce-ctl textarea{width:100%;min-height:88px;font-size:14px}
+.ce-foot{position:sticky;bottom:0;background:#fff;display:flex;gap:10px;padding:10px 0 calc(12px + env(safe-area-inset-bottom));margin-top:10px;border-top:1px solid var(--line)}
+.ce-btn{flex:1;min-height:56px;border-radius:14px;font-size:16px;font-weight:800}
+
+/* ---------- 픽드랍 서비스: 페이지 분리 ---------- */
+.pd-subnav{display:flex;width:100%;margin:2px 0 4px}
+.pd-subnav .seg-b{flex:1;text-align:center;padding:10px 6px;font-size:12px;border-left:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;min-height:42px}
+.pd-subnav .seg-b:first-child{border-left:0}
+.pd-subnav .seg-b.on{background:var(--red);color:#fff;font-weight:800}
+
+/* 현장 운행 모드 — 큰 버튼 */
+.drv-rounds{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;margin-top:8px}
+.drv-rounds::-webkit-scrollbar{display:none}
+.drv-rounds .btn{flex:0 0 auto;min-height:40px}
+.drv-next{background:#FFF6F6;border:1px solid #F3C6C6;border-radius:14px;padding:14px;margin-bottom:10px}
+.drv-next-k{font-size:11px;font-weight:800;color:var(--red);letter-spacing:.06em}
+.drv-next-n{font-size:22px;font-weight:900;color:var(--ink-strong);margin:2px 0}
+.drv-next-m{font-size:13px;color:var(--ink)}
+.drv-next-a{font-size:13px;color:var(--idle);margin:4px 0 10px}
+.drv-next-b{display:flex;gap:8px}
+.drv-next-b .btn{flex:1;min-height:52px;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.drv-call{background:var(--ok);border-color:var(--ok);color:#fff}
+.drv-list{display:flex;flex-direction:column;gap:8px}
+.drv-stop{padding:12px 14px}
+.drv-stop.done{opacity:.62}
+.drv-stop-h{display:flex;align-items:center;gap:8px;font-size:15px}
+.drv-stop-h b{font-size:16px;color:var(--ink-strong)}
+.drv-seq{width:26px;height:26px;border-radius:50%;background:var(--pink-2);color:var(--red);font-weight:800;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 26px}
+.drv-stop-m{font-size:12.5px;color:var(--ink);margin:4px 0 2px}
+.drv-stop-a{font-size:12px;color:var(--idle)}
+.drv-stop-b{display:flex;gap:8px;margin-top:10px;align-items:center}
+.drv-go{flex:1;min-height:54px;font-size:16px;font-weight:900;border-radius:12px}
+.drv-mini{min-width:52px;min-height:54px;display:inline-flex;align-items:center;justify-content:center;font-size:15px}
+.drv-done-all{background:#EDF7F3;border-color:#B9E2D5;padding:16px;text-align:center}
+.sp-addr{max-width:220px;white-space:normal;font-size:11.5px;color:var(--idle)}
+
+/* 더보기 — 섹션 */
+.more-sec{margin-bottom:10px}
+.more-sec-t{font-size:12px;font-weight:800;color:var(--red);letter-spacing:.03em;margin-bottom:8px}
+.more-sec .btn{min-height:44px;display:flex;align-items:center;justify-content:center}
+
+/* ---------- 초기 렌더 경량화 ---------- */
+.dg-grid > a.card{content-visibility:auto;contain-intrinsic-size:auto 150px}
+.cap-drafts .cap-draft{content-visibility:auto;contain-intrinsic-size:auto 100px}
+@media(max-width:819px){
+  /* 헤더·탭·페이지 제목까지 계산해 한 화면에 들어오는 높이(스크롤 없이 셔터가 보이게). */
+  .capv-studio{height:min(68dvh,calc(100dvh - 236px));min-height:380px}
+  .cap-page .page-h .sub{display:none}
+  .cap-page .page-h{margin-bottom:8px}
+  .pd-subnav .seg-b{font-size:11.5px}
+  .ce-prev video,.ce-prev img{max-height:44dvh}
+}

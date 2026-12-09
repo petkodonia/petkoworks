@@ -65,9 +65,9 @@ function toast(msg, ms) {
   clearTimeout(t._tm);
   t._tm = setTimeout(function () { t.hidden = true; }, ms || 2400);
 }
-function modal(html) {
+function modal(html, cls) {
   var root = $('#modalRoot');
-  root.innerHTML = '<div class="modal-bg" data-close="1"><div class="modal">' + html + '</div></div>';
+  root.innerHTML = '<div class="modal-bg" data-close="1"><div class="modal' + (cls ? ' ' + cls : '') + '">' + html + '</div></div>';
   root.querySelector('.modal-bg').addEventListener('click', function (e) {
     if (e.target.getAttribute('data-close')) closeModal();
   });
@@ -246,13 +246,29 @@ function swr(action, params, apply, opts) {
 }
 
 /** 로그인 직후 주요 탭을 조용히 데워 둔다 — 다음 탭 클릭이 0ms 가 되도록. */
+var PREFETCHED = '';
 function prefetchCore() {
   if (!state.token || !state.user) return;
+  /* 같은 사용자·같은 날짜에 두 번 돌지 않는다(탭 이동마다 재요청 방지). */
+  var sig = cacheUser() + '|' + state.date;
+  if (PREFETCHED === sig) return;
+  PREFETCHED = sig;
   var exec = !!state.user.canExec;
+  var dept = '유치원';
+  try { dept = localStorage.getItem('petko_dept') || '유치원'; } catch (e) { }
+  /* 지시 #19833 — 로그인 직후 유휴 시간에 이 화면들을 데워 둔다. 메뉴를 누르면 SWR 캐시로 0ms 표시. */
+  var core = [
+    ['board', { date: state.date }],
+    ['admit', { date: state.date }],
+    ['dogs', { q: '' }],
+    ['media_board', { date: state.date, dept: dept }],
+    ['pickdrop_map', { date: state.date }],
+    ['cart_get', { status: '미결제' }],
+    ['owners', { q: '' }]
+  ];
   var list = exec
-    ? [['exec_home', { date: state.date }], ['board', { date: state.date }], ['cart_get', { status: '미결제' }],
-       ['pickdrop_map', { date: state.date }], ['inventory', {}], ['salon_board', { date: state.date }], ['dogs', { q: '' }], ['owners', { q: '' }]]
-    : [['board', { date: state.date }], ['cart_get', { status: '미결제' }], ['dogs', { q: '' }]];
+    ? [['exec_home', { date: state.date }], ['inventory', {}], ['salon_board', { date: state.date }]].concat(core)
+    : core;
   var i = 0;
   var later = (typeof setTimeout === 'function') ? setTimeout : function (fn) { fn(); };
   function one(it) {
@@ -268,10 +284,12 @@ function prefetchCore() {
     var a = list[i++];
     var b = list[i]; if (b) i++;
     one(a);
-    if (b) { later(function () { one(b); }, 120); }
-    later(next, 260);
+    if (b) { later(function () { one(b); }, 180); }
+    later(next, 320);
   }
-  later(next, 30);
+  /* 첫 화면(경영총괄/보드)이 먼저 그려진 뒤에 데운다 — 로그인 직후 체감을 방해하지 않게. */
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(function () { later(next, 200); }, { timeout: 2500 });
+  else later(next, 900);
 }
 
 /** 경영총괄 계정이면 경영총괄 홈, 아니면 크루 보드로 들어간다. */
@@ -433,6 +451,10 @@ function route() {
   if (!hash || hash === '#' || hash === '#/' || hash.indexOf('#/') !== 0) {
     hash = defaultRouteForUser(state.user);
     location.hash = hash;
+  }
+  /* v1.6.12 — 촬영 전체화면에서 다른 화면으로 나가면 카메라를 끄고 원래 셸로 돌린다. */
+  if (hash.indexOf('#/capture') !== 0 && document.body.classList.contains('cap-live')) {
+    try { capTeardown(); } catch (e) { document.body.classList.remove('cap-live', 'cap-recording'); }
   }
   for (var i = 0; i < routes.length; i++) {
     var m = hash.match(routes[i][0]);
@@ -1335,6 +1357,8 @@ function reportCounts(d) {
 
 function boardPaint(d) {
   window._board = d;
+  /* v1.6.12 — 응답이 늦게 와 화면을 떠난 뒤(캐시→실시간) 그리면 대상이 없다. 조용히 건너뛴다. */
+  if (!$('#bStats')) return;
   if ($('#bBrief')) { $('#bBrief').innerHTML = briefCardHtml(d); bindBrief(d); }
   if ($('#bChalk')) { $('#bChalk').innerHTML = chalkStripHtml(d); bindChalk(d); }
   if ($('#bLeave')) $('#bLeave').innerHTML = leaveStripHtml(d);
@@ -2250,7 +2274,7 @@ function admitPaintPick() {
   });
   var tot = $('#adTot');
   if (tot) tot.textContent = '(' + list.length + '/' + ADMIT.data.dogs.length + ')';
-  var LIMIT = 80;
+  var LIMIT = 40;   /* v1.6.12 — 모바일 DOM 부하를 줄이려 40마리씩 */
   var view = list.slice(0, LIMIT);
   box.innerHTML = view.length ? view.map(admitPickRow).join('') +
     (list.length > LIMIT ? '<div class="muted small" style="padding:8px 0">검색어를 더 넣으면 나머지 ' +
@@ -2396,37 +2420,70 @@ function viewAdmit() {
   });
 }
 
-/* 5. 개체 목록 */
+/* 5. 개체 목록 — v1.6.12: 173마리를 한 번에 그리지 않고 40마리씩 나눠 그린다. */
+var DG = { items: [], page: 40 };
+
 function viewDogs() {
   var v = $('#view');
   v.innerHTML = pageHead('아이들', '등원견 프로필 · 배식·투약 · 보호자 연결',
     '<div class="row" style="gap:8px"><input id="dogQ" type="text" placeholder="이름·견종 검색" style="width:170px">' +
     '<a class="btn sm primary" href="#/dogs/new">+ 개체 등록</a></div>') + '<div id="dgBody" class="empty">불러오는 중…</div>';
   var load = function () {
-    swr('dogs', { q: $('#dogQ').value }, function (d) {
+    swr('dogs', { q: document.querySelector('#dogQ').value }, function (d) {
       if (!d) return;
-      var html = '<div class="grid g3 dg-grid">';
-      d.dogs.forEach(function (x) {
-        html += '<a class="card" href="#/dogs/' + esc(x.dog_id) + '" style="display:block">' +
-          '<div class="row">' +
-          dogAva(x, { w: 44, h: 55, r: 8 }) +
-          '<div style="flex:1;min-width:0"><div><b>' + esc(x.이름) + '</b> <span class="muted">' + esc(x.별칭 || '') + '</span></div>' +
-          '<div class="muted">' + esc(x.견종) + ' · ' + esc(x.체중구간) + ' · ' + esc(x.사업부 || '-') + '</div></div>' +
-          (x.투약여부 === '있음' ? '<span class="chip bad">💊 투약</span>' : '') +
-          (x.이슈 ? '<span class="chip bad">이슈 ' + x.이슈 + '</span>' : '') +
-          (x.미결제 ? '<span class="chip warn">미결제 ' + money(x.미결제) + '</span>' : '') +
-          '<span class="chip ' + (x.상태 === '재원' ? 'ok' : '') + '">' + esc(x.상태) + '</span></div>' +
-          (x.현이용서비스 && x.현이용서비스.length ? '<div class="row" style="gap:3px;margin-top:5px">' + svcChips(x.현이용서비스) + '</div>' : '') +
-          '<div class="dotline"></div>' +
-          '<div class="muted dg-meta">보호자 ' + esc(x.보호자 || '-') + ' · 멍바디 ' + esc(x.멍바디요일 || '-') +
-          ' · 촬영동의 ' + esc(x.촬영동의 || '-') + '</div></a>';
-      });
-      html += '</div>';
-      $('#dgBody').outerHTML = d.dogs.length ? html : '<div class="empty">조건에 맞는 개체가 없습니다. <a href="#/dogs/new">+ 개체 등록</a></div>';
+      DG.items = d.dogs || []; DG.page = 40;
+      dgPaint();
     });
   };
-  $('#dogQ').addEventListener('input', function () { clearTimeout(window._dq); window._dq = setTimeout(load, 250); });
+  document.querySelector('#dogQ').addEventListener('input', function () { clearTimeout(window._dq); window._dq = setTimeout(load, 250); });
   load();
+  if (!window.__dgScroll) {
+    window.__dgScroll = true;
+    window.addEventListener('scroll', dgMaybeMore, { passive: true });
+  }
+}
+
+function dgCard(x) {
+  return '<a class="card" href="#/dogs/' + esc(x.dog_id) + '" style="display:block">' +
+    '<div class="row">' +
+    dogAva(x, { w: 44, h: 55, r: 8 }) +
+    '<div style="flex:1;min-width:0"><div><b>' + esc(x.이름) + '</b> <span class="muted">' + esc(x.별칭 || '') + '</span></div>' +
+    '<div class="muted">' + esc(x.견종) + ' · ' + esc(x.체중구간) + ' · ' + esc(x.사업부 || '-') + '</div></div>' +
+    (x.투약여부 === '있음' ? '<span class="chip bad">💊 투약</span>' : '') +
+    (x.이슈 ? '<span class="chip bad">이슈 ' + x.이슈 + '</span>' : '') +
+    (x.미결제 ? '<span class="chip warn">미결제 ' + money(x.미결제) + '</span>' : '') +
+    '<span class="chip ' + (x.상태 === '재원' ? 'ok' : '') + '">' + esc(x.상태) + '</span></div>' +
+    (x.현이용서비스 && x.현이용서비스.length ? '<div class="row" style="gap:3px;margin-top:5px">' + svcChips(x.현이용서비스) + '</div>' : '') +
+    '<div class="dotline"></div>' +
+    '<div class="muted dg-meta">보호자 ' + esc(x.보호자 || '-') + ' · 멍바디 ' + esc(x.멍바디요일 || '-') +
+    ' · 촬영동의 ' + esc(x.촬영동의 || '-') + '</div></a>';
+}
+
+function dgPaint() {
+  var box = document.querySelector('#dgBody');
+  if (!box) return;
+  var list = DG.items || [];
+  if (!list.length) { box.outerHTML = '<div id="dgBody" class="empty">조건에 맞는 개체가 없습니다. <a href="#/dogs/new">+ 개체 등록</a></div>'; return; }
+  var html = '<div class="grid g3 dg-grid">' + list.slice(0, DG.page).map(dgCard).join('') + '</div>';
+  if (list.length > DG.page) {
+    html += '<div class="row" style="justify-content:center;margin:12px 0"><button class="btn" id="dgMore">더 보기 (' + (list.length - DG.page) + '마리 남음)</button></div>';
+  } else {
+    html += '<div class="muted" style="text-align:center;margin:12px 0">전체 ' + list.length + '마리</div>';
+  }
+  box.outerHTML = '<div id="dgBody">' + html + '</div>';
+  var more = document.querySelector('#dgMore');
+  if (more) more.onclick = dgMore;
+}
+
+function dgMore() {
+  DG.page += 40;
+  dgPaint();
+}
+
+function dgMaybeMore() {
+  var more = document.querySelector('#dgMore');
+  if (!more) return;
+  if (window.innerHeight + (window.scrollY || window.pageYOffset || 0) > document.body.offsetHeight - 400) more.click();
 }
 
 /* 6. 개체 카드 */
@@ -4214,59 +4271,78 @@ function viewMediaBoard() {
     (state.user && state.user.canPhoto ? '<a class="btn sm" href="#/photogenic">⭐ 포토제닉</a>' : '') +
     dateNav('mbDate', state.date)) + '<div id="mbBody" class="empty">불러오는 중…</div>';
   bindDateNav('mbDate', viewMediaBoard);
-  var inboxP = api('media_feedback_inbox', {}).catch(function () { return null; });
-  Promise.all([api('media_board', { date: state.date, dept: dept }), inboxP]).then(function (res) {
-    var d = res[0], inbox = res[1];
+  /* v1.6.12 — SWR: 캐시가 있으면 0ms 로 먼저 그리고, 새 값이 오면 그때 다시 그린다. */
+  swr('media_board', { date: state.date, dept: dept }, function (d, meta) {
     if (!d) return;
-    var html = '<div class="row" style="margin-bottom:10px">' +
-      d.depts.map(function (x) {
-        return '<button class="chip' + (x === d.dept ? ' on' : '') + '" data-dept="' + esc(x) + '">' + esc(x) + '</button>';
-      }).join('') + '</div>';
-    html += '<div class="grid g4" style="margin-bottom:12px">' +
-      stat('목표', d.target) + stat('미촬영', d.cards.미촬영, d.cards.미촬영 > 0) +
-      stat('승인대기', d.cards.승인대기, d.cards.승인대기 > 0) + stat('완료율', d.완료율 + '%') + '</div>';
-    if (inbox && inbox.items && inbox.items.length) {
-      html += '<div class="card" style="margin-bottom:12px;border-color:#F0D89A;background:#FFFDF7">' +
-        '<div class="card-t"><span class="dot" style="background:#C98A00"></span>내가 받은 선생님 피드백 ' +
-        '<span class="fb-tag">내부 전용 · 보호자 비노출</span>' +
-        '<a class="btn sm ghost" style="margin-left:auto" href="#/tasks">내 업무</a></div>';
-      inbox.items.slice(0, 3).forEach(function (it) {
-        html += '<div class="fb-line"><div class="d">' + esc(String(it.날짜).substring(5)) + '</div><div style="flex:1">' +
-          '<div><b>' + esc(it.dog || '개체') + '</b> <span class="muted small">' + esc(it.slotLabel) + '</span> ' +
-          '<span class="who">' + esc(it.피드백작성자) + '</span></div>' +
-          '<div class="small">' + esc(it.내부피드백) + '</div></div></div>';
-      });
-      if (inbox.items.length > 3) html += '<div class="muted small" style="margin-top:6px">외 ' + (inbox.items.length - 3) + '건 · 내 업무에서 전체 보기</div>';
-      html += '</div>';
-    }
-    html += '<div class="card" style="padding:8px;overflow:auto"><table class="mx"><thead><tr><th style="text-align:left">견 / 담당</th>' +
-      d.slotLabels.map(function (l) { return '<th>' + esc(l) + '</th>'; }).join('') + '<th>완료</th><th>다음 조치</th></tr></thead><tbody>';
-    d.subjects.forEach(function (s) {
-      html += '<tr><td class="dog"><div class="mx-dog">' + dogAva(s, { w: 30, h: 30, r: 8 }) + '<div style="min-width:0"><b>' + esc(s.이름) + '</b><div class="muted">' + esc(s.담당 || '-') + ' · ' + esc(s.사업부) +
-        (s.canPhotogenic ? ' <span class="st" style="color:#C98A00">⭐가능</span>' : '') + '</div></div></div></td>';
-      s.cells.forEach(function (c) {
-        html += '<td><div class="slot ' + c.status + '" data-dog="' + esc(s.dog_id) + '" data-slot="' + esc(c.slot) + '" data-status="' + esc(c.status) + '">' +
-          '<span class="s">' + esc(c.statusLabel) + '</span>' + (c.time ? '<span>' + esc(c.time) + '</span>' : '') +
-          (c.na사유 ? '<span>' + esc(c.na사유) + '</span>' : '') +
-          (c.코멘트 ? '<span class="cm">💬 한마디</span>' : '') +
-          (c.포토제닉 === 'Y' ? '<span class="st">⭐ ' + esc(c.게시상태 || '후보') + '</span>' : '') +
-          (c.내부피드백 ? '<span class="st" style="color:#8A6100">✍️ 피드백</span>' : '') + '</div></td>';
-      });
-      html += '<td><b>' + s.완료 + '/' + s.전체 + '</b></td><td class="muted" style="text-align:left">' + esc(s.다음조치) + '</td></tr>';
-    });
-    html += '</tbody></table></div>';
-    $('#mbBody').outerHTML = html;
-    $('#view').addEventListener('click', function (e) {
-      var dp = e.target.closest('[data-dept]');
-      if (dp) { localStorage.setItem('petko_dept', dp.getAttribute('data-dept')); viewMediaBoard(); return; }
-      var cell = e.target.closest('.slot');
-      if (!cell) return;
-      var did = cell.getAttribute('data-dog'), slot = cell.getAttribute('data-slot');
-      var s = d.subjects.filter(function (x) { return x.dog_id === did; })[0];
-      var c = s ? s.cells.filter(function (x) { return x.slot === slot; })[0] : null;
-      if (s && c) slotModal(s, c, d.dept);
-    }, { once: true });
+    mbPaint(d, meta);
   });
+  api('media_feedback_inbox', {}).then(function (inbox) {
+    if (inbox) mbPaintInbox(inbox);
+  }).catch(function () { });
+}
+
+/** 4슬롯 표(캐시·실시간 공통). */
+function mbPaint(d, meta) {
+  var html = '<div class="row" style="margin-bottom:10px">' +
+    d.depts.map(function (x) {
+      return '<button class="chip' + (x === d.dept ? ' on' : '') + '" data-dept="' + esc(x) + '">' + esc(x) + '</button>';
+    }).join('') +
+    (meta && meta.cached ? '<span class="chip mini" style="margin-left:auto">캐시 · 즉시</span>' : '') + '</div>';
+  html += '<div class="grid g4" style="margin-bottom:12px">' +
+    stat('목표', d.target) + stat('미촬영', d.cards.미촬영, d.cards.미촬영 > 0) +
+    stat('승인대기', d.cards.승인대기, d.cards.승인대기 > 0) + stat('완료율', d.완료율 + '%') + '</div>';
+  html += '<div id="mbInbox"></div>';
+  html += '<div class="card" style="padding:8px;overflow:auto"><table class="mx"><thead><tr><th style="text-align:left">견 / 담당</th>' +
+    d.slotLabels.map(function (l) { return '<th>' + esc(l) + '</th>'; }).join('') + '<th>완료</th><th>다음 조치</th></tr></thead><tbody>';
+  d.subjects.forEach(function (s) {
+    html += '<tr><td class="dog"><div class="mx-dog">' + dogAva(s, { w: 30, h: 30, r: 8 }) + '<div style="min-width:0"><b>' + esc(s.이름) + '</b><div class="muted">' + esc(s.담당 || '-') + ' · ' + esc(s.사업부) +
+      (s.canPhotogenic ? ' <span class="st" style="color:#C98A00">⭐가능</span>' : '') + '</div></div></div></td>';
+    s.cells.forEach(function (c) {
+      html += '<td><div class="slot ' + c.status + '" data-dog="' + esc(s.dog_id) + '" data-slot="' + esc(c.slot) + '" data-status="' + esc(c.status) + '">' +
+        '<span class="s">' + esc(c.statusLabel) + '</span>' + (c.time ? '<span>' + esc(c.time) + '</span>' : '') +
+        (c.na사유 ? '<span>' + esc(c.na사유) + '</span>' : '') +
+        (c.코멘트 ? '<span class="cm">💬 한마디</span>' : '') +
+        (c.포토제닉 === 'Y' ? '<span class="st">⭐ ' + esc(c.게시상태 || '후보') + '</span>' : '') +
+        (c.내부피드백 ? '<span class="st" style="color:#8A6100">✍️ 피드백</span>' : '') + '</div></td>';
+    });
+    html += '<td><b>' + s.완료 + '/' + s.전체 + '</b></td><td class="muted" style="text-align:left">' + esc(s.다음조치) + '</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  var body = document.querySelector('#mbBody');
+  if (!body) return;
+  body.outerHTML = '<div id="mbBody">' + html + '</div>';
+  /* 캐시→실시간 두 번 그려도 리스너가 겹치지 않게 onclick 으로 교체한다. */
+  $('#view').onclick = function (e) {
+    if (!document.querySelector('#mbBody')) return;
+    var dp = e.target.closest('[data-dept]');
+    if (dp) { localStorage.setItem('petko_dept', dp.getAttribute('data-dept')); viewMediaBoard(); return; }
+    var cell = e.target.closest('.slot');
+    if (!cell) return;
+    var did = cell.getAttribute('data-dog'), slot = cell.getAttribute('data-slot');
+    var s2 = d.subjects.filter(function (x) { return x.dog_id === did; })[0];
+    var c2 = s2 ? s2.cells.filter(function (x) { return x.slot === slot; })[0] : null;
+    if (s2 && c2) slotModal(s2, c2, d.dept);
+  };
+}
+
+/** 선생님 피드백 카드 — 표는 다시 그리지 않고 이 자리만 갱신한다. */
+function mbPaintInbox(inbox) {
+  var box = document.querySelector('#mbInbox');
+  if (!box) return;
+  if (!inbox || !inbox.items || !inbox.items.length) { box.innerHTML = ''; return; }
+  var html = '<div class="card" style="margin-bottom:12px;border-color:#F0D89A;background:#FFFDF7">' +
+    '<div class="card-t"><span class="dot" style="background:#C98A00"></span>내가 받은 선생님 피드백 ' +
+    '<span class="fb-tag">내부 전용 · 보호자 비노출</span>' +
+    '<a class="btn sm ghost" style="margin-left:auto" href="#/tasks">내 업무</a></div>';
+  inbox.items.slice(0, 3).forEach(function (it) {
+    html += '<div class="fb-line"><div class="d">' + esc(String(it.날짜).substring(5)) + '</div><div style="flex:1">' +
+      '<div><b>' + esc(it.dog || '개체') + '</b> <span class="muted small">' + esc(it.slotLabel) + '</span> ' +
+      '<span class="who">' + esc(it.피드백작성자) + '</span></div>' +
+      '<div class="small">' + esc(it.내부피드백) + '</div></div></div>';
+  });
+  if (inbox.items.length > 3) html += '<div class="muted small" style="margin-top:6px">외 ' + (inbox.items.length - 3) + '건 · 내 업무에서 전체 보기</div>';
+  html += '</div>';
+  box.innerHTML = html;
 }
 
 function slotModal(s, c, dept) {
@@ -4545,7 +4621,7 @@ function viewShift() {
     state.shiftMonth = shiftMonth(month, +b.getAttribute('data-mv'));
     viewShift();
   }, { once: true });
-  api('shift_board', { month: month }).then(function (d) {
+  api('shift_board', { month: month, tpl: 1 }).then(function (d) {
     if (!d) return;
     var cyc = d.순환 || {};
     var banner = '<div class="card" style="margin-bottom:10px"><div class="card-t"><span class="dot" style="background:#1F1F1F"></span>화·수·목 밀어내기 순환' +
@@ -5199,13 +5275,43 @@ function viewTasks() {
         '<span class="chip ' + (done ? 'ok' : 'warn') + '">' + esc(t.상태) + '</span></div>';
     });
     html += '</div>';
+    if (!$('#tkBody')) return;
     $('#tkBody').outerHTML = html;
+    /* v1.6.12 — 낙관적 UI: 체크는 즉시 반영하고, 실패하면 되돌린다(전체 다시 그리지 않음). */
     $('#view').addEventListener('change', function (e) {
       var c = e.target.closest('[data-task]');
       if (!c) return;
-      api('task_toggle', { task_id: c.getAttribute('data-task'), status: c.checked ? 'done' : 'todo' })
-        .then(function () { viewTasks(); }).catch(function () { });
+      var on = c.checked, row = c.closest('.list-item');
+      var tEl = row ? row.querySelector('div[style]') : null;
+      var chip = row ? row.querySelector('.chip') : null;
+      if (tEl) tEl.style.cssText = on ? 'text-decoration:line-through;color:#9b9b9b' : '';
+      if (chip) { chip.className = 'chip ' + (on ? 'ok' : 'warn'); chip.textContent = on ? 'done' : 'todo'; }
+      tkPaintCount();
+      api('task_toggle', { task_id: c.getAttribute('data-task'), status: on ? 'done' : 'todo' })
+        .then(function () { cacheBustAction('tasks'); })
+        .catch(function (err) {
+          c.checked = !on;
+          if (tEl) tEl.style.cssText = on ? '' : 'text-decoration:line-through;color:#9b9b9b';
+          if (chip) { chip.className = 'chip ' + (on ? 'warn' : 'ok'); chip.textContent = on ? 'todo' : 'done'; }
+          tkPaintCount();
+          toast((err && err.message) || '저장하지 못했습니다');
+        });
     }, { once: true });
+  });
+}
+
+/** 내 업무 — 체크 즉시 KPI(내 할일/완료/남음)만 다시 센다. */
+function tkPaintCount() {
+  var boxes = $$('#tkBody [data-task]');
+  if (!boxes.length) return;
+  var done = 0;
+  boxes.forEach(function (b) { if (b.checked) done++; });
+  $$('#tkBody .stat').forEach(function (st) {
+    var k = st.querySelector('.k'), vv = st.querySelector('.v');
+    if (!k || !vv) return;
+    if (k.textContent === '내 할일') vv.textContent = String(boxes.length);
+    else if (k.textContent === '완료') vv.textContent = String(done);
+    else if (k.textContent === '남음') vv.textContent = String(boxes.length - done);
   });
 }
 
@@ -5325,31 +5431,52 @@ function hoList(arr) {
   }).join('');
 }
 
-/* 더보기 */
+/* 더보기 — v1.6.12: 섹션별로 나눠 보여 준다(영상촬영 · 픽드랍 서비스 · 오늘 · 아이들 · 근무 · 일지/인사). */
 function viewMore() {
   var v = $('#view');
   var u = state.user || {};
-  var links = [
-    ['#/board', '타임라인 보드'], ['#/pickdrop', '🚐 픽드랍 라이브맵'], ['#/today/checkin', '등원·퇴원 체크'], ['#/dogs', '아이들'],
-    ['#/bodycheck', '멍바디'], ['#/media/board', '4슬롯 상황판'], ['#/media/review', '영상 승인함'],
-    ['#/photogenic', '⭐ 포토제닉 후보함'],
-    ['#/assign', '훈련 배정'], ['#/assign/me', '내 배정'], ['#/shift', '근무표'],
-    ['#/shift/me', '내 근무'], ['#/leave/new', '연차 신청'], ['#/leave/substitute', '대체자 수락'],
-    ['#/leave/check', '연차 확인'], ['#/attendance', '근태'], ['#/report-form', '업무보고서'],
-    ['#/report-form/status', '제출 현황'], ['#/report-form/close', '마감 Checklist'],
-    ['#/tasks', '내 업무'], ['#/handover', '인수인계'], ['#/eval', '인사평가'], ['#/admin', '경영지원 홈'], ['#/shift/edit', '근무표 설정'],
-    ['#/schedule', '주간·월간 근무배치']
+  var can = function (k) { return !k || !!(state.user && state.user[k]); };
+  var SECTIONS = [
+    ['📸 영상촬영', [
+      ['#/capture', '📹 인앱 촬영'],
+      ['#/capture/drafts', '🗂 드래프트 · 편집함'],
+      ['#/media/board', '4슬롯 상황판'],
+      ['#/media/review', '영상 승인함', 'canLead'],
+      ['#/photogenic', '⭐ 포토제닉 후보함', 'canPhoto']
+    ]],
+    ['🚐 픽드랍 서비스', [
+      ['#/pickdrop', '배차 · 라이브맵'],
+      ['#/pickdrop/timetable', '운행 타임테이블'],
+      ['#/pickdrop/driver', '현장 운행 모드'],
+      ['#/pickdrop/spacepet', '우주펫 위탁 관리']
+    ]],
+    ['오늘', [
+      ['#/chat', '💬 채팅 · 알림'], ['#/board', '타임라인 보드'], ['#/today/checkin', '등원·퇴원 체크'],
+      ['#/admit', '🐶 등원견 배치'], ['#/tasks', '내 업무'], ['#/cart', '장바구니·통합결제'], ['#/handover', '인수인계']
+    ]],
+    ['아이들', [
+      ['#/dogs', '개체 목록'], ['#/salon', '펫살롱'], ['#/owners', '보호자'], ['#/bodycheck', '멍바디'],
+      ['#/training-plan', '🎯 훈련·휴게 배정'], ['#/assign', '훈련 배정'], ['#/assign/me', '내 배정']
+    ]],
+    ['근무', [
+      ['#/shift', '근무표'], ['#/schedule', '주간·월간 근무배치', 'canBatch'], ['#/shift/me', '내 근무'],
+      ['#/leave/new', '연차 신청'], ['#/leave/substitute', '대체자 수락'], ['#/leave/check', '연차 확인', 'canLead'],
+      ['#/attendance', '근태'], ['#/resign', '퇴직원'], ['#/supplies', '소모품 구매']
+    ]],
+    ['일지 · 인사', [
+      ['#/report-form', '업무보고서'], ['#/report-form/status', '제출 현황', 'canLead'], ['#/report-form/close', '마감 Checklist'],
+      ['#/eval', '인사평가'], ['#/org', '조직도'], ['#/onboarding', '온보딩·OJT'], ['#/billing', '가격·견적'],
+      ['#/inventory', '용품 재고'], ['#/hrcase', '사안평가', 'canAdmin'], ['#/admin', '경영지원 홈', 'canAdmin'],
+      ['#/master', '마스터 설계', 'canMaster'], ['#/shift/edit', '근무표 설정', 'canLead']
+    ]]
   ];
   var html = pageHead('더보기', (u.이름 || '') + ' · ' + ((u.직위 && u.직위 !== '없음') ? u.직위 : (u.호칭 || u.역할 || '')));
-  links = links.filter(function (l) {
-    if (l[0] === '#/shift/edit') return !!(state.user && state.user.canLead);
-    if (l[0] === '#/admin') return !!(state.user && state.user.canAdmin);
-    if (l[0] === '#/schedule') return !!(state.user && state.user.canBatch);
-    return true;
+  SECTIONS.forEach(function (sec) {
+    var links = sec[1].filter(function (l) { return can(l[2]); });
+    if (!links.length) return;
+    html += '<div class="card more-sec"><div class="more-sec-t">' + sec[0] + '</div><div class="grid g2">' +
+      links.map(function (l) { return '<a class="btn" href="' + l[0] + '">' + esc(l[1]) + '</a>'; }).join('') + '</div></div>';
   });
-  html += '<div class="card"><div class="grid g2">' + links.map(function (l) {
-    return '<a class="btn" href="' + l[0] + '">' + esc(l[1]) + '</a>';
-  }).join('') + '</div></div>';
   html += '<div class="card"><div class="row"><button class="btn" id="moreApi">웹앱 주소 설정</button>' +
     '<button class="btn" id="moreOut">로그아웃</button></div></div>';
   html += '<div class="muted" style="text-align:center;margin-top:18px">펫코도니아 그룹웨어 v' + (window.PETKO_VERSION || '1.0.0') +
@@ -7695,10 +7822,12 @@ var V161_MANUAL = [
     desc: '아이별 하루 흐름과 선생님 근무를 시간축으로 보여 주고, 집중훈련과 교대 휴게·영상검토/발송 슬롯을 구분해 배정합니다.',
     why: '촬영은 집중훈련 때 몰아서 하고, 편집·승인 요청은 휴게·검토 시간에 하도록 분리하면 촬영 품질과 발송 속도가 함께 올라갑니다.',
     use: ['타임라인에서 아이를 누르면 그 날 블록이 보입니다.', '집중훈련 블록은 촬영만 누적되고, 검토발송 블록에서 편집·코멘트·승인 요청을 합니다.', '겹치는 시간은 저장 시 경고합니다.'] },
-  { id: 'manual-capture', title: '인앱 촬영 · 임시보관 · 편집', icon: '📹', link: '#/capture',
-    desc: '앱 안에서 아이를 고르고 원터치로 촬영하면 자동 음소거·크롭·밝기 보정 후 기기(IndexedDB)에 임시 보관됩니다. 휴게 시간에 구간 자르기·음소거·크롭·밝기를 다시 만지고 선생님 말풍선을 붙여 승인 요청합니다.',
-    why: '촬영과 편집을 한 자리에서 끝내면 파일을 옮기다 잃어버리는 일이 없고, 상사 승인 전 초안은 서버에 올리지 않아 개인정보 노출 위험이 줄어듭니다.',
-    use: ['#/capture에서 개체·슬롯을 고르고 [촬영 시작]을 누릅니다.', '초안은 임시보관함에 남고, 앱을 닫아도 기기에 유지됩니다.', '[편집]에서 구간·음소거·크롭·밝기를 조정하고 한마디를 적은 뒤 [승인 요청]을 누릅니다.'] },
+  { id: 'manual-capture', title: '📸 영상촬영 — 인앱 촬영 / 드래프트 · 편집함', icon: '📹', link: '#/capture',
+    desc: '촬영(#/capture)과 편집(#/capture/drafts)을 페이지로 나눴습니다. 촬영 화면은 스마트폰 카메라처럼 화면을 가득 채우는 뷰파인더에 개체·슬롯·비율·전면/후면 전환, 72px 셔터와 녹화 경과(00:05 / 00:15)만 두었습니다. 찍은 것은 기기(IndexedDB)에 임시 보관되고, 드래프트·편집함에서 구간·음소거·크롭·밝기를 만져 승인 요청합니다.',
+    why: '촬영하는 동안에는 목록이 보이지 않아 버튼이 커지고 손이 덜 미끄러집니다. 승인 전 초안은 서버에 올리지 않아 개인정보 노출 위험도 줄어듭니다.',
+    use: ['#/capture에서 아이·슬롯을 고르고 아래 원형 셔터를 누릅니다(영상은 최대 15초, 다시 누르면 정지).',
+          '찍은 영상은 이 기기에만 저장되고, [드래프트 · 편집함]에서 다시 봅니다.',
+          '[편집]에서 구간·음소거·크롭·밝기를 조정하고 한마디를 적은 뒤 [승인 요청]을 누릅니다.'] },
   { id: 'manual-media', title: '4슬롯 · 포토제닉', icon: '▤', link: '#/media/board',
     desc: '영상 1·2, 훈련, 식사 등 4슬롯 촬영 상황과 승인 상태를 한눈에 봅니다. ⭐ 포토제닉은 SNS 동의가 확인된 아이만 지정할 수 있습니다.',
     why: '슬롯을 비워 두면 보호자 알림장이 빕니다. 촬영·승인·발송 상태를 같은 판에서 보여 주어 누가 무엇을 해야 하는지 즉시 보이게 했습니다.',
@@ -7706,7 +7835,10 @@ var V161_MANUAL = [
   { id: 'manual-pickdrop', title: '픽드랍 라이브맵 · 자체 내비', icon: '🚐', link: '#/pickdrop',
     desc: '1·2호차 위치를 실시간으로 보고, 실제 도로 경로를 따라가는 앱 내 내비게이션과 카카오내비·티맵 길안내를 함께 씁니다. 센터 1.5km 이내는 1호차, 초과는 우주펫 위탁으로 자동 분류합니다.',
     why: '기사가 다른 앱을 오가면 도착이 늦어집니다. 앱 안에서 다음 목적지·남은 거리·회전 안내를 주고, 익숙한 내비는 한 번에 넘길 수 있게 했습니다.',
-    use: ['운행자가 [운행 시작]을 누르면 위치 전송이 시작됩니다(퇴근·운행 종료 시 자동 중단).', '지도에서 🚗 1호차·2호차를 누르면 담당자와 다음 목적지가 보입니다.', '[카카오내비]·[티맵] 버튼으로 목적지를 그대로 넘깁니다.'] },
+    use: ['#/pickdrop(배차·라이브맵)에서 지도와 회차·스톱을 봅니다.',
+          '#/pickdrop/timetable(운행 타임테이블)에서 9회차 시간축을 봅니다.',
+          '#/pickdrop/driver(현장 운행 모드)는 큰 버튼으로 완료 사진·다음 목적지·전화까지 한 화면입니다.',
+          '#/pickdrop/spacepet(우주펫 위탁 관리)에서 1.5km 초과 위탁 건과 운임을 확인합니다.'] },
   { id: 'manual-att', title: 'GPS 30m 출퇴근 위젯', icon: '📍', link: '#/attendance',
     desc: '센터(서울 강남구 언주로 627) 반경 30m 안에서 출근·퇴근을 원터치로 기록합니다. 로그인 상태면 어느 화면에서든 위젯 바가 떠 있습니다.',
     why: '태블릿을 들고 다니지 않아도 되게, 그리고 대리 출퇴근을 막기 위해 위치를 함께 남깁니다. 반경 밖은 사유를 남기고 팀장에게 알립니다.',
@@ -7750,6 +7882,11 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.6.12', date: '2026-12-09', items: ['인앱 촬영 — 풀스크린 뷰파인더·72px 셔터·녹화 경과',
+    '촬영(#/capture)과 드래프트·편집함(#/capture/drafts) 페이지 분리',
+    '사이드바 📸 영상촬영 · 🚐 픽드랍 서비스 섹션 분리',
+    '픽드랍 — 라이브맵 / 타임테이블 / 현장 운행 모드 / 우주펫 위탁 페이지 분리',
+    '로그인 직후 프리페치·지도 지연 로딩·목록 40마리씩 렌더·낙관적 체크로 체감 속도 개선'] },
   { v: '1.6.11', date: '2026-12-09', items: ['주간·월간 일괄 근무배치(경영지원 전용)', '맡은 임무·직무·등급별 내 업무 필터', '픽드랍 자동배차 — 오전 2대×2회전·오후 1대·저녁 2대×2회전', '요청시간 지각 0 · 방면 클러스터 동선'] },
   { v: '1.6.10', date: '2026-12-09', items: ['칠판 근무자 성 포함 풀네임', '임원·경영지원 현장 보드 제외', '연차대기 동적 계산'] },
   { v: '1.6.1', date: '2026-12-09', items: ['알림센터·사내/보호자 채팅', 'GPS 30m 출퇴근 위젯', 'PB·온라인 콜라보 추천과 펫코노트 스토어', '픽드랍 운행자 위치·자체 내비', '인앱 촬영·임시보관·편집', '집중훈련/교대휴게·검토 슬롯', '마스터 시트 동기화·CSV 양방향', '펫코웍스/펫코포탈/펫코노트 브랜딩·iOS PWA', '기능 설명서·고객용 이용 가이드', '픽드랍 우주펫 위탁 · 편도 1.5km 자체배송 자동 분류', '픽업/드랍 완료 인증샷 · 다음 목적지 안내', '보호자 펫코노트 실시간 배너·출발 알림', '픽드랍 기본운임 15,000원(1.5km 이내)'] },
@@ -8519,9 +8656,12 @@ function attChip(s) {
  *               · 집중훈련 / 교대휴게·검토 슬롯 배정
  * ============================================================ */
 
-var CAP = { db: null, drafts: [], stream: null, rec: null, chunks: [], timer: null, dog: '', slot: 'V1', mode: 'video', dbWarn: false };
+var CAP = { db: null, drafts: [], stream: null, rec: null, chunks: [], timer: null, tick: null, recStart: 0,
+            lastDur: 0, dog: '', slot: 'V1', mode: 'video', ratio: '4:5', facing: 'environment',
+            dbWarn: false, thUrl: '' };
 
-var CAP_SLOTS = [['V1', '영상 1'], ['V2', '영상 2'], ['TR', '훈련'], ['MEAL', '식사']];
+/* v1.6.12 — 슬롯 이름을 현장 용어로 줄이고 마감(CLOSE)을 더했다. 저장값(V1/V2/TR/MEAL/CLOSE)은 그대로. */
+var CAP_SLOTS = [['V1', '1차'], ['V2', '2차'], ['TR', '훈련'], ['MEAL', '밥'], ['CLOSE', '마감']];
 
 /* ---------------- IndexedDB ---------------- */
 
@@ -8575,65 +8715,276 @@ function capDelete(id) {
   });
 }
 
-/* ---------------- 촬영 화면 ---------------- */
+/* ---------------- 촬영 화면 (v1.6.12 풀스크린 뷰파인더) ---------------- */
 
+var CAP_RATIOS = ['9:16', '4:5', '1:1', '16:9', '원본'];
+
+/** 비율 문자열 → 가로/세로 비율(0이면 원본). */
+function capRatioVal(r) {
+  if (r === '1:1') return 1;
+  if (r === '9:16') return 9 / 16;
+  if (r === '16:9') return 16 / 9;
+  if (r === '4:5') return 4 / 5;
+  return 0;
+}
+function capSecStr(s) {
+  s = Math.max(0, Number(s) || 0);
+  return (Math.round(s * 10) / 10).toFixed(1) + '초';
+}
+function capClockStr(s) {
+  s = Math.max(0, Number(s) || 0);
+  return pad2(Math.floor(s / 60)) + ':' + pad2(Math.floor(s % 60));
+}
+
+/** #/capture — 카메라만. 임시보관함 목록은 #/capture/drafts 로 분리했다. */
 function viewCapture() {
+  capTeardown();
   var v = $('#view');
-  v.innerHTML = pageHead('인앱 촬영 · 편집', '원터치 촬영 → 자동 음소거·크롭·밝기 → 기기 임시보관 → 휴게 시간에 편집·승인요청',
-    '<a class="btn sm" href="#/media/board">4슬롯 상황판</a><a class="btn sm" href="#/manual#manual-capture">사용법</a>') +
-    '<div class="grid g2">' +
-    '<div class="card"><div class="card-t"><span class="dot"></span>촬영</div>' +
-    '<div class="grid g2"><label class="f"><span class="l">아이</span><select id="capDog"></select></label>' +
-    '<label class="f"><span class="l">슬롯</span><select id="capSlot">' + CAP_SLOTS.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + '</option>'; }).join('') + '</select></label></div>' +
-    '<div class="cap-stage"><video id="capPrev" autoplay muted playsinline></video>' +
-    '<div class="cap-hint" id="capHint">[카메라 열기]를 누르면 촬영 화면이 켜집니다.</div></div>' +
-    '<div class="row" style="margin-top:10px">' +
-    '<button class="btn primary" id="capOpen">📷 카메라 열기</button>' +
-    '<button class="btn" id="capRec" disabled>● 녹화 시작</button>' +
-    '<button class="btn" id="capShot" disabled>📸 사진</button>' +
-    '<label class="btn" style="display:inline-block">파일 선택<input type="file" id="capFile" accept="video/*,image/*" hidden></label>' +
-    '</div>' +
-    '<div class="muted" style="margin-top:6px">영상은 최대 15초, 세로 4:5로 저장됩니다. 촬영본은 서버에 바로 올라가지 않고 이 기기에만 보관됩니다.</div></div>' +
-    '<div class="card"><div class="card-t"><span class="dot"></span>임시보관함 <span class="muted" id="capCount"></span></div>' +
-    '<div id="capDrafts" class="cap-drafts"><div class="empty">불러오는 중…</div></div></div></div>';
+  v.innerHTML = '<div class="cap-page">' + pageHead('인앱 촬영', '풀스크린 뷰파인더 · 원터치 촬영 · 기기에만 보관',
+    '<a class="btn sm" href="#/capture/drafts" id="capGoDrafts">드래프트 · 편집함 <span id="capGoDraftsN"></span></a>' +
+    '<a class="btn sm ghost" href="#/manual#manual-capture">사용법</a>') +
+    '<div class="cap-card">' +
+      '<div class="capv-studio" id="capStudio">' +
+        '<div class="capv-stage" id="capStage">' +
+          '<video id="capPrev" autoplay muted playsinline></video>' +
+          '<div class="capv-guide" id="capGuide" hidden></div>' +
+          '<div class="capv-hint" id="capHint">[카메라 열기]를 누르면 촬영 화면이 켜집니다.<br>아래 <b>촬영 버튼</b>을 눌러도 바로 열립니다.</div>' +
+          '<button class="capv-open" id="capOpen" type="button">📷 카메라 열기</button>' +
+        '</div>' +
+        '<div class="capv-top">' +
+          '<div class="capv-r1">' +
+            '<label class="capv-pill capv-dog"><span class="capv-pi">🐶</span><select id="capDog" aria-label="아이 선택"></select></label>' +
+            '<label class="capv-pill capv-sq" title="파일에서 올리기" aria-label="파일에서 올리기">📁<input type="file" id="capFile" accept="video/*,image/*" hidden></label>' +
+            '<button class="capv-pill capv-sq" id="capFlip" type="button" aria-label="전면·후면 카메라 전환" title="전면/후면 전환">🔄</button>' +
+            '<button class="capv-pill capv-sq" id="capClose" type="button" aria-label="카메라 닫기" title="닫기">✕</button>' +
+          '</div>' +
+          '<div class="capv-slots" id="capSlots">' +
+            CAP_SLOTS.map(function (s, i) {
+              return '<button class="capv-slot' + (i === 0 ? ' on' : '') + '" type="button" data-slot="' + s[0] + '">' + s[1] + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+        '<div class="capv-bar">' +
+          '<div class="capv-ratios" id="capRatios">' +
+            CAP_RATIOS.map(function (r) {
+              return '<button class="capv-rbtn' + (r === CAP.ratio ? ' on' : '') + '" type="button" data-ratio="' + r + '">' + r + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="capv-clock" id="capClockBox" hidden><i></i><b id="capClock">00:00 / 00:15</b></div>' +
+          '<button class="capv-recent" id="capRecent" type="button" aria-label="드래프트·편집함 열기" title="드래프트 · 편집함"><span id="capRecentTh">＋</span><em id="capRecentN" hidden>0</em></button>' +
+          '<button class="capv-shutter" id="capShutter" type="button" aria-label="촬영"><span class="capv-sh-in" id="capShIn"></span></button>' +
+          '<div class="capv-modes" id="capModes">' +
+            '<button type="button" data-mode="video" class="on">영상</button>' +
+            '<button type="button" data-mode="photo">사진</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="capv-tip">영상 최대 <b>15초</b> · <b id="capRatioN">' + esc(CAP.ratio || '4:5') + '</b> 크롭 · 자동 음소거·밝기 보정 · 촬영본은 이 기기에만 보관됩니다</div>' +
+    '</div></div>';
 
   var sel = document.querySelector('#capDog');
   if (sel) {
-    api('dogs', {}).then(function (d) {
+    sel.innerHTML = '<option value="">아이 불러오는 중…</option>';
+    sel.onchange = function () { CAP.dog = this.value; };
+    /* v1.6.12 — 로그인 직후 프리페치해 둔 dogs 캐시를 그대로 쓴다(대기 없이 바로 뜸). */
+    swr('dogs', { q: '' }, function (d) {
+      if (!d) return;
       var dogs = (d && (d.dogs || d.items)) || [];
-      sel.innerHTML = dogs.map(function (x) { return '<option value="' + esc(x.dog_id || x.id) + '">' + esc(x.이름 || x.dog_id) + '</option>'; }).join('');
-      CAP.dog = dogs.length ? (dogs[0].dog_id || dogs[0].id) : '';
-    }).catch(function () { });
+      var html = dogs.length
+        ? dogs.map(function (x) { return '<option value="' + esc(x.dog_id || x.id) + '">' + esc(x.이름 || x.dog_id) + '</option>'; }).join('')
+        : '<option value="">아이 없음</option>';
+      if (sel.innerHTML !== html) sel.innerHTML = html;
+      if (!CAP.dog && dogs.length) CAP.dog = dogs[0].dog_id || dogs[0].id;
+    });
   }
-  var open = document.querySelector('#capOpen'); if (open) open.onclick = capCameraOpen;
-  var rec = document.querySelector('#capRec'); if (rec) rec.onclick = capToggleRecord;
-  var shot = document.querySelector('#capShot'); if (shot) shot.onclick = capPhoto;
+  var flip = document.querySelector('#capFlip'); if (flip) flip.onclick = capFlipCamera;
+  var close = document.querySelector('#capClose'); if (close) close.onclick = capCloseLive;
+  var open = document.querySelector('#capOpen'); if (open) open.onclick = function () { capCameraOpen(); };
+  var sh = document.querySelector('#capShutter'); if (sh) sh.onclick = capShutterPress;
+  var file = document.querySelector('#capFile'); if (file) file.onchange = capFilePick;
+  var recent = document.querySelector('#capRecent'); if (recent) recent.onclick = function () { location.hash = '#/capture/drafts'; };
+  capBindSlots();
+  capBindRatios();
+  capBindModes();
+  capGuidePaint();
+  document.body.classList.remove('cap-live', 'cap-recording');
+  capPaintRecent();
+  capList().then(function (list) {
+    var n = document.querySelector('#capGoDraftsN');
+    if (n) n.textContent = (list && list.length) ? '(' + list.length + ')' : '';
+  }).catch(function () { });
+}
+
+/** #/capture/drafts — 임시보관함 · 편집 · 승인 요청. */
+function viewCaptureDrafts() {
+  capTeardown();
+  var v = $('#view');
+  v.innerHTML = pageHead('드래프트 · 편집함', '찍어 둔 촬영본을 구간·크롭·밝기 편집 후 승인 요청',
+    '<a class="btn sm primary" href="#/capture">📹 촬영하러 가기</a>') +
+    '<div class="card"><div class="card-t"><span class="dot"></span>임시보관함 <span class="muted" id="capCount"></span><span class="spacer"></span>' +
+    '<label class="btn sm" style="display:inline-block;margin:0">＋ 파일<input type="file" id="capFile" accept="video/*,image/*" hidden></label></div>' +
+    '<div id="capDrafts" class="cap-drafts cap-drafts-page"><div class="empty">불러오는 중…</div></div></div>' +
+    '<div class="muted cap-drafts-note">촬영본은 이 기기(IndexedDB)에만 있습니다. 승인 요청을 누르면 보정 후 Drive에 올리고 업무폰으로 검수 요청이 갑니다.</div>';
   var file = document.querySelector('#capFile'); if (file) file.onchange = capFilePick;
   capRenderDrafts();
 }
 
-function capCameraOpen() {
-  if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    toast('이 기기/브라우저에서는 카메라를 열 수 없습니다. [파일 선택]을 사용해 주세요.');
-    return;
-  }
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1080 }, height: { ideal: 1350 } }, audio: true })
-    .then(function (s) {
-      CAP.stream = s;
-      var vid = document.querySelector('#capPrev');
-      if (vid) { vid.srcObject = s; vid.play().catch(function () { }); }
-      var hint = document.querySelector('#capHint');
-      if (hint) hint.textContent = '카메라 준비 완료. [● 녹화 시작] 또는 [📸 사진]을 누르세요.';
-      var rb = document.querySelector('#capRec'); if (rb) { rb.disabled = false; rb.textContent = '● 녹화 시작'; }
-      var sb = document.querySelector('#capShot'); if (sb) sb.disabled = false;
-    }).catch(function (e) {
-      toast('카메라를 열지 못했습니다: ' + (e.message || e) + ' · 파일 선택을 사용해 주세요.');
-    });
+function capBindSlots() {
+  var box = document.querySelector('#capSlots');
+  if (!box) return;
+  $$('.capv-slot', box).forEach(function (b) {
+    b.onclick = function () {
+      CAP.slot = b.getAttribute('data-slot');
+      $$('.capv-slot', box).forEach(function (x) { x.classList.toggle('on', x === b); });
+    };
+  });
 }
 
-function capToggleRecord() {
-  if (CAP.rec && CAP.rec.state === 'recording') { CAP.rec.stop(); return; }
-  if (!CAP.stream || typeof MediaRecorder === 'undefined') { toast('녹화를 지원하지 않습니다. 파일 선택을 사용해 주세요.'); return; }
+function capBindRatios() {
+  var box = document.querySelector('#capRatios');
+  if (!box) return;
+  $$('.capv-rbtn', box).forEach(function (b) {
+    b.onclick = function () {
+      CAP.ratio = b.getAttribute('data-ratio');
+      $$('.capv-rbtn', box).forEach(function (x) { x.classList.toggle('on', x === b); });
+      var n = document.querySelector('#capRatioN'); if (n) n.textContent = CAP.ratio;
+      capGuidePaint();
+    };
+  });
+}
+
+function capBindModes() {
+  var box = document.querySelector('#capModes');
+  if (!box) return;
+  var set = function (m) {
+    CAP.mode = m;
+    $$('button', box).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-mode') === m); });
+    var st = document.querySelector('#capStudio');
+    if (st) st.classList.toggle('capv-mode-photo', m === 'photo');
+  };
+  $$('button', box).forEach(function (b) {
+    b.onclick = function () {
+      if (CAP.rec && CAP.rec.state === 'recording') { toast('녹화를 멈춘 뒤 사진/영상 모드를 바꿀 수 있습니다.'); return; }
+      set(b.getAttribute('data-mode'));
+    };
+  });
+  set(CAP.mode || 'video');
+}
+
+/** 뷰파인더 위 크롭 가이드 — 고른 비율만큼 밝게 남기고 바깥을 어둡게 덮는다. */
+function capGuidePaint() {
+  var st = document.querySelector('#capStage');
+  var g = document.querySelector('#capGuide');
+  if (!st || !g) return;
+  var r = capRatioVal(CAP.ratio);
+  if (!r) { g.hidden = true; return; }
+  var w = st.clientWidth, h = st.clientHeight;
+  if (!w || !h) return;
+  var gw = w, gh = Math.round(w / r);
+  if (gh > h) { gh = h; gw = Math.round(h * r); }
+  g.hidden = false;
+  g.style.width = gw + 'px'; g.style.height = gh + 'px';
+  g.style.left = Math.round((w - gw) / 2) + 'px';
+  g.style.top = Math.round((h - gh) / 2) + 'px';
+}
+
+/* ---------------- 카메라 ---------------- */
+
+function capStopStream() {
+  if (CAP.stream) {
+    try { CAP.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { }
+    CAP.stream = null;
+  }
+  var vid = document.querySelector('#capPrev');
+  if (vid) { try { vid.srcObject = null; } catch (e2) { } }
+}
+
+function capTeardown() {
+  capUiIdle();
+  capStopStream();
+  document.body.classList.remove('cap-live');
+  try { document.removeEventListener('keydown', capKeyEsc); } catch (e) { }
+}
+
+function capKeyEsc(e) { if (e && (e.key === 'Escape' || e.keyCode === 27)) capCloseLive(); }
+
+function capPaintLive(on) {
+  var o = document.querySelector('#capOpen'); if (o) o.hidden = !!on;
+  var h = document.querySelector('#capHint'); if (h) h.hidden = !!on;
+  if (on) document.body.classList.add('cap-live');
+}
+
+function capCameraOpen(facing) {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast('이 기기/브라우저에서는 카메라를 열 수 없습니다. [📁]로 올려 주세요.', 3500);
+    return;
+  }
+  var want = facing || CAP.facing || 'environment';
+  capStopStream();
+  var hint = document.querySelector('#capHint');
+  if (hint) { hint.hidden = false; hint.innerHTML = '카메라를 여는 중…'; }
+  navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: want }, width: { ideal: 1080 }, height: { ideal: 1920 } }, audio: true
+  }).catch(function () {
+    /* 전면 카메라가 없거나 제약을 못 맞추면 기본 카메라로 한 번 더 */
+    return navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  }).then(function (s) {
+    CAP.stream = s; CAP.facing = want;
+    var vid = document.querySelector('#capPrev');
+    if (vid) { vid.srcObject = s; vid.play().catch(function () { }); }
+    capPaintLive(true);
+    document.addEventListener('keydown', capKeyEsc);
+    setTimeout(capGuidePaint, 60);
+    toast(want === 'user' ? '전면 카메라 준비 완료' : '후면 카메라 준비 완료');
+  }).catch(function (e) {
+    var h2 = document.querySelector('#capHint');
+    if (h2) { h2.hidden = false; h2.innerHTML = '[카메라 열기]를 누르면 촬영 화면이 켜집니다.<br>아래 <b>촬영 버튼</b>을 눌러도 바로 열립니다.'; }
+    toast('카메라를 열지 못했습니다: ' + (e && e.message ? e.message : e) + ' · 📁로 올려 주세요.', 4000);
+  });
+}
+
+function capFlipCamera() {
+  capCameraOpen(CAP.facing === 'user' ? 'environment' : 'user');
+}
+
+function capCloseLive() {
+  capUiIdle();
+  capStopStream();
+  document.body.classList.remove('cap-live');
+  try { document.removeEventListener('keydown', capKeyEsc); } catch (e) { }
+  var o = document.querySelector('#capOpen'); if (o) o.hidden = false;
+  var h = document.querySelector('#capHint');
+  if (h) { h.hidden = false; h.innerHTML = '[카메라 열기]를 누르면 촬영 화면이 켜집니다.<br>아래 <b>촬영 버튼</b>을 눌러도 바로 열립니다.'; }
+}
+
+/* ---------------- 촬영 ---------------- */
+
+function capShutterPress() {
+  if (!CAP.stream) { capCameraOpen(); return; }
+  if (CAP.mode === 'photo') { capPhoto(); return; }
+  if (CAP.rec && CAP.rec.state === 'recording') capStopRecord(); else capStartRecord();
+}
+
+function capPaintClock() {
+  var el = document.querySelector('#capClock');
+  if (!el) return;
+  var sec = CAP.recStart ? (Date.now() - CAP.recStart) / 1000 : 0;
+  el.textContent = capClockStr(Math.min(15, Math.max(0, sec))) + ' / 00:15';
+}
+
+function capUiIdle() {
+  if (CAP.tick) { clearInterval(CAP.tick); CAP.tick = null; }
+  if (CAP.timer) { clearTimeout(CAP.timer); CAP.timer = null; }
+  document.body.classList.remove('cap-recording');
+  var box = document.querySelector('#capClockBox'); if (box) box.hidden = true;
+  var el = document.querySelector('#capClock'); if (el) el.textContent = '00:00 / 00:15';
+  CAP.recStart = 0;
+}
+
+function capStartRecord() {
+  if (!CAP.stream || typeof MediaRecorder === 'undefined') {
+    toast('녹화를 지원하지 않습니다. 📁로 올려 주세요.', 3000); return;
+  }
   CAP.chunks = [];
   var types = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
   var mime = '';
@@ -8642,26 +8993,43 @@ function capToggleRecord() {
   catch (e) { toast('녹화를 시작할 수 없습니다.'); return; }
   CAP.rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) CAP.chunks.push(ev.data); };
   CAP.rec.onstop = function () {
+    var secs = CAP.recStart ? (Date.now() - CAP.recStart) / 1000 : 0;
+    CAP.lastDur = Math.max(0.5, Math.min(15, secs));
     var blob = new Blob(CAP.chunks, { type: (CAP.rec && CAP.rec.mimeType) || 'video/webm' });
+    capUiIdle();
     capSaveDraft(blob, 'video');
-    var rb = document.querySelector('#capRec'); if (rb) rb.textContent = '● 녹화 시작';
-    if (CAP.timer) { clearTimeout(CAP.timer); CAP.timer = null; }
   };
-  CAP.rec.start();
-  var rb2 = document.querySelector('#capRec'); if (rb2) rb2.textContent = '■ 녹화 중지';
-  CAP.timer = setTimeout(function () { if (CAP.rec && CAP.rec.state === 'recording') CAP.rec.stop(); }, 15000);
+  try { CAP.rec.start(200); } catch (e2) { toast('녹화를 시작할 수 없습니다.'); return; }
+  CAP.recStart = Date.now();
+  document.body.classList.add('cap-recording');
+  var box = document.querySelector('#capClockBox'); if (box) box.hidden = false;
+  capPaintClock();
+  CAP.tick = setInterval(capPaintClock, 100);
+  CAP.timer = setTimeout(capStopRecord, 15000);
+}
+
+function capStopRecord() {
+  if (CAP.rec && CAP.rec.state === 'recording') { try { CAP.rec.stop(); } catch (e) { } }
+  else capUiIdle();
+}
+
+function capFlash() {
+  var st = document.querySelector('#capStage');
+  if (!st) return;
+  st.classList.add('capv-flash');
+  setTimeout(function () { st.classList.remove('capv-flash'); }, 200);
 }
 
 function capPhoto() {
   var vid = document.querySelector('#capPrev');
   if (!vid || !vid.videoWidth) { toast('카메라 화면이 아직 준비되지 않았습니다.'); return; }
   var cv = document.createElement('canvas');
-  var rect = capCropRect(vid.videoWidth, vid.videoHeight, '4:5');
+  var rect = capCropRect(vid.videoWidth, vid.videoHeight, CAP.ratio);
   cv.width = rect.w; cv.height = rect.h;
   var ctx = cv.getContext('2d');
   ctx.filter = 'brightness(1.05)';
   ctx.drawImage(vid, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
-  if (cv.toBlob) cv.toBlob(function (blob) { capSaveDraft(blob, 'photo'); }, 'image/jpeg', 0.9);
+  if (cv.toBlob) cv.toBlob(function (blob) { capFlash(); capSaveDraft(blob, 'photo'); }, 'image/jpeg', 0.92);
   else toast('사진 저장을 지원하지 않습니다.');
 }
 
@@ -8669,12 +9037,13 @@ function capFilePick(e) {
   var f = e && e.target && e.target.files ? e.target.files[0] : null;
   if (!f) return;
   capSaveDraft(f, (f.type || '').indexOf('video') >= 0 ? 'video' : 'photo');
+  try { e.target.value = ''; } catch (e2) { }
 }
 
-/** 4:5 크롭 영역(픽셀). 비율은 '4:5','1:1','9:16','원본'. */
+/** 크롭 영역(픽셀). 비율은 '4:5','1:1','9:16','16:9','원본'. */
 function capCropRect(w, h, ratio) {
-  prompt;
-  var target = ratio === '1:1' ? 1 : ratio === '9:16' ? 9 / 16 : ratio === '원본' ? (w / h) : 4 / 5;
+  var target = capRatioVal(ratio);
+  if (!target) target = w / h;
   var cur = w / h, cw, ch, x, y;
   if (cur > target) { ch = h; cw = Math.round(h * target); x = Math.round((w - cw) / 2); y = 0; }
   else { cw = w; ch = Math.round(w / target); x = 0; y = Math.round((h - ch) / 2); }
@@ -8685,16 +9054,19 @@ function capSaveDraft(blob, kind) {
   if (!blob) return;
   var sel = document.querySelector('#capDog');
   var dogId = sel ? sel.value : CAP.dog;
-  var slotSel = document.querySelector('#capSlot');
-  var slot = slotSel ? slotSel.value : CAP.slot;
+  var dogName = (sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex]) ? sel.options[sel.selectedIndex].text : '';
+  var slot = CAP.slot || 'V1';
   if (!dogId) { toast('아이를 먼저 선택해 주세요'); return; }
+  var ratio = CAP.ratio || '4:5';
+  var dur = kind === 'video' ? Math.max(0.5, Math.min(15, CAP.lastDur || 15)) : 0;
   var draft = {
     id: 'CAP' + Date.now() + Math.floor(Math.random() * 900 + 100),
-    dog_id: dogId, date: todayStr(), slot: slot, kind: kind,
-    blob: blob, size: blob.size || 0, created: new Date().toISOString(),
-    edit: { start: 0, end: kind === 'video' ? 15 : 0, mute: true, crop: '4:5', bright: 1.05 },
+    dog_id: dogId, dogName: dogName, date: todayStr(), slot: slot, kind: kind,
+    blob: blob, size: blob.size || 0, dur: dur, created: new Date().toISOString(),
+    edit: { start: 0, end: dur || 0, mute: true, crop: ratio, bright: 1.05 },
     comment: '', status: 'draft'
   };
+  CAP.lastDur = 0;
   capSave(draft).then(function () {
     toast('임시보관함에 저장했습니다 · 자동 음소거·크롭·밝기 적용');
     capRenderDrafts();
@@ -8715,20 +9087,26 @@ function capRenderDrafts() {
 function capPaintDrafts() {
   var box = document.querySelector('#capDrafts');
   var cnt = document.querySelector('#capCount');
+  var goN = document.querySelector('#capGoDraftsN');
   if (cnt) cnt.textContent = CAP.drafts.length + '건';
-  if (!box) return;
-  if (!CAP.drafts.length) { box.innerHTML = '<div class="empty">임시보관된 촬영본이 없습니다.</div>'; return; }
-  var html = '';
+  if (goN) goN.textContent = CAP.drafts.length ? '(' + CAP.drafts.length + ')' : '';
   CAP.drafts.sort(function (a, b) { return a.created < b.created ? 1 : -1; });
+  capPaintRecent();
+  if (!box) return;
+  if (!CAP.drafts.length) { box.innerHTML = '<div class="empty">임시보관된 촬영본이 없습니다.<br>촬영하면 여기에 쌓입니다.</div>'; return; }
+  var html = '';
   CAP.drafts.forEach(function (d) {
     var url = '';
     try { url = URL.createObjectURL(d.blob); } catch (e) { url = ''; }
+    var ed = d.edit || {};
     html += '<div class="cap-draft"><div class="cd-thumb">' +
-      (d.kind === 'video' ? '<video src="' + url + '" muted playsinline preload="metadata"></video>' : '<img src="' + url + '" alt="">') +
-      '</div><div class="cd-main"><b>' + esc(d.dog_id) + ' · ' + esc(capSlotLabel(d.slot)) + '</b>' +
+      (d.kind === 'video' ? '<video src="' + url + '" muted playsinline preload="metadata"></video><span class="cd-tag">▶ ' + Math.round(d.dur || 0) + '초</span>'
+                          : '<img src="' + url + '" alt="">') +
+      '</div><div class="cd-main"><b>' + esc(d.dogName || d.dog_id) + ' · ' + esc(capSlotLabel(d.slot)) + '</b>' +
       '<div class="muted">' + esc(String(d.created || '').substring(5, 16).replace('T', ' ')) + ' · ' +
       (d.kind === 'video' ? '영상' : '사진') + (d.size ? ' · ' + Math.round(d.size / 1024) + 'KB' : '') + '</div>' +
-      '<div class="muted">음소거 ' + (d.edit && d.edit.mute ? 'ON' : 'OFF') + ' · 크롭 ' + esc(d.edit ? d.edit.crop : '') + '</div></div>' +
+      '<div class="muted">음소거 ' + (ed.mute ? 'ON' : 'OFF') + ' · ' + esc(ed.crop || '') + ' 크롭' +
+      (d.status === 'sent' ? ' · <span class="chip ok">승인 요청함</span>' : '') + '</div></div>' +
       '<div class="cd-act"><button class="btn sm primary" data-cedit="' + esc(d.id) + '">편집</button>' +
       '<button class="btn sm ghost" data-cdel="' + esc(d.id) + '">삭제</button></div></div>';
   });
@@ -8746,41 +9124,93 @@ function capPaintDrafts() {
   }
 }
 
+/** 하단 바 최근 촬영본 썸네일(→ 드래프트·편집함). */
+function capPaintRecent() {
+  var th = document.querySelector('#capRecentTh');
+  var n = document.querySelector('#capRecentN');
+  if (!th) return;
+  if (CAP.thUrl) { try { URL.revokeObjectURL(CAP.thUrl); } catch (e) { } CAP.thUrl = ''; }
+  var top = CAP.drafts[0];
+  if (!top) { th.innerHTML = '＋'; if (n) n.hidden = true; return; }
+  var url = '';
+  try { url = URL.createObjectURL(top.blob); CAP.thUrl = url; } catch (e2) { }
+  th.innerHTML = top.kind === 'video'
+    ? (url ? '<video src="' + url + '" muted playsinline preload="metadata"></video>' : '▶')
+    : (url ? '<img src="' + url + '" alt="">' : '▣');
+  if (n) { n.hidden = CAP.drafts.length < 2; n.textContent = CAP.drafts.length; }
+}
+
 function capSlotLabel(s) {
   for (var i = 0; i < CAP_SLOTS.length; i++) if (CAP_SLOTS[i][0] === s) return CAP_SLOTS[i][1];
   return s;
 }
 
-/* ---------------- 편집 ---------------- */
+/* ---------------- 편집 (모바일 대화면 · 44px+ 터치) ---------------- */
 
 function capEdit(id) {
   var d = null;
   for (var i = 0; i < CAP.drafts.length; i++) if (CAP.drafts[i].id === id) d = CAP.drafts[i];
-  if (!d) return;
+  if (!d) { toast('촬영본을 찾지 못했습니다.'); return; }
   var url = '';
   try { url = URL.createObjectURL(d.blob); } catch (e) { }
   var ed = d.edit || { start: 0, end: 15, mute: true, crop: '4:5', bright: 1.05 };
-  var html = '<h3>편집 · ' + esc(d.dog_id) + ' / ' + esc(capSlotLabel(d.slot)) + '</h3>' +
-    '<div class="cap-editor"><div class="ce-prev">' +
-    (d.kind === 'video' ? '<video id="ceVid" src="' + url + '" controls playsinline></video>' : '<img id="ceImg" src="' + url + '" alt="">') +
+  var dur = Math.max(0.5, Math.min(15, d.dur || 15));
+  var isVid = d.kind === 'video';
+  var crop = ed.crop || '4:5';
+  var end0 = Math.min(dur, Number(ed.end) || dur);
+  var html = '<div class="ce-head"><h3>편집 · ' + esc(d.dogName || d.dog_id) + ' · ' + esc(capSlotLabel(d.slot)) + '</h3>' +
+    '<button class="ce-x" id="ceX" type="button" aria-label="닫기">✕</button></div>' +
+    '<div class="ce-prev">' +
+    (isVid ? '<video id="ceVid" src="' + url + '" controls playsinline preload="metadata"></video>'
+           : '<img id="ceImg" src="' + url + '" alt="">') +
+    '<div class="ce-badge">' + (isVid ? '영상 ' + Math.round(dur) + '초' : '사진') + ' · ' + esc(crop) + '</div>' +
     '</div><div class="ce-ctl">' +
-    (d.kind === 'video' ? '<label class="f"><span class="l">시작(초)</span><input type="range" id="ceStart" min="0" max="15" step="0.1" value="' + (ed.start || 0) + '"><span class="muted" id="ceStartV">' + (ed.start || 0) + '초</span></label>' +
-      '<label class="f"><span class="l">끝(초)</span><input type="range" id="ceEnd" min="0.5" max="15" step="0.1" value="' + (ed.end || 15) + '"><span class="muted" id="ceEndV">' + (ed.end || 15) + '초</span></label>' +
-      '<label class="f row"><input type="checkbox" id="ceMute"' + (ed.mute ? ' checked' : '') + '> <span>음소거</span></label>' : '') +
-    '<label class="f"><span class="l">크롭</span><select id="ceCrop">' +
-    ['4:5', '1:1', '9:16', '원본'].map(function (r) { return '<option' + (r === ed.crop ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select></label>' +
-    '<label class="f"><span class="l">밝기</span><input type="range" id="ceBright" min="0.6" max="1.6" step="0.01" value="' + (ed.bright || 1.05) + '"><span class="muted" id="ceBrightV">' + Math.round((ed.bright || 1.05) * 100) + '%</span></label>' +
-    '<label class="f"><span class="l">선생님 한마디</span><textarea id="ceComment" rows="2" maxlength="90" placeholder="보호자에게 보일 코멘트">' + esc(d.comment || '') + '</textarea></label>' +
-    '</div></div>' +
-    '<div class="foot"><button class="btn" id="ceX">닫기</button><button class="btn" id="ceSave">드래프트 저장</button>' +
-    '<button class="btn primary" id="ceSend">승인 요청</button></div>';
-  modal(html);
+    (isVid ?
+      '<div class="ce-sec">구간 자르기</div>' +
+      '<label class="ce-f"><span class="ce-l">시작</span><input type="range" id="ceStart" min="0" max="' + dur + '" step="0.1" value="' + (ed.start || 0) + '"><b class="ce-v" id="ceStartV">' + capSecStr(ed.start || 0) + '</b></label>' +
+      '<label class="ce-f"><span class="ce-l">끝</span><input type="range" id="ceEnd" min="0.5" max="' + dur + '" step="0.1" value="' + end0 + '"><b class="ce-v" id="ceEndV">' + capSecStr(end0) + '</b></label>' +
+      '<label class="ce-sw"><input type="checkbox" id="ceMute"' + (ed.mute ? ' checked' : '') + '><i></i><span>음소거 <small class="muted">(기본 켜짐)</small></span></label>'
+      : '') +
+    '<div class="ce-sec">크롭 비율</div>' +
+    '<div class="ce-seg" id="ceCropBtns">' +
+    ['9:16', '4:5', '1:1', '16:9', '원본'].map(function (r) {
+      return '<button type="button" data-crop="' + r + '"' + (r === crop ? ' class="on"' : '') + '>' + r + '</button>';
+    }).join('') + '</div>' +
+    '<input type="hidden" id="ceCrop" value="' + esc(crop) + '">' +
+    '<div class="ce-sec">밝기</div>' +
+    '<label class="ce-f"><span class="ce-l">밝기</span><input type="range" id="ceBright" min="0.6" max="1.6" step="0.01" value="' + (ed.bright || 1.05) + '"><b class="ce-v" id="ceBrightV">' + Math.round((ed.bright || 1.05) * 100) + '%</b></label>' +
+    '<div class="ce-sec">선생님 한마디</div>' +
+    '<textarea id="ceComment" rows="3" maxlength="90" placeholder="보호자에게 보일 코멘트">' + esc(d.comment || '') + '</textarea>' +
+    '</div>' +
+    '<div class="ce-foot"><button class="btn ce-btn" id="ceSave" type="button">임시저장</button>' +
+    '<button class="btn primary ce-btn" id="ceSend" type="button">승인 요청</button></div>';
+  modal(html, 'ce-modal');
   var x = document.querySelector('#ceX'); if (x) x.onclick = closeModal;
+  var vid = document.querySelector('#ceVid');
   var st = document.querySelector('#ceStart'), en = document.querySelector('#ceEnd');
-  if (st) st.oninput = function () { document.querySelector('#ceStartV').textContent = this.value + '초'; };
-  if (en) en.oninput = function () { document.querySelector('#ceEndV').textContent = this.value + '초'; };
+  if (st) st.oninput = function () {
+    var sv = document.querySelector('#ceStartV'); if (sv) sv.textContent = capSecStr(this.value);
+    if (vid) { try { vid.currentTime = Number(this.value); } catch (e) { } }
+  };
+  if (en) en.oninput = function () {
+    var ev = document.querySelector('#ceEndV'); if (ev) ev.textContent = capSecStr(this.value);
+    if (vid && Number(this.value) < Number(st ? st.value : 0)) { try { vid.currentTime = Number(this.value); } catch (e) { } }
+  };
   var br = document.querySelector('#ceBright');
-  if (br) br.oninput = function () { document.querySelector('#ceBrightV').textContent = Math.round(this.value * 100) + '%'; };
+  if (br) br.oninput = function () {
+    var bv = document.querySelector('#ceBrightV'); if (bv) bv.textContent = Math.round(this.value * 100) + '%';
+    var pv = document.querySelector('.ce-prev');
+    if (pv) pv.style.filter = 'brightness(' + this.value + ')';
+  };
+  $$('#ceCropBtns button').forEach(function (b) {
+    b.onclick = function () {
+      var r = b.getAttribute('data-crop');
+      var hid = document.querySelector('#ceCrop'); if (hid) hid.value = r;
+      $$('#ceCropBtns button').forEach(function (x2) { x2.classList.toggle('on', x2 === b); });
+      var bd = document.querySelector('.ce-badge');
+      if (bd) bd.textContent = (isVid ? '영상 ' + Math.round(dur) + '초' : '사진') + ' · ' + r;
+    };
+  });
   function readEdit() {
     return {
       start: st ? Number(st.value) : 0, end: en ? Number(en.value) : 0,
@@ -8788,26 +9218,36 @@ function capEdit(id) {
       crop: document.querySelector('#ceCrop').value, bright: Number(document.querySelector('#ceBright').value)
     };
   }
-  var sv = document.querySelector('#ceSave');
-  if (sv) sv.onclick = function () {
+  var sv2 = document.querySelector('#ceSave');
+  if (sv2) sv2.onclick = function () {
     d.edit = readEdit(); d.comment = document.querySelector('#ceComment').value;
-    capSave(d).then(function () { closeModal(); capRenderDrafts(); toast('드래프트를 저장했습니다'); });
+    capSave(d).then(function () { closeModal(); capRenderDrafts(); toast('임시보관함에 저장했습니다'); });
   };
   var sd = document.querySelector('#ceSend');
   if (sd) sd.onclick = function () {
+    if (sd.disabled) return;
     d.edit = readEdit(); d.comment = document.querySelector('#ceComment').value;
+    sd.disabled = true; sd.textContent = '보정·업로드 중…';
+    toast('보정해서 올리는 중입니다…', 5000);
     capExport(d).then(function (blob) {
       return capUpload(blob, d);
     }).then(function (r) {
-      return api('media_save', { dog_id: d.dog_id, date: d.date, slot: d.slot, op: 'done', immediate: 1,
-                                 media_type: d.kind, url: r.url, 코멘트: d.comment, 처리도구: 'inapp-canvas' });
+      if (!r || !r.url) throw new Error('업로드 주소를 받지 못했습니다.');
+      return api('media_save', {
+        dog_id: d.dog_id, date: d.date, slot: d.slot, op: 'done', immediate: 1,
+        media_type: d.kind, url: r.url, 코멘트: d.comment, 처리도구: 'inapp-canvas',
+        비율: d.edit.crop, 밝기값: String(d.edit.bright)
+      });
     }).then(function (res) {
       d.status = 'sent';
       capSave(d).then(function () { });
       closeModal();
       toast('승인 요청을 보냈습니다' + (res && res.승인상태 ? ' · ' + res.승인상태 : ''));
       capRenderDrafts();
-    }).catch(function (e) { toast(e.message || '발송에 실패했습니다'); });
+    }).catch(function (e) {
+      sd.disabled = false; sd.textContent = '승인 요청';
+      toast((e && e.message) || '발송에 실패했습니다', 4000);
+    });
   };
 }
 
@@ -9003,19 +9443,18 @@ function v161MediaBoardWrap() {
   }, 0);
 }
 
+routes.push([/^#\/capture\/drafts\/?$/, viewCaptureDrafts, 'capture-drafts']);
 routes.push([/^#\/capture\/?$/, viewCapture, 'capture']);
 routes.push([/^#\/training-plan\/?$/, viewTrainingPlan, 'training']);
 (function () {
   for (var i = 0; i < routes.length; i++) {
     if (String(routes[i][0]).indexOf('#\\/media\\/board') >= 0) routes[i][1] = v161MediaBoardWrap;
   }
+  /* v1.6.12 — 촬영·픽드랍은 사이드바의 독립 섹션(index.html)이 담당한다. */
   var side = document.querySelector('#side');
-  if (side) {
-    var groups = side.querySelectorAll('.side-group');
-    if (groups[1] && !side.querySelector('a[href="#/capture"]')) {
-      groups[1].insertAdjacentHTML('beforeend', '<a href="#/capture" data-nav="capture">📹 인앱 촬영</a>' +
-        '<a href="#/training-plan" data-nav="training">🎯 훈련·휴게 배정</a>');
-    }
+  if (side && !side.querySelector('a[href="#/capture/drafts"]')) {
+    var grp = side.querySelector('[data-group="capture"]');
+    if (grp) grp.insertAdjacentHTML('beforeend', '<a href="#/capture/drafts" data-nav="capture-drafts">🗂 드래프트 · 편집함</a>');
   }
 })();
 
@@ -10795,3 +11234,306 @@ function schSaveBatch() {
     }
   }).catch(function (e) { SCH.busy = false; toast(e.message || '저장 실패'); });
 }
+
+/* ============================================================
+ * v1.6.12 — 픽드랍 서비스를 페이지로 분리
+ *   #/pickdrop            배차 · 라이브맵(지도 + 회차/스톱 + 자동배차)
+ *   #/pickdrop/timetable  운행 타임테이블
+ *   #/pickdrop/driver     현장 운행 모드(큰 버튼 · 완료 사진 · 다음 목적지 · 전화)
+ *   #/pickdrop/spacepet   우주펫 위탁 관리(1.5km 초과 위탁 목록/운임)
+ * 지도(Leaflet)는 이 화면에 들어올 때만 내려받는다.
+ * ============================================================ */
+
+var PDL = { p: null };
+
+/** 거리 표기 — 1.2000000000000002km 같은 부동소수 오차를 1자리로 정리. */
+function pdKm(v) {
+  if (v === null || v === undefined || v === '') return '';
+  var n = Number(v);
+  if (isNaN(n)) return String(v);
+  return (Math.round(n * 10) / 10) + 'km';
+}
+
+function pdLeafletLoad() {
+  if (typeof L !== 'undefined' && L.map) return null;
+  if (PDL.p) return PDL.p;
+  if (typeof Promise !== 'function') return null;   /* 테스트 DOM 등 Promise 가 없는 환경 */
+  PDL.p = new Promise(function (resolve) {
+    try {
+      var css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = 'vendor/leaflet.css?v=1.9.4';
+      document.head.appendChild(css);
+      var s = document.createElement('script');
+      s.src = 'vendor/leaflet.js?v=1.9.4';
+      s.onload = function () { resolve(true); };
+      s.onerror = function () { resolve(false); };
+      document.head.appendChild(s);
+    } catch (e) { resolve(false); }
+  });
+  return PDL.p;
+}
+
+function pdSubNav(active) {
+  var items = [['#/pickdrop', 'map', '지도·목록'], ['#/pickdrop/timetable', 'tt', '타임테이블'],
+               ['#/pickdrop/driver', 'drv', '운행 모드'], ['#/pickdrop/spacepet', 'sp', '우주펫 위탁']];
+  return '<div class="seg pd-subnav">' + items.map(function (it) {
+    return '<a class="seg-b' + (it[1] === active ? ' on' : '') + '" href="' + it[0] + '" data-nav="pickdrop-' + it[1] + '">' + it[2] + '</a>';
+  }).join('') + '</div>';
+}
+
+/** 네 픽드랍 페이지가 함께 쓰는 날짜 바인딩. */
+function pdBindDateBar() {
+  var prev = document.querySelector('#pdPrev'), next = document.querySelector('#pdNext');
+  if (prev) prev.onclick = function () { PD.date = addDays(PD.date, -1); pdLoad(false); };
+  if (next) next.onclick = function () { PD.date = addDays(PD.date, 1); pdLoad(false); };
+  var rf = document.querySelector('#pdRefresh');
+  if (rf) rf.onclick = function () { pdLoad(false, true); };
+  var dd = document.querySelector('#pdDate');
+  if (dd) dd.onchange = function () { PD.date = this.value || todayStr(); pdLoad(false); };
+  $$('[data-pd-date]').forEach(function (b) {
+    b.onclick = function () { PD.date = b.getAttribute('data-pd-date'); pdLoad(false); };
+  });
+}
+
+/* ---------------- 1. 배차 · 라이브맵 ---------------- */
+
+function viewPickdrop() {
+  pdMapReset();
+  PD.page = 'map'; PD.sideSig = '';
+  var v = $('#view');
+  v.innerHTML = pageHead('픽드랍 배차 · 라이브맵', '회차·호차 배정 · 자동배차 · 완료/지연 · 팀장 알림',
+    '<a class="btn sm" href="#/cart">미결제 장바구니</a>') +
+    pdDateRow(state.pdData || PD.data) +
+    pdSubNav('map') +
+    '<div class="grid g5" id="pdKpi" style="margin:10px 0"></div>' +
+    '<div id="pdNotices"></div>' +
+    '<div class="pd-wrap" id="pdMain">' +
+      '<div class="card pd-mapcard"><div id="pdMap" class="pd-map"><div class="pd-mapfallback">지도를 불러오는 중…</div></div>' +
+        '<div class="pd-legend"><span class="pd-dot" style="background:#C80808"></span>1호차' +
+        '<span class="pd-dot" style="background:#1F4FBF"></span>2호차' +
+        '<span class="pd-dot" style="background:#9B9B9B"></span>미배정' +
+        '<span class="spacer"></span><span class="muted" id="pdGeoNote"></span></div></div>' +
+      '<div class="pd-side" id="pdSide"><div class="empty">불러오는 중…</div></div>' +
+    '</div>';
+  pdBindDateBar();
+  pdLoad(true);
+  pdLoadMap();
+  pdPollStart();
+}
+
+/* Leaflet 은 필요할 때만 — 지도가 준비되면 그려 둔 데이터로 바로 그린다. */
+function pdLoadMap() {
+  var p = pdLeafletLoad();
+  if (!p || !p.then) return;
+  p.then(function (ok) {
+    if (!ok) return;
+    if (PD.data) { pdMapInit(PD.data); pdMapDraw(PD.data); }
+  });
+}
+
+/* ---------------- 2. 운행 타임테이블 ---------------- */
+
+function viewPickdropTT() {
+  pdMapReset();
+  PD.page = 'tt'; PD.sideSig = '';
+  var v = $('#view');
+  v.innerHTML = pageHead('픽드랍 타임테이블', '9회차 · 1호차/2호차/우주펫 시간축 · 예정→완료',
+    '<a class="btn sm" href="#/pickdrop">배차 화면</a>') +
+    pdDateRow(state.pdData || PD.data) +
+    pdSubNav('tt') +
+    '<div class="grid g5" id="pdKpi" style="margin:10px 0"></div>' +
+    '<div class="card" id="pdTTCard">' +
+      '<div class="card-t"><span class="dot"></span>픽드랍 타임테이블 <span class="chip mini">1호차 · 2호차 · 우주펫</span>' +
+      '<span class="spacer"></span><span class="muted small" id="pdTTNote"></span></div>' +
+      '<div id="pdTT"><div class="empty">불러오는 중…</div></div></div>';
+  pdBindDateBar();
+  pdLoad(true);
+  pdPollStart();
+}
+
+/* ---------------- 3. 현장 운행 모드 ---------------- */
+
+function viewPickdropDriver() {
+  pdMapReset();
+  PD.page = 'drv'; PD.sideSig = '';
+  var v = $('#view');
+  v.innerHTML = pageHead('현장 운행 모드', '큰 버튼으로 완료 · 인증 사진 · 다음 목적지 · 바로 전화',
+    '<a class="btn sm" href="#/pickdrop">배차 화면</a>') +
+    pdDateRow(state.pdData || PD.data) +
+    pdSubNav('drv') +
+    '<div id="pdDriver"><div class="empty">불러오는 중…</div></div>';
+  pdBindDateBar();
+  pdLoad(true);
+  pdPollStart();
+}
+
+function pdDriverPaint(d) {
+  var box = document.querySelector('#pdDriver');
+  if (!box) return;
+  var rounds = (d && d.rounds) || [];
+  if (!rounds.length) { box.innerHTML = '<div class="empty">이 날짜에 픽드랍 대상이 없습니다.</div>'; return; }
+  var cur = pdRound(d, PD.round) || rounds[0];
+  var head = '<div class="drv-rounds">' + rounds.map(function (r) {
+    return '<button class="btn sm' + (r.회차 === cur.회차 ? ' primary' : '') + '" data-pd-round="' + esc(r.회차) + '">' +
+      esc(r.회차) + ' <span class="muted">' + esc(r.호차 || '') + ' ' + (r.완료 || 0) + '/' + (r.전체 || 0) + '</span></button>';
+  }).join('') + '</div>';
+
+  var stops = [];
+  (cur.차량 || []).forEach(function (x) { (x.스톱 || []).forEach(function (s) { s._호차 = x.호차; stops.push(s); }); });
+  (cur.스톱 || []).forEach(function (s) {
+    if (s.호차) return;
+    for (var i = 0; i < stops.length; i++) if (stops[i].stop_id === s.stop_id) return;
+    s._호차 = ''; stops.push(s);
+  });
+  stops.sort(function (a, b) { return (Number(a.순번) || 99) - (Number(b.순번) || 99); });
+
+  var next = null;
+  for (var i = 0; i < stops.length; i++) if (stops[i].상태 !== '완료') { next = stops[i]; break; }
+
+  var html = head;
+  if (!stops.length) {
+    html += '<div class="empty">' + esc(cur.회차) + '에 배정된 집이 없습니다.<br><span class="muted">배차 화면에서 경로를 설정하거나 자동배차를 실행하세요.</span></div>';
+    box.innerHTML = html;
+    return;
+  }
+  if (next) {
+    var telN = String(next.연락처 || '').replace(/[^0-9+]/g, '');
+    html += '<div class="card drv-next">' +
+      '<div class="drv-next-k">다음 목적지</div>' +
+      '<div class="drv-next-n">' + esc(next.개체) + ' <span class="muted">' + esc(next.견종 || '') + '</span></div>' +
+      '<div class="drv-next-m">예상 <b>' + esc(pdTime(next.도착예상) || pdTime(next.예정시각) || '-') + '</b> · ' + esc(next.회차) + ' ' + esc(next.구분) +
+        (next._호차 ? ' · ' + esc(next._호차) : '') + '</div>' +
+      '<div class="drv-next-a">' + esc(next.주소 || '주소 없음') + '</div>' +
+      '<div class="drv-next-b">' +
+        (telN ? '<a class="btn drv-call" href="tel:' + esc(telN) + '">📞 ' + esc(next.연락처 || '전화') + '</a>' : '') +
+        '<a class="btn" href="' + esc(v161DriveLink('kakao', next.개체, next.lat, next.lng)) + '">🧭 내비</a>' +
+      '</div></div>';
+  } else {
+    html += '<div class="card drv-done-all"><b>이 회차 완료</b><div class="muted">남은 목적지가 없습니다. 수고하셨습니다.</div></div>';
+  }
+  html += '<div class="drv-list">' + stops.map(function (s) {
+    var done = s.상태 === '완료';
+    var tel = String(s.연락처 || '').replace(/[^0-9+]/g, '');
+    var label = s.구분 === '드랍' ? '드랍 완료' : '픽업 완료';
+    return '<div class="card drv-stop' + (done ? ' done' : '') + '" data-stop-card="' + esc(s.stop_id) + '">' +
+      '<div class="drv-stop-h"><span class="drv-seq">' + esc(String(s.순번 || '·')) + '</span>' +
+        '<b>' + esc(s.개체) + '</b><span class="muted">' + esc(s.견종 || '') + '</span>' +
+        '<span class="spacer"></span>' + pdStatusChip(s) + '</div>' +
+      '<div class="drv-stop-m">보호자 <b>' + esc(s.보호자 || '-') + '</b> · 예상 ' + esc(pdTime(s.도착예상) || '-') +
+        (s.센터거리km !== null && s.센터거리km !== undefined ? ' · ' + pdKm(s.센터거리km) : '') + '</div>' +
+      '<div class="drv-stop-a">' + esc(s.주소 || '주소 없음') + '</div>' +
+      (s.특이사항 ? '<div class="pd-note">⚠ ' + esc(s.특이사항) + '</div>' : '') +
+      '<div class="drv-stop-b">' +
+        (done ? '<button class="btn sm" data-pd-reopen="' + esc(s.stop_id) + '">되돌리기</button>'
+              : '<button class="btn sm drv-mini" data-pd-note="' + esc(s.stop_id) + '">특이사항</button>' +
+                '<button class="btn primary drv-go" data-pd-shot="' + esc(s.stop_id) + '">📸 ' + label + '</button>') +
+        (tel ? '<a class="btn drv-mini" href="tel:' + esc(tel) + '">📞</a>' : '') +
+        '<a class="btn drv-mini" href="' + esc(v161DriveLink('kakao', s.개체, s.lat, s.lng)) + '">🧭</a>' +
+      '</div></div>';
+  }).join('') + '</div>';
+  box.innerHTML = html;
+
+  $$('[data-pd-round]', box).forEach(function (b) {
+    b.onclick = function () { PD.round = b.getAttribute('data-pd-round'); pdDriverPaint(PD.data); };
+  });
+  $$('[data-pd-shot]', box).forEach(function (b) {
+    b.onclick = function () { v161ShotOpen(b.getAttribute('data-pd-shot')); };
+  });
+  $$('[data-pd-note]', box).forEach(function (b) {
+    b.onclick = function () { pdNoteModal(b.getAttribute('data-pd-note')); };
+  });
+  $$('[data-pd-reopen]', box).forEach(function (b) {
+    b.onclick = function () { pdReopen(b.getAttribute('data-pd-reopen')); };
+  });
+}
+
+/* ---------------- 4. 우주펫 위탁 관리 ---------------- */
+
+function viewPickdropSpacepet() {
+  pdMapReset();
+  PD.page = 'sp'; PD.sideSig = '';
+  var v = $('#view');
+  v.innerHTML = pageHead('우주펫 위탁 관리', '1.5km 초과 위탁 운송 · 편도 10,900원 · 청구/정산 상태',
+    '<a class="btn sm" href="#/pickdrop">배차 화면</a>') +
+    pdDateRow(state.pdData || PD.data) +
+    pdSubNav('sp') +
+    '<div id="pdSpace"><div class="empty">불러오는 중…</div></div>';
+  pdBindDateBar();
+  pdLoad(true);
+  pdPollStart();
+}
+
+function pdSpacepetPaint(d) {
+  var box = document.querySelector('#pdSpace');
+  if (!box) return;
+  var FARE = 10900;
+  var list = ((d && d.stops) || []).filter(function (s) { return s.호차 === '우주펫'; });
+  var done = 0, total = 0, charged = 0;
+  list.forEach(function (s) {
+    if (s.상태 === '완료') done++;
+    var sv = s.서비스 || {};
+    var amt = sv.금액 ? Number(sv.금액) : FARE;
+    total += amt;
+    if (sv.연결) charged += amt;
+  });
+  var html = '<div class="grid g4" style="margin-bottom:12px">' +
+    stat('위탁 건수', list.length) + stat('완료', done + '/' + list.length) +
+    stat('예상 운임', money(total) + '원') + stat('청구 반영', money(charged) + '원', charged < total) + '</div>';
+  html += '<div class="muted small" style="margin-bottom:8px">편도 기본 10,900원(1.5km 초과 · 위탁운송). 청구 반영은 장바구니·통합결제의 이용 청구와 이어집니다.</div>';
+  if (!list.length) {
+    html += '<div class="card"><div class="empty">이 날짜에 우주펫 위탁 건이 없습니다.<br>' +
+      '<span class="muted">배차 화면에서 ⚡ 자동배차를 실행하면 1.5km 초과 건이 위탁으로 넘어갑니다.</span>' +
+      (PD.canAuto ? '<div class="row" style="justify-content:center;margin-top:10px"><button class="btn sm primary" id="spAuto">⚡ 자동배차 실행</button></div>' : '') +
+      '</div></div>';
+    box.innerHTML = html;
+    var b = document.querySelector('#spAuto');
+    if (b) b.onclick = pdAutoModal;
+    return;
+  }
+  html += '<div class="card"><div class="card-t"><span class="dot"></span>위탁 목록</div>' +
+    '<table class="tt-tbl"><thead><tr><th>회차</th><th>견명</th><th>보호자</th><th>주소</th><th>거리</th><th>운임</th><th>청구</th><th>상태</th></tr></thead><tbody>' +
+    list.map(function (s) {
+      var sv = s.서비스 || {};
+      var amt = sv.금액 ? Number(sv.금액) : FARE;
+      return '<tr><td>' + esc(s.회차 || '-') + '</td><td><b>' + esc(s.개체) + '</b></td>' +
+        '<td>' + esc(s.보호자 || '-') + '</td><td class="sp-addr">' + esc(s.주소 || '-') + '</td>' +
+        '<td>' + (s.센터거리km !== null && s.센터거리km !== undefined ? pdKm(s.센터거리km) : '-') + '</td>' +
+        '<td>' + money(amt) + '원</td>' +
+        '<td>' + (sv.연결 ? '<span class="chip ok mini">반영</span>' : '<span class="chip mini">미청구</span>') + '</td>' +
+        '<td>' + pdStatusChip(s) + '</td></tr>';
+    }).join('') + '</tbody></table>' +
+    (PD.canAuto ? '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn sm primary" id="spAuto">⚡ 자동배차 실행</button></div>' : '') +
+    '</div>';
+  box.innerHTML = html;
+  var b2 = document.querySelector('#spAuto');
+  if (b2) b2.onclick = pdAutoModal;
+}
+
+/* ---------------- 페이지 배선 ---------------- */
+
+(function () {
+  var wrapRender = pdRender;
+  pdRender = function (d, meta) {
+    wrapRender(d, meta);
+    if (!d) return;
+    if (PD.page === 'drv') pdDriverPaint(d);
+    else if (PD.page === 'sp') pdSpacepetPaint(d);
+  };
+})();
+
+routes.push([/^#\/pickdrop\/timetable\/?$/, viewPickdropTT, 'pickdrop-tt']);
+routes.push([/^#\/pickdrop\/driver\/?$/, viewPickdropDriver, 'pickdrop-drv']);
+routes.push([/^#\/pickdrop\/spacepet\/?$/, viewPickdropSpacepet, 'pickdrop-sp']);
+/* 옛 링크(#/pickdrop?tab=timetable 등)는 새 페이지로 넘긴다. */
+routes.push([/^#\/pickdrop\?/, function () {
+  var q = {};
+  String(location.hash.split('?')[1] || '').split('&').forEach(function (kv) {
+    var p = kv.split('=');
+    q[decodeURIComponent(p[0] || '')] = decodeURIComponent(p[1] || '');
+  });
+  var t = q.tab || '';
+  location.replace(t === 'timetable' || t === 'tt' ? '#/pickdrop/timetable'
+    : t === 'driver' || t === 'live' ? '#/pickdrop/driver'
+    : t === 'spacepet' || t === 'wooro' ? '#/pickdrop/spacepet' : '#/pickdrop');
+}, 'pickdrop']);
+
