@@ -742,6 +742,23 @@ var LEAD_ROLES = ['팀장', '실장', '센터장', '대표', '대표원장', '�
 var SHIFT_CODES = ['케F', '케M', '케O', '책O', '책M', '운O', '운M', '메O', '메N', '메B', '메M', '메Q', '메S', '미용', '지원', '교육', '휴', '연차', '병가', '공가', '동원'];
 var OFF_CODES = ['휴', '연차', '병가', '공가', '동원', '교육'];
 
+/* ---- 현장 플레이어 제외 (2026-12-09 사용자 지시) ----
+ * 임원·총괄(지은석·천성욱·장진희·김영상)과 사무 부문(경영·경영지원·마케팅·운영기획)은
+ * 현장 보드 타임라인과 배정 후보(칠판·대체·등원견·픽드랍)에서 뺀다.
+ * 경영총괄 화면·조직도·GPS 출퇴근·인사평가·브리핑 작성 권한은 그대로 둔다. */
+var FIELD_OUT_IDS = { S001: 1, S002: 1, S012: 1, S018: 1 };
+var FIELD_OUT_PARTS = { '경영지원': 1, '마케팅': 1, '운영기획': 1 };
+var FIELD_OUT_TEAMS = { '경영': 1, '경영지원': 1, '운영': 1, '콘텐츠기획': 1 };
+function fieldOutStaff(x) {
+  if (!x) return false;
+  if (FIELD_OUT_IDS[x.staff_id]) return true;
+  if (x.역할 === '대표원장' || x.역할 === '대표' || x.역할 === '센터장') return true;
+  if (FIELD_OUT_PARTS[x.파트]) return true;
+  if (FIELD_OUT_TEAMS[x.팀] || FIELD_OUT_TEAMS[x.기본팀]) return true;
+  return false;
+}
+function fieldStaff(list) { return (list || []).filter(function (x) { return !fieldOutStaff(x); }); }
+
 function isLeadRole(r) { return LEAD_ROLES.indexOf(String(r || '')) >= 0; }
 function teamOf(st) { return st.팀 || st.파트 || '기타'; }
 function groupByTeam(list) {
@@ -896,7 +913,7 @@ function chalkStripHtml(d) {
         var out = shown.map(function (i) {
           var cls = /보조|동행/.test(i.구분) ? ' sub' : (/당번/.test(i.구분) ? ' duty' : '');
           return '<span class="chalk-chip' + cls + '"' + (i.코드 ? ' title="' + esc(i.코드 + ' ' + (i.시작 || '') + '~' + (i.종료 || '')) + '"' : '') + '>' +
-            esc(i.이름) + ((i.구분 && !isSplitRole(r.역할)) ? '<i>' + esc(i.구분) + '</i>' : '') + '</span>';
+            esc(i.이름 || chalkDisp(i, d)) + ((i.구분 && !isSplitRole(r.역할)) ? '<i>' + esc(i.구분) + '</i>' : '') + '</span>';
         }).join('');
         if (all.length > shown.length) out += '<span class="chalk-chip more">+' + (all.length - shown.length) + '</span>';
         return out;
@@ -964,9 +981,13 @@ function chalkRoleOf(d, role) {
     if (list[i].역할 !== role) continue;
     if (role === '병원') {
       return { 역할: role, 아이콘: list[i].아이콘, 안내: list[i].안내, 저장: list[i].저장, 비움: list[i].비움,
-        items: (list[i].items || []).filter(function (x) { return !chalkSkipStaff(x); }) };
+        items: (list[i].items || []).filter(function (x) { return !chalkSkipStaff(x); })
+          .map(function (x) { return chalkItemDisp(x, d); }) };
     }
-    return list[i];
+    var r1 = list[i];
+    return { 역할: r1.역할, 아이콘: r1.아이콘, 안내: r1.안내, 저장: r1.저장, 비움: r1.비움,
+      items: (r1.items || []).filter(function (x) { return !chalkSkipStaff(x); })
+        .map(function (x) { return chalkItemDisp(x, d); }) };
   }
   return { 역할: role, items: [], 안내: '' };
 }
@@ -1010,6 +1031,7 @@ function chalkCrew(d) {
     if (onIds[s.staff_id] || offIds[s.staff_id]) return;
     rest.push({ staff_id: s.staff_id, 이름: s.이름, 파트: s.파트, 팀: s.팀, 직급군: s.직급군, 코드: '', 기본근무: s.기본근무 });
   });
+  list = fieldStaff(list); off = fieldStaff(off); rest = fieldStaff(rest);
   chalkCrewSort(list); chalkCrewSort(off); chalkCrewSort(rest);
   var byId = {};
   list.forEach(function (x) { byId[x.staff_id] = x; });
@@ -1200,13 +1222,74 @@ function chalkRoleModal(d, role) {
   cmPaint();
 }
 
-/* ---- 오늘 연차·대체·대기 (v1.6.5) — 칠판 위에 한 줄로 ---- */
+/* ---- 오늘 연차·대체·대기 (v1.6.10) — 날짜마다 다시 계산한다 ----
+ * 사용자 지시(2026-12-09): 당일 근무자(대체 투입 포함)·연차 사용자는 대기 명단에 들어가면 안 된다.
+ * 연차대기 = 그날 케어 1·2·3팀 중 실제로 일하지도, 연차·휴가도 아닌 사람(대체 투입 가능).
+ * 월차대기 = 그중 이번 달 월차를 아직 쓰지 않은 사람. */
+var ROSTER = null, ROSTER_ASKED = false, LEAVE_ROWS = null, LEAVE_ASKED = false;
+function rosterFetch() {
+  api('staff_list', {}).then(function (r) {
+    var m = {};
+    ((r && r.staff) || []).forEach(function (s) { m[s.staff_id] = s; });
+    ROSTER = m; leaveRepaint();
+  }).catch(function () { ROSTER = {}; });
+}
+function leaveFetch() {
+  api('leave_list', {}).then(function (r) {
+    LEAVE_ROWS = (r && r.leaves) || []; leaveRepaint();
+  }).catch(function () { LEAVE_ROWS = []; });
+}
+function leaveRepaint() {
+  if ($('#bLeave') && window._board) $('#bLeave').innerHTML = leaveStripHtml(window._board);
+}
+function leaveCalc(d) {
+  d = d || {};
+  var c = d.칠판 || {}, l = c.휴가 || {};
+  var date = String(d.date || c.date || '');
+  var on = {}, used = {}, sub = {};
+  fieldStaff(d.staff).forEach(function (s) { on[s.staff_id] = 1; });        // 당일 근무(대체 투입 포함)
+  (l.사용 || []).forEach(function (x) { used[x.staff_id] = 1; });            // 연차·휴가 사용
+  (l.대체 || []).forEach(function (x) { sub[x.staff_id] = 1; });             // 대체 투입자
+  (d.offDuty || []).forEach(function (o) {
+    if (/^(연차|병가|공가|동원|교육)$/.test(String(o.코드 || ''))) used[o.staff_id] = 1;
+  });
+  var pool = (d.allStaff || []).filter(function (s) {
+    if (fieldOutStaff(s)) return false;
+    if (['1팀', '2팀', '3팀'].indexOf(String(s.팀 || '')) < 0) return false;   // 케어 1·2·3팀만
+    if (on[s.staff_id] || sub[s.staff_id] || used[s.staff_id]) return false;
+    var r = ROSTER && ROSTER[s.staff_id];
+    if (r) {
+      if (r.상태 && r.상태 !== '재직' && r.상태 !== '승인') return false;
+      if (r.퇴사예정일) return false;                                        // 곧 나가는 사람은 대기 아님
+    }
+    return true;
+  });
+  function rank(a, b) {
+    var ia = TEAM_ORDER.indexOf(a.팀), ib = TEAM_ORDER.indexOf(b.팀);
+    if (ia < 0) ia = 80; if (ib < 0) ib = 80;
+    return ia - ib || (a.이름 < b.이름 ? -1 : 1);
+  }
+  pool.sort(rank);
+  var mon = date.substring(0, 7), 월차사용 = {};
+  (LEAVE_ROWS || []).forEach(function (r) {
+    if (String(r.유형 || '') !== '월차') return;
+    var s1 = String(r.시작일 || '').substring(0, 7), s2 = String(r.종료일 || r.시작일 || '').substring(0, 7);
+    if (mon && s1 !== mon && s2 !== mon) return;
+    월차사용[r.staff_id] = 1;
+  });
+  var 월차 = pool.filter(function (s) { return !월차사용[s.staff_id]; });
+  return { 사용: l.사용 || [], 대체: l.대체 || [], 대기: pool, 월차: 월차 };
+}
+
 function leaveStripHtml(d) {
   var c = (d && d.칠판) || {}, l = c.휴가 || {};
-  var 사용 = l.사용 || [], 대체 = l.대체 || [], 대기 = l.대기 || [], 월차 = l.월차 || [];
+  if (d && d.canLead && !ROSTER_ASKED) { ROSTER_ASKED = true; rosterFetch(); }
+  if (!LEAVE_ASKED) { LEAVE_ASKED = true; leaveFetch(); }
+  var v = leaveCalc(d);
+  var 사용 = v.사용, 대체 = v.대체, 대기 = v.대기, 월차 = v.월차;
   if (!사용.length && !대체.length && !대기.length && !월차.length) return '';
   function nm(x) { return esc(x.이름 || x.staff_id || ''); }
-  function list(arr) { return arr.map(nm).join(', '); }
+  function list(arr) { return arr.length ? arr.map(nm).join(', ') : '없음'; }
   var h = '<div class="card" style="margin-bottom:12px;border-color:#F3C6D2">' +
     '<div class="card-t"><span class="dot" style="background:#E51B54"></span>연차·대체·대기' +
     '<span class="chip" style="margin-left:auto">' + esc(c.요일 || (d && d.weekday) || '') + '</span></div>' +
@@ -1214,9 +1297,19 @@ function leaveStripHtml(d) {
     사용.map(function (x) { return '<span class="chip bad">연차 사용 ' + nm(x) + '</span>'; }).join('') +
     대체.map(function (x) { return '<span class="chip ok">대체 ' + nm(x) + '</span>'; }).join('') +
     '</div>';
-  if (대기.length) h += '<div class="small" style="margin-top:6px"><b>연차대기 ' + 대기.length + '명</b> · ' + list(대기) + '</div>';
-  if (월차.length) h += '<div class="small" style="margin-top:2px"><b>월차대기 ' + 월차.length + '명</b> · ' + list(월차) + '</div>';
+  h += '<div class="small" style="margin-top:6px"><b>연차대기 ' + 대기.length + '명</b> · ' + list(대기) + '</div>';
+  h += '<div class="small" style="margin-top:2px"><b>월차대기 ' + 월차.length + '명</b> · ' + list(월차) + '</div>';
+  h += '<div class="muted small" style="margin-top:4px">당일 근무·대체 투입·연차 사용 인원은 대기 명단에서 빠집니다(날짜마다 다시 계산).</div>';
   return h + '</div>';
+}
+
+/* 업무보고 대상 — 임원·총괄(지은석·천성욱·장진희·김영상)은 현장 보고 대상에서 뺀다. */
+function reportCounts(d) {
+  var s = (d && d.summary) || {};
+  var exec = (d.staff || []).filter(function (x) { return !!FIELD_OUT_IDS[x.staff_id]; }).length;
+  var 대상 = Math.max(0, (s.보고대상 || 0) - exec);
+  var 미제출 = Math.max(0, Math.min(대상, (s.보고미제출 || 0) - exec));
+  return { 대상: 대상, 미제출: 미제출 };
 }
 
 function boardPaint(d) {
@@ -1228,12 +1321,12 @@ function boardPaint(d) {
   $('#bStats').innerHTML =
     stat('등원 예정', s.등원예정) + stat('입실', s.입실) + stat('미배정 블록', s.미배정블록, s.미배정블록 > 0) +
     stat('지연', s.지연, s.지연 > 0) + stat('멍바디 미체크', s.멍바디미체크, s.멍바디미체크 > 0) +
-    stat('승인대기', s.승인대기, s.승인대기 > 0) + stat('보고 미제출', s.보고미제출, s.보고미제출 > 0) + stat('연차', s.연차);
+    stat('승인대기', s.승인대기, s.승인대기 > 0) + stat('보고 미제출', reportCounts(d).미제출, reportCounts(d).미제출 > 0) + stat('연차', s.연차);
 
-  // 오늘 근무 N명 · 휴무/연차 M명
-  var off = d.offDuty || [];
+  // 오늘 근무 N명 · 휴무/연차 M명 (경영·경영지원·마케팅은 보드에서 뺀다)
+  var off = fieldStaff(d.offDuty || []);
   var dh = '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">' +
-    '<span class="chip ok">오늘 근무 ' + d.staff.length + '명</span>' +
+    '<span class="chip ok">오늘 근무 ' + fieldStaff(d.staff).length + '명</span>' +
     '<span class="chip warn">휴무·연차 ' + off.length + '명</span>';
   off.forEach(function (o) {
     dh += '<span class="chip" style="cursor:default">' + esc(o.이름) + ' <b style="font-weight:700">' + esc(o.코드) + '</b></span>';
@@ -1304,8 +1397,8 @@ var CHALK_SPLIT = {
 function isSplitRole(role) { return !!CHALK_SPLIT[role]; }
 function saveRoleOf(role) { return CHALK_SPLIT[role] ? CHALK_SPLIT[role].base : role; }
 function saveGuOf(role) { return CHALK_SPLIT[role] ? CHALK_SPLIT[role].구분 : ''; }
-/* 대표원장(장진희)은 병원 배정에서 뺀다 — 메디컬 수의테크니션·메인만 병원 담당. */
-function chalkSkipStaff(x) { return x && (x.staff_id === 'S012' || x.이름 === '장진희'); }
+/* 대표원장(장진희)·임원·사무 부문은 현장 역할 후보에서 뺀다 (2026-12-09 사용자 지시). */
+function chalkSkipStaff(x) { return fieldOutStaff(x) || (x && (x.staff_id === 'S012' || x.이름 === '장진희')); }
 
 /** 화면에 그릴 칠판 역할 목록 — 병원 하나를 병원오픈·병원마감 둘로 펼친다. */
 function chalkRoleList(d) {
@@ -1347,6 +1440,27 @@ function staffDisp(s, d) {
   if (!n || idx.count[n] <= 1) return n;
   var m = String(s.호칭 || rec.호칭 || '').match(/\(([^)]+)\)/);
   return m ? n + '(' + m[1] + ')' : n;
+}
+
+/* 칠판 칩의 이름 — staff_id 가 있으면 직원 탭의 성 포함 풀네임을 쓴다.
+ * 동명이인(김은빈 S005/S028)은 호칭 괄호로 구분해 '김은빈(수의)'까지 보여 준다. */
+function chalkDisp(i, d) {
+  i = i || {};
+  var idx = nameIndex(d);
+  var rec = idx.byId[i.staff_id] || {};
+  var n = rec.이름 || i.이름 || '';
+  if (!n) return '';
+  var cnt = idx.count[n] || 1;
+  if (cnt <= 1) return n;
+  var m = String(rec.호칭 || i.호칭 || '').match(/\(([^)]+)\)/);
+  if (m) return n + '(' + m[1] + ')';
+  var own = String(i.이름 || '');
+  if (own && own !== n && own.indexOf(n) === 0) return own;
+  return n;
+}
+function chalkItemDisp(x, d) {
+  return { staff_id: x.staff_id, 이름: chalkDisp(x, d), 구분: x.구분 || '', 순서: x.순서,
+    자동: x.자동, 코드: x.코드, 시작: x.시작, 종료: x.종료 };
 }
 
 function ttX(min) { return Math.max(0, (min - TT_START)) * TT_PPM; }
@@ -1582,24 +1696,24 @@ function boardHtml(d) {
   var head = '<div class="board-head"><div>크루</div>';
   for (var h = H0; h < H1; h++) head += '<div>' + h + '</div>';
   head += '</div>';
-  var rows = '';
-  groupByTeam(d.staff).forEach(function (g) {
-    rows += '<div class="board-team">' + esc(g.team) + ' <span style="font-weight:400;color:var(--idle)">· ' + g.members.length + '명</span></div>';
+  var rows2 = '';
+  groupByTeam(fieldStaff(d.staff)).forEach(function (g) {
+    rows2 += '<div class="board-team">' + esc(g.team) + ' <span style="font-weight:400;color:var(--idle)">· ' + g.members.length + '명</span></div>';
     g.members.forEach(function (st) {
-      rows += '<div class="board-row"><div class="board-who"><b>' + esc(st.표시 || st.이름) +
+      rows2 += '<div class="board-row"><div class="board-who"><b>' + esc(st.표시 || st.이름) +
         ' <span class="who-tag">' + esc(st.직급군 || (isLeadRole(st.역할) ? '팀장급' : '일반사원')) + '</span>' +
         /* v1.6.8 — 오늘 출근(GPS) 상태를 근무자 행에 그대로 보여 준다 */
         (st.출근 ? ' <span class="chip ' + (st.출근상태 === '지각' ? 'warn' : st.출근상태 === '반경외' ? 'bad' : 'ok') + ' mini">출근 ' + esc(st.출근) + (st.출근상태 && st.출근상태 !== '정상' ? ' ' + esc(st.출근상태) : '') + '</span>' : '') +
         '</b>' +
         '<span class="muted">' + esc(st.코드) + ' ' + esc(st.시작 || '') + '~' + esc(st.종료 || '') + '</span></div>';
       for (var hh = H0; hh < H1; hh++) {
-        rows += '<div class="board-cell" data-hour="' + hh + '" data-staff="' + esc(st.staff_id) + '"></div>';
+        rows2 += '<div class="board-cell" data-hour="' + hh + '" data-staff="' + esc(st.staff_id) + '"></div>';
       }
-      rows += '</div>';
+      rows2 += '</div>';
     });
   });
-  if (!d.staff.length) rows = '<div class="empty">오늘 출근 인원이 근무표에 없습니다.</div>';
-  var html = '<div class="board-wrap"><div class="board">' + head + rows + '</div></div>';
+  if (!fieldStaff(d.staff).length) rows2 = '<div class="empty">오늘 출근 인원이 근무표에 없습니다.</div>';
+  var html = '<div class="board-wrap"><div class="board">' + head + rows2 + '</div></div>';
   // 모바일: 시간순 리스트
   var byHour = {};
   d.blocks.forEach(function (b) {
@@ -1739,7 +1853,7 @@ function askReason(b, msg, cb) {
 }
 
 function blockModal(b, d) {
-  var who = d.staff.map(function (s) { return { id: s.staff_id, n: s.이름 }; });
+  var who = fieldStaff(d.staff).map(function (s) { return { id: s.staff_id, n: s.표시 || s.이름 }; });
   var html = '<h3>' + esc(b.dog || b.유형) + ' · ' + esc(b.유형) + '</h3>' +
     '<div class="kv"><div class="k">시간</div><div>' + esc(b.start) + '~' + esc(b.end) + '</div>' +
     '<div class="k">상태</div><div>' + esc(b.상태) + '</div>' +
@@ -1919,6 +2033,7 @@ function admitTeamSel(dog) {
 
 function admitStaffSel(dog) {
   var all = (ADMIT.data && ADMIT.data.staff) || [];
+  all = fieldStaff(all);
   var list = dog.담당팀 ? all.filter(function (s) { return s.팀 === dog.담당팀; }) : all;
   if (!list.length) list = all;
   var h = '<select class="adm-sel" data-staff="' + esc(dog.dog_id) + '" aria-label="담당 선생님">' +
