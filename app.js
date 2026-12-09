@@ -880,7 +880,7 @@ function briefAutoLines(a) {
 function briefCardHtml(d) {
   var br = d.briefing || {}, a = br.auto || {}, b = br.briefing || null;
   var done = !!br.완료;
-  var stamp = done ? ('확정 · ' + esc(b.작성자 || '') + ' ' + esc(tsLabel(b.완료시각))) : ('미확정 — 근무 시작 전 확정하세요 · 기준 ' + esc(br.기준시각 || '07:40'));
+  var stamp = done ? ('확정 · ' + esc(b.작성자 || '') + ' ' + esc(tsLabel(b.완료시각))) : ('미확정 — 확정 필요 · 기준 ' + esc(br.기준시각 || '07:40'));
   var chips = [];
   if (a.등원) {
     chips.push('<span class="chip">등원 ' + (a.등원.입실 + a.등원.예정) + ' · 유치원 ' + a.등원.유치원 + ' / 호텔 ' + a.등원.호텔 + '</span>');
