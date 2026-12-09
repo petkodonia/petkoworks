@@ -1107,7 +1107,6 @@ function chalkModalSync(d, role) {
 function chalkRoleModal(d, role) {
   var r = chalkRoleOf(d, role);
   var crew = chalkCrew(d);
-  var st = chalkStateOf(d, role);
   CHALK_MODAL = { date: d.date, role: role };
   if (CHALK_SHOWALL[role] === undefined) CHALK_SHOWALL[role] = false;
   var h = '<h3>' + esc(r.아이콘 || '') + ' ' + esc(role) + ' · ' + esc(d.date) + '(' + esc(d.요일 || weekdayKo(d.date)) + ')</h3>' +
@@ -1131,19 +1130,22 @@ function chalkRoleModal(d, role) {
   function cmPaint() {
     var box = m.querySelector('#cmList');
     if (!box) return;
-    var st2 = CHALK_STATE[chalkKeyOf(d, role)] || st;
+    var st2 = CHALK_STATE[chalkKeyOf(d, role)];
+    var set = {};
+    if (st2) set = st2.items;
+    else (chalkRoleOf(d, role).items || []).forEach(function (x) { set[x.staff_id] = x; });
     var html = '';
     if (!crew.list.length) html += '<div class="empty">' + (crew.mode === '근무표' ? '이 날짜 근무표에 근무자가 없습니다.' : '이 날짜 근무요일에 해당하는 크루가 없습니다.') + '</div>';
-    html += crew.list.map(function (x) { return cmRow(x, !!st2.items[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('');
+    html += crew.list.map(function (x) { return cmRow(x, !!set[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('');
     if (CHALK_SHOWALL[role]) {
       var extra = crew.off.concat(crew.rest);
       html += '<div class="cm-sec">휴무·미근무 ' + extra.length + '명</div>';
-      html += extra.length ? extra.map(function (x) { return cmRow(x, !!st2.items[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('') : '<div class="muted small">없음</div>';
+      html += extra.length ? extra.map(function (x) { return cmRow(x, !!set[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('') : '<div class="muted small">없음</div>';
     }
     box.innerHTML = html;
     var mode = m.querySelector('#cmMode');
     if (mode) mode.innerHTML = (crew.mode === '근무표' ? '근무표 기준 담당조원' : '근무표 없음 · 근무요일 기준') +
-      ' <b>' + crew.list.length + '</b>명' + (crew.list.length ? '' : '');
+      ' <b>' + crew.list.length + '</b>명';
     chalkModalSync(d, role);
   }
   cmPaint();
