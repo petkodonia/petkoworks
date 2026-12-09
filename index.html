@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=1796845697">
+<link rel="stylesheet" href="styles.css?v=1796857914">
 </head>
 <body data-app="staff">
 <div id="boot" class="boot"><div class="boot-mark">PETKODONIA</div><div class="boot-sub">ISLAND FOR ALL PET.</div></div>
@@ -34,87 +34,8 @@
 </header>
 
 <nav id="side" class="side" hidden>
-  <div class="side-group" id="sideExec" data-exec-group="1">
-    <div class="side-label">경영</div>
-    <a href="#/exec" data-nav="exec" data-exec="1">경영총괄</a>
-  </div>
-  <div class="side-group" data-group="today">
-    <div class="side-label">오늘</div>
-    <a href="#/home" id="sideHome" data-nav="home">🏠 내 홈</a>
-    <a href="#/chat" data-nav="chat">💬 채팅 · 알림</a>
-    <a href="#/board" data-nav="board">타임라인 보드</a>
-    <a href="#/today/checkin" data-nav="checkin">등원·퇴원 체크</a>
-    <a href="#/admit" data-nav="admit">🐶 등원견 배치</a>
-    <a href="#/tasks" data-nav="tasks">내 업무</a>
-    <a href="#/cart" data-nav="cart">장바구니·통합결제</a>
-    <a href="#/handover" data-nav="handover">인수인계</a>
-  </div>
-  <div class="side-group" data-group="capture">
-    <div class="side-label">📸 영상촬영</div>
-    <a href="#/capture" data-nav="capture">📹 인앱 촬영</a>
-    <a href="#/capture/drafts" data-nav="capture-drafts">🗂 드래프트 · 편집함</a>
-    <a href="#/media/board" data-nav="media">4슬롯 상황판</a>
-    <a href="#/media/review" data-nav="review" data-lead="1">영상 승인함</a>
-    <a href="#/photogenic" data-nav="photogenic" data-photo="1">⭐ 포토제닉</a>
-  </div>
-  <div class="side-group" data-group="pickdrop">
-    <div class="side-label">🚐 픽드랍 서비스</div>
-    <a href="#/pickdrop" data-nav="pickdrop">배차 · 라이브맵</a>
-    <a href="#/pickdrop/timetable" data-nav="pickdrop-tt">운행 타임테이블</a>
-    <a href="#/pickdrop/driver" data-nav="pickdrop-drv">현장 운행 모드</a>
-    <a href="#/pickdrop/spacepet" data-nav="pickdrop-sp">우주펫 위탁 관리</a>
-  </div>
-  <div class="side-group" data-group="training">
-    <div class="side-label">🎓 훈련</div>
-    <a href="#/training/guide" data-nav="tguide">훈련 가이드</a>
-    <a href="#/training-plan" data-nav="training">🎯 훈련·휴게 배정</a>
-  </div>
-  <div class="side-group" data-group="kids">
-    <div class="side-label">아이들</div>
-    <a href="#/dogs" data-nav="dogs">개체 목록</a>
-    <a href="#/salon" data-nav="salon">펫살롱</a>
-    <a href="#/owners" data-nav="owners">보호자</a>
-    <a href="#/bodycheck" data-nav="bodycheck">멍바디</a>
-    <a href="#/assign" data-nav="assign" data-lead="1">훈련 배정</a>
-    <a href="#/assign/me" data-nav="assignme">내 배정</a>
-  </div>
-  <div class="side-group">
-    <div class="side-label">근무</div>
-    <a href="#/shift" data-nav="shift">근무표</a>
-    <a href="#/schedule" data-nav="schedule" data-exec="1">주간·월간 근무배치</a>
-    <a href="#/shift/me" data-nav="shiftme">내 근무</a>
-    <a href="#/leave/new" data-nav="leave">연차 신청</a>
-    <a href="#/leave/substitute" data-nav="sub">대체자 수락</a>
-    <a href="#/leave/check" data-nav="lcheck" data-lead="1">연차 확인</a>
-    <a href="#/attendance" data-nav="att">근태</a>
-    <a href="#/resign" data-nav="resign">퇴직원</a>
-    <a href="#/supplies" data-nav="supplies">소모품 구매</a>
-  </div>
-  <div class="side-group">
-    <div class="side-label">일지</div>
-    <a href="#/report-form" data-nav="form">업무보고 작성</a>
-    <a href="#/report-form/status" data-nav="fstatus" data-lead="1">제출 현황</a>
-    <a href="#/report-form/close" data-nav="close">마감 Checklist</a>
-  </div>
-  <div class="side-group">
-    <div class="side-label">인사·경영</div>
-    <a href="#/org" data-nav="org">조직도</a>
-    <a href="#/eval" data-nav="eval">인사평가</a>
-    <a href="#/onboarding" data-nav="onboarding">온보딩·OJT</a>
-    <a href="#/billing" data-nav="billing">가격·견적</a>
-    <a href="#/inventory" data-nav="inventory">용품 재고</a>
-    <a href="#/hrcase" data-nav="hrcase" data-admin="1">사안평가</a>
-  </div>
-  <div class="side-group">
-    <div class="side-label">관제</div>
-    <a href="#/admin" data-nav="admin" data-admin="1">경영지원 홈</a>
-    <a href="#/master" data-nav="master" data-master="1">마스터 설계</a>
-    <a href="#/shift/edit" data-nav="shiftedit" data-lead="1">근무표 설정</a>
-  </div>
-  <div class="side-group">
-    <div class="side-label">안내</div>
-    <a href="#/manual" data-nav="manual">📘 기능 설명서</a>
-  </div>
+  <!-- v1.7.3 — 대분류 · 중분류 · 소분류 3단 메뉴. 내용은 app.js 의 v173NavRender() 가 그린다. -->
+  <div id="sideTree" class="nv-tree"></div>
 </nav>
 
 <main id="view" class="view" hidden></main>
@@ -131,8 +52,8 @@
 <div id="modalRoot"></div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="config.js?v=1796845697"></script>
-<script src="app.js?v=1796845697"></script>
+<script src="config.js?v=1796857914"></script>
+<script src="app.js?v=1796857914"></script>
 <script>
 /* iOS 홈 화면 추가 안내 — 사파리 전체화면 메타 보강 */
 if (window.navigator && window.navigator.standalone !== undefined) {

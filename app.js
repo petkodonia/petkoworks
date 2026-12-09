@@ -364,6 +364,8 @@ function paintShell(user) {
   $('#hdrDate').textContent = dateKo(state.date);
   var eg = $('#sideExec');
   if (eg) eg.style.display = user.canExec ? '' : 'none';
+  /* v1.7.3 — 사이드바 3단(대·중·소) 메뉴를 이 사용자 기준으로 그린다. */
+  v173NavRender(user);
   /* v1.7.0 — 첫 탭·사이드바 홈을 직군별 첫 화면으로 */
   var homeHash = v170HomeHash(user);
   var hk = v170Role(user);
@@ -376,6 +378,15 @@ function paintShell(user) {
     if (hk === 'medical') t0.setAttribute('data-nav2', 'medhome');
     if (hk === 'crew') t0.setAttribute('data-nav2', 'home');
     t0.querySelector('span:last-child').textContent = hk === 'exec' ? '경영' : (hk === 'lead' ? '팀장' : (hk === 'medical' ? '메디컬' : '홈'));
+  }
+  /* v1.7.4 — 하단 '보고' 탭은 내가 실제로 쓰는 화면으로 보낸다(보고서 → OJT → 케어노트). */
+  var tf = $('#tabs a[data-nav="form"]');
+  if (tf) {
+    var wd = writeDuty();
+    var th = wd['보고'] ? '#/report-form' : (wd.ojt ? '#/onboarding' : (wd['케어노트'] ? '#/carenote' : '#/report-form'));
+    tf.setAttribute('href', th);
+    var tl = tf.querySelector('span:last-child');
+    if (tl) tl.textContent = wd['보고'] ? '보고' : (wd.ojt ? 'OJT' : (wd['케어노트'] ? '케어노트' : '보고'));
   }
   var sh = $('#sideHome');
   if (sh) {
@@ -390,6 +401,8 @@ function paintShell(user) {
     a.style.display = (lead && !user.canLead) || (admin && !user.canAdmin) || (photo && !user.canPhoto) ||
       (master && !user.canMaster) || (exec && !user.canExec) ? 'none' : '';
   });
+  /* v1.7.3 — 권한 없는 잎 · 빈 중분류 · 빈 대분류 정리 */
+  v173NavPrune();
 }
 
 function setNav(key) {
@@ -458,6 +471,7 @@ var routes = [
   [/^#\/training\/([^/]+)\/?$/, viewTraining, 'assign'],
   [/^#\/report-form\/status\/?$/, viewFormStatus, 'fstatus'],
   [/^#\/report-form\/close\/?$/, viewFormClose, 'close'],
+  [/^#\/carenote\/?$/, viewCareNote, 'carenote'],
   [/^#\/report-form\/?$/, viewForm, 'form'],
   [/^#\/me\/?$/, viewTasks, 'tasks'],
   [/^#\/tasks\/?$/, viewTasks, 'tasks'],
@@ -486,6 +500,7 @@ function route() {
         showShell(true);
         paintShell(state.user);
         setNav(routes[i][2]);
+        v173NavActive(routes[i][2]);
       }
       try { routes[i][1].apply(null, m.slice(1)); }
       catch (e) { console.error(e); $('#view').innerHTML = '<div class="card">화면을 그리지 못했습니다: ' + esc(e.message) + '</div>'; }
@@ -1395,13 +1410,14 @@ function leaveStripHtml(d) {
   return h + '</div>';
 }
 
-/* 업무보고 대상 — 임원·총괄(지은석·천성욱·장진희·김영상)은 현장 보고 대상에서 뺀다. */
+/* 업무보고 대상 — 2026-12-10 부터는 서버가 계산한 정해진 명단(팀장급·박종관·최은세 [+마케팅])을
+ * 그대로 쓴다. 근무표 근무자 전체가 분모가 아니다. */
 function reportCounts(d) {
   var s = (d && d.summary) || {};
+  if (typeof s.보고대상 === 'number') return { 대상: s.보고대상, 미제출: s.보고미제출 || 0 };
   var exec = (d.staff || []).filter(function (x) { return !!FIELD_OUT_IDS[x.staff_id]; }).length;
   var 대상 = Math.max(0, (d.staff || []).length - exec);
-  var 미제출 = Math.max(0, Math.min(대상, (s.보고미제출 || 0) - exec));
-  return { 대상: 대상, 미제출: 미제출 };
+  return { 대상: 대상, 미제출: Math.min(대상, s.보고미제출 || 0) };
 }
 
 function boardPaint(d) {
@@ -2729,6 +2745,23 @@ function viewDog(id) {
     }
     html += '</div>';
 
+    var cns = d.careNotes || [];
+    if (cns.length || writeDuty()['케어노트']) {
+      html += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot" style="background:#2E7D32"></span>훈련사 케어노트' +
+        '<span class="chip mini" style="margin-left:auto">' + cns.length + '건</span>' +
+        (writeDuty()['케어노트'] ? '<a class="btn sm ghost" style="margin-left:6px" href="#/carenote">작성</a>' : '') + '</div>';
+      html += cns.length ? cns.map(function (c) {
+        var it2 = c['항목'] || {}, parts = [];
+        Object.keys(it2).forEach(function (k) { if (it2[k]) parts.push(k + ' ' + it2[k]); });
+        return '<div class="v174-cnnote' + (c['공개'] === '보호자' ? ' pub' : '') + '">' +
+          '<div class="row" style="gap:6px"><b>' + esc(String(c['날짜'] || '').substring(5)) + '</b>' +
+          '<span class="chip mini ' + (c['공개'] === '보호자' ? 'ok' : '') + '">' + (c['공개'] === '보호자' ? '보호자 공개' : '내부 전용') + '</span>' +
+          '<span class="spacer"></span><span class="muted small">' + esc(c['작성'] || '') + '</span></div>' +
+          '<div class="small">' + esc(parts.join(' · ') || c['메모'] || '내용 없음') + '</div>' +
+          (parts.length && c['메모'] ? '<div class="muted small">' + esc(c['메모']) + '</div>' : '') + '</div>';
+      }).join('') : '<div class="empty">아직 훈련사 케어노트가 없습니다. (필수 아님)</div>';
+      html += '</div>';
+    }
     html += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>프리노트 (내부)</div>' +
       '<div id="noteList">' + (d.notes.length ? d.notes.map(function (n) {
         return '<div class="list-item"><div class="muted" style="width:82px">' + esc(n.날짜.substring(5)) + '</div><div style="flex:1">' + esc(n.메모) + '</div></div>';
@@ -5201,9 +5234,375 @@ function viewTraining(id) {
   });
 }
 
+/* ============================================================================
+ * v1.7.4 — 역할별 작성 체계 (2026-12-10 사용자 확정)
+ *   ① 일일업무보고서(필수): 팀장급 김기일·오혜린·김은빈·김영상 + 박종관(보고 종합·대표브리핑) + 최은세(미용)
+ *                          [대표님 요청 시 마케팅 편나영 — 토글]
+ *   ② OJT 보고서(필수): 입사 3개월 이내 신입 크루
+ *   ③ 훈련사 케어노트(자율): 라이프스타일센터 전 인원 + 경영총괄 — 등원견 단위, 보호자 공개 선택
+ *   서버(login·me)가 내려주는 user.write 로 본인 것만 보여 준다.
+ * ========================================================================== */
+
+function writeDuty() {
+  var u = state.user || {};
+  var w = u.write || {};
+  return { 보고: !!w['보고'], ojt: !!w['ojt'], 케어노트: !!w['케어노트'],
+           label: w.label || '', href: w.href || '', 필수: !!w['필수'], 자율: !!w['자율'] };
+}
+function dutyGateHtml() {
+  var w = writeDuty(), out = [];
+  if (w['보고']) out.push({ href: '#/report-form', label: '일일업무보고서', sub: '팀장급 · 경영지원 종합 · 미용', tone: 'primary' });
+  if (w.ojt) out.push({ href: '#/onboarding', label: 'OJT 보고서', sub: '입사 3개월 이내 — 주차별 제출', tone: 'primary' });
+  if (w['케어노트']) out.push({ href: '#/carenote', label: '훈련사 케어노트', sub: '등원견 단위 · 자율 작성(필수 아님)', tone: '' });
+  if (!out.length) return '<div class="empty">오늘 작성할 기록이 없습니다. 현장 업무에 집중해 주세요.</div>';
+  return out.map(function (o) {
+    return '<a class="v174-cta ' + o.tone + '" href="' + o.href + '"><b>' + esc(o.label) + '</b><span>' + esc(o.sub) + '</span><i>열기 ›</i></a>';
+  }).join('');
+}
+/** 홈·내 업무 상단의 '내가 쓸 기록' 카드 — 서버 상태까지 붙여서 그린다. */
+function dutyPaint(sel) {
+  var box = (typeof sel === 'string') ? document.querySelector(sel) : sel;
+  if (!box) return;
+  var w = writeDuty();
+  if (!w['보고'] && !w.ojt && !w['케어노트']) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="card v174-duty"><div class="card-t"><span class="dot"></span>내가 쓸 기록' +
+    '<span class="chip mini" style="margin-left:auto">필수 아님 · 케어노트</span></div><div id="dutyInner" class="muted small">불러오는 중…</div></div>';
+  var jobs = [];
+  if (w['보고']) jobs.push(apiOnce('form_get', { date: state.date }).then(function (d) { return { k: '보고', d: d }; }).catch(function () { return null; }));
+  if (w.ojt) jobs.push(apiOnce('onboarding', {}).then(function (d) { return { k: 'ojt', d: d }; }).catch(function () { return null; }));
+  if (w['케어노트']) jobs.push(apiOnce('carenote_list', { date: state.date }).then(function (d) { return { k: 'cn', d: d }; }).catch(function () { return null; }));
+  Promise.all(jobs).then(function (res) {
+    var st = {};
+    (res || []).forEach(function (x) { if (x) st[x.k] = x.d; });
+    var inner = document.getElementById('dutyInner');
+    if (!inner) return;
+    inner.innerHTML = dutyRowsHtml(w, st);
+  });
+}
+function dutyRowsHtml(w, st) {
+  var rows = [];
+  if (w['보고']) {
+    var fs = (st && st['보고']) || {}, s = fs.status || '';
+    var done = (s === '제출' || s === '검토중' || s === '승인');
+    rows.push({ href: '#/report-form', label: '일일업무보고서', sub: '팀장급 · 경영지원 종합 · 미용',
+      chip: done ? '제출 완료' : (s === '반려' ? '반려 — 보완 필요' : (s === '초안' ? '초안 저장됨' : '미제출')),
+      tone: done ? 'ok' : (s === '반려' ? 'bad' : 'warn') });
+  }
+  if (w.ojt) {
+    var oj = (st && st.ojt) || {}, mine = oj.mine || [], last = mine.length ? mine[mine.length - 1] : null;
+    var ost = last ? (last.상태 || '작성중') : '미작성';
+    rows.push({ href: '#/onboarding', label: 'OJT 보고서', sub: (last ? last.주차 : '이번 주차') + ' · 입사 3개월 이내',
+      chip: ost, tone: (ost === '최종완료' || ost === '팀장확인·경영지원제출') ? 'ok' : (ost === '보완요청' ? 'bad' : 'warn') });
+  }
+  if (w['케어노트']) {
+    var cn = (st && st.cn) || {}, n = cn.내건수 || 0;
+    rows.push({ href: '#/carenote', label: '훈련사 케어노트', sub: '등원견 단위 · 자율(필수 아님)',
+      chip: n ? '오늘 ' + n + '건' : '아직 없음', tone: n ? 'ok' : '' });
+  }
+  if (!rows.length) return '<div class="muted small">오늘 작성할 기록이 없습니다.</div>';
+  return rows.map(function (o) {
+    return '<a class="v174-cta ' + (o.tone === 'ok' ? 'ok' : '') + '" href="' + o.href + '">' +
+      '<b>' + esc(o.label) + '</b><span>' + esc(o.sub) + '</span>' +
+      '<span class="chip mini ' + (o.tone === 'ok' ? 'ok' : o.tone) + '" style="margin-left:auto">' + esc(o.chip) + '</span><i>›</i></a>';
+  }).join('');
+}
+
+/* ---------------------------------------------------------------------------
+ * 21-B. 훈련사 케어노트 — 등원견 단위 · 내 노트는 견별로 따로 · 보호자 공개 선택
+ * ------------------------------------------------------------------------- */
+var CN_STATES = ['좋음', '보통', '나쁨'];
+var CNC = { date: '', list: [], dogs: [], open: '', showAll: false, q: '', search: null, 안내: '' };
+
+function viewCareNote() {
+  var v = $('#view');
+  var w = writeDuty();
+  if (!w['케어노트']) {
+    v.innerHTML = pageHead('훈련사 케어노트', '라이프스타일센터 전 인원 · 자율 작성', '') +
+      '<div class="card"><div class="empty">훈련사 케어노트는 라이프스타일센터(케어 1·2·3팀) 전 인원과 경영총괄이 씁니다.' +
+      (w.href ? '<div style="margin-top:10px"><a class="btn sm primary" href="' + w.href + '">' + esc(w.label || '내 작성 화면') + '로 이동</a></div>' : '') +
+      '</div></div>';
+    return;
+  }
+  v.innerHTML = pageHead('훈련사 케어노트', '등원견 단위 · 보호자 공개는 선택 · 필수 아님',
+      dateNav('cnDate', state.date) + '<a class="btn sm" href="#/dogs">아이들 목록</a>') +
+    '<div id="cnHead"></div><div id="cnCards" class="empty">불러오는 중…</div>' +
+    '<div id="cnMine"></div><div id="cnOthers"></div>';
+  bindDateNav('cnDate', viewCareNote);
+  cnLoad();
+}
+
+function cnLoad() {
+  CNC.date = state.date; CNC.open = ''; CNC.q = ''; CNC.search = null; CNC.showAll = false;
+  var day = state.date;
+  Promise.all([
+    apiOnce('carenote_list', { date: day }).catch(function () { return null; }),
+    apiOnce('admit', { date: day }).catch(function () { return null; })
+  ]).then(function (res) {
+    var lst = res[0] || {}, adm = res[1] || {};
+    CNC.list = lst.rows || [];
+    CNC.안내 = lst.안내 || '';
+    CNC.dogs = cnTodayDogs(adm);
+    cnRenderAll();
+  });
+}
+function cnReloadSoft() {
+  return apiOnce('carenote_list', { date: state.date }).then(function (d) {
+    if (!d) return;
+    CNC.list = d.rows || [];
+    CNC.안내 = d.안내 || '';
+    cnRenderAll();
+  }).catch(function () { });
+}
+function cnTodayDogs(adm) {
+  var out = [], seen = {};
+  ((adm && adm.dogs) || []).forEach(function (x) {
+    if (!x || !x.dog_id || seen[x.dog_id]) return;
+    seen[x.dog_id] = 1;
+    out.push({ dog_id: x.dog_id, 이름: x.이름, 견종: x.견종, 사진URL: x.사진URL,
+               사업부: x.사업부, 담당: x.담당, 예정등원: x.예정등원, 상태: x.상태값 || '' });
+  });
+  return out;
+}
+function cnMineOf(dogId) {
+  var me = state.user || {};
+  return CNC.list.filter(function (r) { return r.작성staff_id === me.staff_id && r.dog_id === dogId; })[0] || null;
+}
+function cnNotesOf(dogId) { return CNC.list.filter(function (r) { return r.dog_id === dogId; }); }
+function cnStateChip(note) {
+  if (!note) return '<span class="chip mini">미작성</span>';
+  if (note['초안']) return '<span class="chip mini warn">임시저장</span>';
+  if (note['공개'] === '보호자') return '<span class="chip mini ok">보호자 공개</span>';
+  return '<span class="chip mini">내부 전용</span>';
+}
+function cnItemSummary(note) {
+  if (!note) return '';
+  var it = note['항목'] || {}, out = [];
+  Object.keys(it).forEach(function (k) { if (it[k]) out.push(k + ' ' + it[k]); });
+  if (note['메모']) out.push(note['메모']);
+  return out.join(' · ');
+}
+function cnRenderAll() { cnHeadRender(); cnCardsRender(); cnMineRender(); cnOthersRender(); }
+
+function cnHeadRender() {
+  var box = $('#cnHead');
+  if (!box) return;
+  var me = state.user || {};
+  var mine = CNC.list.filter(function (r) { return r.작성staff_id === me.staff_id; });
+  var pub = CNC.list.filter(function (r) { return r['공개'] === '보호자'; });
+  var h = '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
+    '<span class="chip">등원견 ' + CNC.dogs.length + '마리</span>' +
+    '<span class="chip ' + (mine.length ? 'ok' : '') + '">내가 쓴 노트 ' + mine.length + '건</span>' +
+    '<span class="chip ' + (pub.length ? 'ok' : '') + '">보호자 공개 ' + pub.length + '건</span>' +
+    '<span class="spacer"></span>' +
+    '<button class="btn sm ' + (CNC.showAll ? 'primary' : 'ghost') + '" id="cnAll">' + (CNC.showAll ? '전체 아이들' : '오늘 등원견') + '</button>' +
+    '</div>';
+  h += '<div class="muted small" style="margin-bottom:8px">' + esc(CNC.안내 || '훈련사 케어노트는 필수가 아닙니다. 보호자에게 보여 줄 내용만 「보호자 공개」로 바꿔 주세요.') + '</div>';
+  if (CNC.showAll) {
+    h += '<div class="row" style="gap:6px;margin-bottom:8px"><input id="cnQ" type="text" placeholder="이름·견종으로 전체 아이들 검색" value="' + esc(CNC.q) + '" style="flex:1">' +
+      '<button class="btn sm" id="cnQGo">검색</button></div>';
+  }
+  box.innerHTML = h;
+  var all = $('#cnAll');
+  if (all) all.onclick = function () {
+    CNC.showAll = !CNC.showAll; CNC.open = '';
+    if (!CNC.showAll) { CNC.search = null; CNC.q = ''; }
+    cnRenderAll();
+  };
+  var go = $('#cnQGo');
+  if (go) go.onclick = cnSearchGo;
+  var qi = $('#cnQ');
+  if (qi) qi.onkeydown = function (e) { if (e.key === 'Enter') cnSearchGo(); };
+}
+function cnSearchGo() {
+  var q = ($('#cnQ') && $('#cnQ').value || '').trim();
+  CNC.q = q;
+  if (!q) { CNC.search = null; cnCardsRender(); return; }
+  apiOnce('dogs', { q: q }).then(function (d) {
+    CNC.search = ((d && d.dogs) || []).slice(0, 40).map(function (x) {
+      return { dog_id: x.dog_id, 이름: x.이름, 견종: x.견종, 사진URL: x.사진URL, 사업부: x.사업부 || x.사업부, 상태: x.상태 };
+    });
+    cnCardsRender();
+  }).catch(function () { });
+}
+
+function cnCardHtml(dog) {
+  var note = cnMineOf(dog.dog_id);
+  var open = CNC.open === dog.dog_id;
+  var others = cnNotesOf(dog.dog_id).length;
+  var h = '<div class="v174-cncard' + (open ? ' open' : '') + '" data-cn-card="' + esc(dog.dog_id) + '">' +
+    '<div class="v174-cnh" data-cn-open="' + esc(dog.dog_id) + '">' +
+    dogAva({ 사진URL: dog['사진URL'], 이름: dog['이름'] }) +
+    '<div><b>' + esc(dog['이름']) + '</b> <span class="muted">' + esc(dog['견종'] || '') + (dog['사업부'] ? ' · ' + esc(dog['사업부']) : '') + '</span>' +
+    '<div class="muted small">' + (dog['예정등원'] ? '🕒 ' + esc(dog['예정등원']) + ' · ' : '') + (dog['담당'] ? esc(dog['담당']) + ' 담당' : '') +
+    (others ? ' · 노트 ' + others + '건' : '') + '</div></div>' +
+    '<span class="spacer"></span>' + cnStateChip(note) +
+    '<span class="chip mini">' + (open ? '접기' : (note ? '이어쓰기' : '작성')) + '</span></div>';
+  if (open) h += cnFormHtml(dog, note);
+  return h + '</div>';
+}
+function cnFormHtml(dog, note) {
+  var it = (note && note['항목']) || {};
+  var pub = note ? note['공개'] === '보호자' : false;
+  var cur = it['컨디션'] || '';
+  var h = '<div class="v174-cnform">';
+  h += '<div class="v174-cnrow"><span class="l">컨디션</span><div class="v174-cnseg" data-cnseg="컨디션">' +
+    CN_STATES.map(function (s) {
+      return '<button type="button" data-cnstate="' + esc(s) + '" class="' + (cur === s ? 'on' : '') + '">' + esc(s) + '</button>';
+    }).join('') + '</div></div>';
+  [['식사·급여', '예: 사료 완식 · 간식 1회'], ['배변', '예: 정상 2회'], ['수면', '예: 낮잠 1시간'],
+   ['활동·산책', '예: 산책 20분'], ['훈련', '예: 앉아·기다려 10분']].forEach(function (f) {
+    h += '<div class="v174-cnrow"><span class="l">' + esc(f[0]) + '</span>' +
+      '<input type="text" data-cni="' + esc(f[0]) + '" value="' + esc(it[f[0]] || '') + '" placeholder="' + esc(f[1]) + '"></div>';
+  });
+  h += '<label class="f" style="margin-top:6px"><span class="l">특이사항·메모</span>' +
+    '<textarea data-cnmemo rows="3" placeholder="보호자에게 전할 내용 · 내부 관찰">' + esc((note && note['메모']) || '') + '</textarea></label>';
+  h += '<label class="v174-cnpub"><input type="checkbox" data-cnpub style="width:auto"' + (pub ? ' checked' : '') + '>' +
+    '<span><b>보호자 공개</b> <span class="muted small">체크하지 않으면 내부 전용(보호자 화면에 안 보임)</span></span></label>';
+  h += '<div class="row" style="gap:6px;justify-content:flex-end">' +
+    '<button class="btn sm" data-cn-draft="' + esc(dog.dog_id) + '">임시저장</button>' +
+    '<button class="btn sm primary" data-cn-save="' + esc(dog.dog_id) + '">저장</button></div>';
+  if (note && note['작성시각']) h += '<div class="muted small" style="margin-top:4px">마지막 저장 ' + esc(note['작성시각']) + '</div>';
+  return h + '</div>';
+}
+
+function cnCardsRender() {
+  var box = $('#cnCards');
+  if (!box) return;
+  var dogs = CNC.showAll ? (CNC.search || []) : CNC.dogs;
+  if (!dogs.length) {
+    box.outerHTML = '<div id="cnCards" class="card"><div class="empty">' +
+      (CNC.showAll ? '검색 결과가 없습니다. 이름으로 다시 찾아보세요.' :
+        '오늘 등원한 아이가 없습니다.<br><span class="muted">오른쪽 위 「전체 아이들」에서 찾아 작성할 수 있습니다.</span>') +
+      '</div></div>';
+    return;
+  }
+  var h = '<div class="v174-cnlist">' + dogs.map(cnCardHtml).join('') + '</div>';
+  box.outerHTML = '<div id="cnCards">' + h + '</div>';
+  cnBindCards();
+}
+
+function cnBindCards() {
+  var box = $('#cnCards');
+  if (!box) return;
+  box.addEventListener('click', function (e) {
+    var op = e.target.closest('[data-cn-open]');
+    if (op) {
+      var id = op.getAttribute('data-cn-open');
+      CNC.open = (CNC.open === id) ? '' : id;
+      cnCardsRender();
+      return;
+    }
+    var seg = e.target.closest('[data-cnstate]');
+    if (seg) {
+      var wrap = seg.parentElement;
+      $$('button', wrap).forEach(function (b) { b.classList.remove('on'); });
+      seg.classList.add('on');
+      return;
+    }
+    var sv = e.target.closest('[data-cn-save]');
+    if (sv) { cnSave(sv.getAttribute('data-cn-save'), false); return; }
+    var dr = e.target.closest('[data-cn-draft]');
+    if (dr) { cnSave(dr.getAttribute('data-cn-draft'), true); return; }
+  });
+  box.addEventListener('change', function (e) {
+    if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-cnpub')) {
+      if (e.target.checked) toast('저장하면 보호자 화면에 공개됩니다');
+    }
+  });
+}
+
+function cnSave(dogId, draft) {
+  var card = document.querySelector('[data-cn-card="' + dogId + '"]');
+  if (!card) return;
+  var items = {};
+  var seg = card.querySelector('[data-cnseg] button.on');
+  if (seg) items['컨디션'] = seg.getAttribute('data-cnstate');
+  $$('[data-cni]', card).forEach(function (el) {
+    var v = (el.value || '').trim();
+    if (v) items[el.getAttribute('data-cni')] = v;
+  });
+  var memoEl = card.querySelector('[data-cnmemo]');
+  var pubEl = card.querySelector('[data-cnpub]');
+  var note = cnMineOf(dogId);
+  api('carenote_save', {
+    date: state.date, dog_id: dogId, items: items,
+    memo: memoEl ? memoEl.value : '', '공개': (pubEl && pubEl.checked) ? '보호자' : '내부',
+    draft: draft ? 'true' : 'false', log_id: note ? note.log_id : ''
+  }).then(function (r) {
+    if (!r) return;
+    toast(draft ? '임시저장했습니다' : (r['공개'] === '보호자' ? '저장 · 보호자에게 공개됩니다' : '저장 · 내부 전용'));
+    try { cacheBustAction('carenote_list'); } catch (e) { }
+    CNC.open = draft ? dogId : '';
+    cnReloadSoft();
+  }).catch(function (e) { toast((e && e.message) || '저장하지 못했습니다.'); });
+}
+
+function cnMineRender() {
+  var box = $('#cnMine');
+  if (!box) return;
+  var me = state.user || {};
+  var mine = CNC.list.filter(function (r) { return r.작성staff_id === me.staff_id; });
+  var byDog = {};
+  mine.forEach(function (r) { byDog[r.dog_id] = r; });
+  var h = '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>내가 쓴 노트 (견별)' +
+    '<span class="chip mini" style="margin-left:auto">' + mine.length + '마리</span></div>';
+  if (!mine.length) {
+    h += '<div class="empty">아직 쓴 노트가 없습니다.<br><span class="muted">위에서 아이를 눌러 그 아이 칸에 바로 이어 쓰면 됩니다.</span></div>';
+  } else {
+    h += '<div class="v174-cngrp">' + Object.keys(byDog).map(function (id) {
+      var r = byDog[id];
+      return '<div class="v174-cnnote' + (r['공개'] === '보호자' ? ' pub' : '') + '">' +
+        '<div class="row" style="gap:6px"><b>' + esc(r.dog) + '</b>' + cnStateChip(r) +
+        '<span class="spacer"></span><button class="btn sm ghost" data-cn-open="' + esc(id) + '">이어쓰기</button>';
+      h += '</div><div class="small">' + esc(cnItemSummary(r) || '내용 없음') + '</div></div>';
+    }).join('') + '</div>';
+  }
+  box.innerHTML = h + '</div>';
+  box.onclick = function (e) {
+    var b = e.target.closest('[data-cn-open]');
+    if (!b) return;
+    CNC.open = b.getAttribute('data-cn-open');
+    if (CNC.showAll) { CNC.showAll = false; }
+    cnRenderAll();
+    var card = document.querySelector('[data-cn-card="' + CNC.open + '"]');
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center' });
+  };
+}
+
+function cnOthersRender() {
+  var box = $('#cnOthers');
+  if (!box) return;
+  var me = state.user || {};
+  var others = CNC.list.filter(function (r) { return r.작성staff_id !== me.staff_id; });
+  if (!others.length) { box.innerHTML = ''; return; }
+  var byDog = {};
+  others.forEach(function (r) { (byDog[r.dog_id] = byDog[r.dog_id] || []).push(r); });
+  var h = '<div class="card"><div class="card-t"><span class="dot" style="background:#2B4C7E"></span>오늘 다른 크루 노트 (견별)' +
+    '<span class="chip mini" style="margin-left:auto">' + others.length + '건</span></div>';
+  Object.keys(byDog).forEach(function (id) {
+    var rows = byDog[id], dog = rows[0].dog;
+    h += '<div class="v174-cngrp"><div class="v174-cngrp-t">🐾 ' + esc(dog) + '</div>' +
+      rows.map(function (r) {
+        return '<div class="v174-cnnote' + (r['공개'] === '보호자' ? ' pub' : '') + '">' +
+          '<div class="row" style="gap:6px"><span class="muted small">' + esc(r['작성자']) + '</span>' + cnStateChip(r) +
+          '<span class="spacer"></span><span class="muted small">' + esc(String(r['작성시각'] || '').substring(11, 16)) + '</span></div>' +
+          '<div class="small">' + esc(cnItemSummary(r) || '내용 없음') + '</div></div>';
+      }).join('') + '</div>';
+  });
+  box.innerHTML = h + '</div>';
+}
+
 /* 22. 업무보고서 */
 function viewForm() {
   var v = $('#view');
+  var wv = writeDuty();
+  if (!wv['보고']) {
+    v.innerHTML = pageHead('업무보고서', '팀장급 · 경영지원 종합 · 미용 담당', '') +
+      '<div class="card"><div class="card-t"><span class="dot"></span>이 화면은 업무보고서 대상자 전용입니다</div>' +
+      '<div class="muted small" style="margin-bottom:10px">일일업무보고서는 팀장급(김기일·오혜린·김은빈·김영상) · 박종관(보고 종합·대표브리핑) · 최은세(미용), 대표님 요청 시 마케팅만 씁니다.</div>' +
+      dutyGateHtml() + '</div>';
+    return;
+  }
   v.innerHTML = pageHead('업무보고서', '정본 11섹션 · 자동 채움', '<a class="btn sm" href="#/report-form/status">제출 현황</a>') +
     '<div id="fmBody" class="empty">불러오는 중…</div>';
   Promise.all([api('form_get', { date: state.date }), api('staffs', {}).catch(function () { return { staff: [] }; })]).then(function (res) {
@@ -5274,44 +5673,78 @@ function autoHtml(auto) {
   return out.join('') || '<span class="muted">자동 값 없음</span>';
 }
 
-/* 23. 제출 현황 */
+/* 23. 제출 현황 — 2026-12-10 확정 대상(팀장급·박종관·최은세 [+마케팅 토글])만 */
 function viewFormStatus() {
   var v = $('#view');
-  v.innerHTML = pageHead('제출 현황 · 검토', dateKo(state.date), '<a class="btn sm" href="#/report-form">작성</a>') + '<div id="fsBody" class="empty">불러오는 중…</div>';
-  api('form_status', { date: state.date }).then(function (d) {
+  v.innerHTML = pageHead('제출 현황 · 검토', dateKo(state.date),
+      dateNav('fsDate', state.date) + '<a class="btn sm" href="#/report-form">작성</a>') +
+    '<div id="fsBody" class="empty">불러오는 중…</div>';
+  bindDateNav('fsDate', viewFormStatus);
+  fsLoad();
+}
+function fsLoad() {
+  apiOnce('form_status', { date: state.date }).then(function (d) {
     if (!d) return;
-    /* 임원·총괄 4인과 이름 없는 잔여 근무표 행은 뺀다 (2026-12-09 지시) */
-    var fsRows = (d.rows || []).filter(function (r) { return r.이름 && !FIELD_OUT_IDS[r.staff_id]; });
-    var fsC = { 제출: 0, 미제출: 0, 반려: 0, 초안: 0 };
-    fsRows.forEach(function (r) {
-      var s0 = r.상태;
-      if (['제출', '검토중', '승인'].indexOf(s0) >= 0) fsC.제출++;
-      else if (s0 === '반려') fsC.반려++;
-      else if (s0 === '초안') fsC.초안++;
-      else fsC.미제출++;
-    });
-    var html = '<div class="grid g4" style="margin-bottom:12px">' + stat('대상', fsRows.length) + stat('제출', fsC.제출) +
-      stat('미제출', fsC.미제출, fsC.미제출 > 0) + stat('반려', fsC.반려, fsC.반려 > 0) + '</div>';
-    html += '<div class="card" style="overflow:auto"><table><thead><tr><th>이름</th><th>파트</th><th>코드</th><th>상태</th><th>제출</th><th>검토</th></tr></thead><tbody>';
-    fsRows.forEach(function (r) {
-      var chip = r.상태 === '제출' || r.상태 === '승인' ? 'ok' : r.상태 === '반려' ? 'bad' : r.상태 === '초안' ? 'warn' : '';
+    var rows = (d.rows || []);
+    var c = d.counts || { 제출: 0, 미제출: 0, 반려: 0, 초안: 0 };
+    var on = d.마케팅 && d.마케팅.on === 'Y';
+    var html = '<div class="grid g4" style="margin-bottom:12px">' +
+      stat('대상', rows.length) + stat('제출', c.제출) +
+      stat('미제출', c.미제출, c.미제출 > 0) + stat('반려', c.반려, c.반려 > 0) + '</div>';
+    html += '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>대표님 요청 시 마케팅 포함' +
+      '<span class="chip ' + (on ? 'ok' : '') + '" style="margin-left:auto">편나영(S017) ' + (on ? '포함' : '제외') + '</span></div>' +
+      '<div class="row" style="gap:8px;align-items:center">' +
+      '<label class="f" style="flex:1;margin:0"><span class="l">' + (on ? '마케팅도 업무보고서를 씁니다(대상 7명)' : '기본은 팀장급·박종관·최은세만(대상 6명)') + '</span>' +
+      '<select id="fsMkt"><option value="N"' + (on ? '' : ' selected') + '>제외 (기본)</option>' +
+      '<option value="Y"' + (on ? ' selected' : '') + '>포함 — 대표님 요청</option></select></label>' +
+      '<button class="btn sm" id="fsMktGo">적용</button></div></div>';
+    html += '<div class="card" style="overflow:auto"><table><thead><tr><th>이름</th><th>소속</th><th>역할</th><th>상태</th><th>제출</th><th>검토</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      var chip = (r.상태 === '제출' || r.상태 === '승인' || r.상태 === '검토중') ? 'ok' : r.상태 === '반려' ? 'bad' : r.상태 === '초안' ? 'warn' : '';
       var nmParen = String(r.호칭 || '').match(/\(([^)]+)\)/);
       var nmDisp = r.이름 + (nmParen ? '(' + nmParen[1] + ')' : '');
-      html += '<tr><td><b>' + esc(nmDisp) + '</b></td><td>' + esc(r.파트) + '</td><td>' + esc(r.코드) + '</td>' +
-        '<td><span class="chip ' + chip + '">' + esc(r.상태) + '</span></td><td class="muted">' + esc(r.제출시각 || '-') + '</td>' +
-        '<td>' + (r.report_id ? '<button class="btn sm" data-rv="' + esc(r.report_id) + '" data-dec="approve">승인</button> ' +
-          '<button class="btn sm" data-rv="' + esc(r.report_id) + '" data-dec="reject">반려</button>' : '-') + '</td></tr>';
+      html += '<tr><td><b>' + esc(nmDisp) + '</b>' + (r.마케팅 ? ' <span class="chip mini">마케팅</span>' : '') + '</td>' +
+        '<td>' + esc((r.팀 || '') + (r.파트 && r.파트 !== r.팀 ? ' · ' + r.파트 : '')) + '</td>' +
+        '<td class="muted small">' + esc(r.역할 || '') + (r.코드 ? ' · ' + esc(r.코드) : '') + '</td>' +
+        '<td><span class="chip ' + chip + '">' + esc(r.상태) + '</span></td>' +
+        '<td class="muted small">' + esc(r.제출시각 || '-') + '</td>' +
+        '<td>' + (r.report_id ? '<button class="btn sm" data-fv="' + esc(r.report_id) + '" data-fs="' + esc(r.staff_id) + '">열람</button> ' +
+          '<button class="btn sm" data-rv="' + esc(r.report_id) + '" data-dec="approve">승인</button> ' +
+          '<button class="btn sm" data-rv="' + esc(r.report_id) + '" data-dec="reject">반려</button>' : '<span class="muted small">-</span>') + '</td></tr>';
     });
-    html += '</tbody></table></div><div class="muted" style="margin-top:10px">검토 4원칙 — ' + d.principles.join(' · ') + '</div>';
-    $('#fsBody').outerHTML = html;
-    $('#view').addEventListener('click', function (e) {
+    html += '</tbody></table></div>';
+    if ((d.휴가대상 || []).length) {
+      html += '<div class="muted small" style="margin-top:8px">휴·연차로 오늘 대상에서 빠진 사람 — ' +
+        d.휴가대상.map(function (x) { return esc(x.이름); }).join(', ') + '</div>';
+    }
+    html += '<div class="muted" style="margin-top:10px">검토 4원칙 — ' + (d.principles || []).join(' · ') + '</div>';
+    var body = $('#fsBody');
+    if (body) body.outerHTML = '<div id="fsBody">' + html + '</div>';
+    var go = $('#fsMktGo');
+    if (go) go.onclick = function () {
+      var sel = $('#fsMkt'), val = sel ? sel.value : 'N';
+      go.disabled = true;
+      api('report_target_save', { date: state.date, on: val }).then(function (r) {
+        if (!r) return;
+        toast('마케팅(편나영) ' + (val === 'Y' ? '포함' : '제외') + ' — 대상 ' + r.대상 + '명');
+        try { cacheBust('board'); cacheBust('summary'); cacheBust('exec_home'); } catch (e) { }
+        fsLoad();
+      }).catch(function (e) { go.disabled = false; toast((e && e.message) || '바꾸지 못했습니다.'); });
+    };
+    var fsv = $('#fsBody');
+    if (fsv) fsv.addEventListener('click', function (e) {
+      var fvb = e.target.closest('[data-fv]');
+      if (fvb) { v170ReportView(fvb.getAttribute('data-fv'), fvb.getAttribute('data-fs')); return; }
       var b = e.target.closest('[data-rv]');
       if (!b) return;
       var dec = b.getAttribute('data-dec'), reason = '';
       if (dec === 'reject') { reason = prompt('반려 사유 (4원칙 중 빠진 항목)', '미처리 업무 계획 누락'); if (!reason) return; }
       api('form_review', { report_id: b.getAttribute('data-rv'), decision: dec, reason: reason })
-        .then(function (r) { if (r) { toast(r.상태); viewFormStatus(); } }).catch(function () {});
-    }, { once: true });
+        .then(function (r) { if (r) { toast(r.상태); fsLoad(); } }).catch(function () { });
+    });
+  }).catch(function (e) {
+    var body = $('#fsBody');
+    if (body) body.innerHTML = '<div class="empty">' + esc((e && e.message) || '현황을 불러오지 못했습니다.') + '</div>';
   });
 }
 
@@ -5348,8 +5781,10 @@ function viewFormClose() {
  *   할일만 보여 준다. 경영진은 현장 할일 대신 경영총괄·승인대기 요약만. */
 function viewTasks() {
   var v = $('#view');
-  v.innerHTML = pageHead('내 업무', dateKo(state.date), dateNav('tkDate', state.date)) + '<div id="tkBody" class="empty">불러오는 중…</div>';
+  v.innerHTML = pageHead('내 업무', dateKo(state.date), dateNav('tkDate', state.date)) +
+    '<div id="tkDuty"></div><div id="tkBody" class="empty">불러오는 중…</div>';
   bindDateNav('tkDate', viewTasks);
+  dutyPaint('#tkDuty');
   api('tasks', { date: state.date }).then(function (d) {
     if (!d) return;
     api('media_feedback_inbox', {}).then(function (fb) {
@@ -5625,7 +6060,7 @@ function viewMore() {
 /* ------------------------------ boot ------------------------------ */
 window.addEventListener('hashchange', route);
 document.addEventListener('DOMContentLoaded', function () {
-  $('#btnNav').onclick = function () { $('#side').classList.toggle('open'); };
+  $('#btnNav').onclick = function () { $('#side').classList.toggle('open'); v173NavReveal(); };
   $('#btnMe').onclick = function () { location.hash = '#/more'; };
   boot();
 });
@@ -8084,6 +8519,11 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.3', date: '2026-12-10', items: [
+    '사이드바 대분류 · 중분류 · 소분류 3단 메뉴 — 대 5 · 중 14 · 소 50',
+    '지금 보는 페이지의 대분류·중분류만 자동으로 펼침 · 펼침 상태 기억(localStorage)',
+    '권한 없는 소분류와 잎이 빈 중분류·대분류는 자동 숨김'
+  ] },
   { v: '1.7.2', date: '2026-12-10', items: [
     '픽드랍 정규배차표 현행화 — 평일 8시픽업(1호만)·1차 09:00·2차 10:00~10:30·정규외 12~14시, 하원 4시·18:00·19:30 (주말 8시차 없음)',
     '케어센터 주소록 69집 반영 — 보호자 69명·개체 78마리 연결(연락처 32·주소 66·출입/비번 46)',
@@ -12387,9 +12827,10 @@ function viewHome() {
   var v = $('#view');
   v.innerHTML = pageHead('오늘의 홈', (u.호칭 || u.이름 || '') + ' · ' + dateKo(state.date) + ' · 내 하루를 한 화면에',
     dateNav('hmDate', state.date)) +
-    '<div id="hmNav"></div><div id="hmBrief"></div><div id="hmNoti"></div>' +
+    '<div id="hmNav"></div><div id="hmDuty"></div><div id="hmBrief"></div><div id="hmNoti"></div>' +
     '<div id="hmDogs"></div><div id="hmMine"></div><div id="hmAll"></div>';
   bindDateNav('hmDate', viewHome);
+  dutyPaint('#hmDuty');
   v170LoadHome();
 }
 
@@ -13043,15 +13484,11 @@ function v170AttStats(d) {
 }
 function v170Min(t) { var p = String(t || '').split(':'); return p.length < 2 ? -1 : (+p[0]) * 60 + (+p[1] || 0); }
 
-/** 업무보고 제출 현황 — 임원·경영지원(현장 밖)은 분모에서 뺀다(팀장 홈과 같은 기준). */
+/** 업무보고 제출 현황 — 서버(form_status)가 이미 '업무보고서 대상'만 내려준다(2026-12-10 확정).
+ *  프론트에서 임원·경영지원을 또 걸러내면 박종관·김영상·편나영(대상)까지 사라지므로 그대로 쓴다. */
 function v170FsRows(d) {
   var out = [], rows = (d && d.rows) || [];
-  rows.forEach(function (r) {
-    if (!r || !r.이름) return;
-    if (typeof FIELD_OUT_IDS !== 'undefined' && FIELD_OUT_IDS[r.staff_id]) return;
-    if (typeof fieldOutStaff === 'function' && fieldOutStaff(r)) return;   /* 경영지원·마케팅·임원 제외 */
-    out.push(r);
-  });
+  rows.forEach(function (r) { if (r && r.이름) out.push(r); });
   return out;
 }
 function v170FsCount(rows) {
@@ -13099,7 +13536,8 @@ function v170ExecReport(d) {
   var rows = v170FsRows(d);
   var c = v170FsCount(rows);
   var h = '<div class="card"><div class="card-t"><span class="dot" style="background:#B26A00"></span>③ 업무 보고서 제출' +
-    '<span class="chip ' + (c.미제출 || c.반려 ? 'warn' : 'ok') + '" style="margin-left:auto">제출 ' + (c.제출 || 0) + '/' + rows.length + '</span></div>' +
+    '<span class="chip ' + (c.미제출 || c.반려 ? 'warn' : 'ok') + '" style="margin-left:auto">제출 ' + (c.제출 || 0) + '/' + rows.length + '</span>' +
+    '<button class="btn sm ghost" id="exMkt" style="margin-left:6px">마케팅 ' + (d.마케팅 && d.마케팅.on === 'Y' ? '포함' : '제외') + '</button></div>' +
     '<div class="v170-tbl">' + rows.map(function (r) {
       var st = r.상태 || '미제출';
       var tone = (st === '제출' || st === '승인' || st === '검토중') ? 'ok' : st === '반려' ? 'bad' : st === '초안' ? 'warn' : '';
@@ -13116,6 +13554,21 @@ function v170ExecReport(d) {
   $$('[data-fv]', box).forEach(function (b) {
     b.onclick = function () { v170ReportView(b.getAttribute('data-fv'), b.getAttribute('data-fs')); };
   });
+  /* v1.7.4 — 대표님 요청 시 마케팅(편나영) 포함 토글 */
+  var mk = $('#exMkt');
+  if (mk) mk.onclick = function () {
+    var on = (d.마케팅 && d.마케팅.on === 'Y') ? 'N' : 'Y';
+    mk.disabled = true;
+    api('report_target_save', { date: state.date, on: on }).then(function (r) {
+      if (!r) return;
+      toast('마케팅(편나영) ' + (on === 'Y' ? '포함' : '제외') + ' — 대상 ' + r.대상 + '명');
+      try { cacheBust('form_status'); cacheBust('board'); cacheBust('exec_home'); } catch (e) { }
+      apiOnce('form_status', { date: state.date }).then(function (dd) {
+        if (!dd) return;
+        V170_FS = dd; v170ExecReport(dd); v170ExecQueue(); v170ExecBrief();
+      });
+    }).catch(function (e2) { mk.disabled = false; toast((e2 && e2.message) || '바꾸지 못했습니다.'); });
+  };
 }
 
 /** 업무보고 내용 열람 — v1.7.0 서버(form_view) 배포 전이면 안내만. */
@@ -13816,3 +14269,288 @@ function capBgmExportGraph(vid, edit) {
 }
 
 /* ===== v1.7.0 END ===== */
+
+/* ===== v1.7.3 BEGIN — 사이드바 대분류 · 중분류 · 소분류 3단 메뉴 ===== */
+var V173_LS = 'petko_nav_tree_v173';
+
+var V173_MENU = [
+  { k: 'today', icon: '🏢', label: '오늘 · 운영', mids: [
+    { k: 'today/ops', label: '오늘의 운영', leaves: [
+      { nav: 'home', href: '#/home', label: '🏠 내 홈', id: 'sideHome' },
+      { nav: 'board', href: '#/board', label: '타임라인 보드' },
+      { nav: 'checkin', href: '#/today/checkin', label: '등원 · 퇴원 체크' },
+      { nav: 'admit', href: '#/admit', label: '🐶 등원견 배치' },
+      { nav: 'tasks', href: '#/tasks', label: '✅ 내 업무' }
+    ] },
+    { k: 'today/work', label: '근무 · 연차', leaves: [
+      { nav: 'shift', href: '#/shift', label: '근무표' },
+      { nav: 'shiftme', href: '#/shift/me', label: '내 근무' },
+      { nav: 'leave', href: '#/leave/new', label: '연차 신청' },
+      { nav: 'sub', href: '#/leave/substitute', label: '대체자 수락' },
+      { nav: 'lcheck', href: '#/leave/check', label: '연차 확인', perm: 'lead' },
+      { nav: 'att', href: '#/attendance', label: '근태' },
+      { nav: 'resign', href: '#/resign', label: '퇴직원' },
+      { nav: 'supplies', href: '#/supplies', label: '소모품 구매' }
+    ] },
+    { k: 'today/report', label: '소통 · 보고', leaves: [
+      { nav: 'chat', href: '#/chat', label: '💬 채팅 · 알림' },
+      { nav: 'handover', href: '#/handover', label: '인수인계' },
+      { nav: 'form', href: '#/report-form', label: '업무보고 작성', perm: 'report' },
+      { nav: 'carenote', href: '#/carenote', label: '🐾 훈련사 케어노트', perm: 'carenote' },
+      { nav: 'fstatus', href: '#/report-form/status', label: '제출 현황', perm: 'lead' },
+      { nav: 'close', href: '#/report-form/close', label: '마감 Checklist' }
+    ] },
+    { k: 'today/help', label: '앱 안내', leaves: [
+      { nav: 'manual', href: '#/manual', label: '📘 기능 설명서' }
+    ] }
+  ] },
+  { k: 'care', icon: '🐶', label: '등원견 · 케어', mids: [
+    { k: 'care/dog', label: '개체 · 보호자', leaves: [
+      { nav: 'dogs', href: '#/dogs', label: '아이들 목록' },
+      { nav: 'owners', href: '#/owners', label: '보호자' },
+      { nav: 'bodycheck', href: '#/bodycheck', label: '멍바디' },
+      { nav: 'voucher', href: '#/voucher', label: '🎟 바우처 · 회차권' },
+      { nav: 'coupon', href: '#/coupon', label: '🏷 인앱 쿠폰' }
+    ] },
+    { k: 'care/train', label: '훈련 · 배정', leaves: [
+      { nav: 'tguide', href: '#/training/guide', label: '🎓 훈련 가이드' },
+      { nav: 'training', href: '#/training-plan', label: '🎯 훈련 · 휴게 배정' },
+      { nav: 'assign', href: '#/assign', label: '훈련 배정', perm: 'lead' },
+      { nav: 'assignme', href: '#/assign/me', label: '내 배정' }
+    ] },
+    { k: 'care/store', label: '살롱 · 스토어', leaves: [
+      { nav: 'salon', href: '#/salon', label: '✂️ 펫살롱' },
+      { nav: 'cart', href: '#/cart', label: '장바구니 · 통합결제' },
+      { nav: 'inventory', href: '#/inventory', label: '용품 재고' },
+      { nav: 'billing', href: '#/billing', label: '가격 · 견적' }
+    ] }
+  ] },
+  { k: 'media', icon: '🎬', label: '영상 · 미디어', mids: [
+    { k: 'media/make', label: '촬영 · 제작', leaves: [
+      { nav: 'capture', href: '#/capture', label: '📹 인앱 촬영' },
+      { nav: 'capture-drafts', href: '#/capture/drafts', label: '🗂 드래프트 · 편집함' },
+      { nav: 'media', href: '#/media/board', label: '▤ 4슬롯 상황판' }
+    ] },
+    { k: 'media/ok', label: '승인 · 아카이브', leaves: [
+      { nav: 'review', href: '#/media/review', label: '영상 승인함', perm: 'lead' },
+      { nav: 'photogenic', href: '#/photogenic', label: '⭐ 포토제닉', perm: 'photo' }
+    ] }
+  ] },
+  { k: 'pickdrop', icon: '🚐', label: '픽드랍 · 위탁', mids: [
+    { k: 'pd/run', label: '배차 · 운행', leaves: [
+      { nav: 'pickdrop', href: '#/pickdrop', label: '배차 · 라이브맵' },
+      { nav: 'pickdrop-tt', href: '#/pickdrop/timetable', label: '운행 타임테이블' },
+      { nav: 'pickdrop-drv', href: '#/pickdrop/driver', label: '현장 운행 모드' }
+    ] },
+    { k: 'pd/space', label: '위탁 관리', leaves: [
+      { nav: 'pickdrop-sp', href: '#/pickdrop/spacepet', label: '우주펫 위탁 관리' }
+    ] }
+  ] },
+  { k: 'manage', icon: '⚙️', label: '인사 · 경영', mids: [
+    { k: 'mg/hr', label: '인사 · 조직', leaves: [
+      { nav: 'org', href: '#/org', label: '조직도' },
+      { nav: 'eval', href: '#/eval', label: '인사평가' },
+      { nav: 'onboarding', href: '#/onboarding', label: '온보딩 · OJT' },
+      { nav: 'hrcase', href: '#/hrcase', label: '사안평가', perm: 'admin' }
+    ] },
+    { k: 'mg/shift', label: '근무 운영', leaves: [
+      { nav: 'schedule', href: '#/schedule', label: '주간 · 월간 근무배치', perm: 'batch' },
+      { nav: 'shiftedit', href: '#/shift/edit', label: '근무표 설정', perm: 'lead' }
+    ] },
+    { k: 'mg/sys', label: '시스템 · 권한', leaves: [
+      { nav: 'exec', href: '#/exec', label: '경영총괄', perm: 'exec' },
+      { nav: 'admin', href: '#/admin', label: '경영지원 홈', perm: 'admin' },
+      { nav: 'master', href: '#/master', label: '마스터 설계', perm: 'master' }
+    ] }
+  ] }
+];
+
+/* 펼침 상태 — 사용자가 직접 누른 것만 저장한다(자동 펼침은 저장하지 않는다). */
+var V173_OPEN = null;
+var V173_RENDERED = null;
+
+function v173LoadOpen() {
+  if (V173_OPEN) return V173_OPEN;
+  V173_OPEN = {};
+  try {
+    var s = JSON.parse(localStorage.getItem(V173_LS) || '{}');
+    if (s && typeof s === 'object') V173_OPEN = s;
+  } catch (e) { V173_OPEN = {}; }
+  return V173_OPEN;
+}
+function v173SaveOpen() {
+  try { localStorage.setItem(V173_LS, JSON.stringify(V173_OPEN || {})); } catch (e) { }
+}
+function v173Perm(k) {
+  if (!k) return true;
+  var u = state.user || {};
+  var w = u.write || {};
+  var map = { lead: u.canLead, admin: u.canAdmin, master: u.canMaster, exec: u.canExec,
+              photo: u.canPhoto, batch: u.canBatch,
+              report: !!w['보고'], carenote: !!w['케어노트'], ojt: !!w['ojt'] };
+  return !!map[k];
+}
+function v173LeafOk(a) {
+  var need = a.getAttribute('data-perm') || '';
+  if (!need) return true;
+  var ks = need.split(' ');
+  for (var i = 0; i < ks.length; i++) if (!v173Perm(ks[i])) return false;
+  return true;
+}
+function v173El(k) {
+  if (!k) return null;
+  var side = document.querySelector('#side');
+  if (!side) return null;
+  return k.charAt(0) === 't'
+    ? side.querySelector('.nv-top[data-t="' + k.slice(2) + '"]')
+    : side.querySelector('.nv-mid[data-m="' + k.slice(2) + '"]');
+}
+/* 클래스만 바꾼다(0ms) — 저장은 하지 않는다. */
+function v173Apply(k, on) {
+  var el = v173El(k);
+  if (!el) return;
+  if (on) el.classList.add('open'); else el.classList.remove('open');
+  var b = el.querySelector('button[data-nv]');
+  if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
+}
+/* 사용자가 직접 누른 펼침/접힘 — 기억한다. */
+function v173Toggle(k, on) {
+  v173Apply(k, on);
+  var o = v173LoadOpen();
+  if (on) o[k] = 1; else delete o[k];
+  v173SaveOpen();
+}
+function v173ApplySaved() {
+  var o = v173LoadOpen();
+  V173_MENU.forEach(function (t) {
+    if (o['t:' + t.k]) v173Apply('t:' + t.k, true);
+    t.mids.forEach(function (m) { if (o['m:' + m.k]) v173Apply('m:' + m.k, true); });
+  });
+}
+
+function v173Bind() {
+  var side = document.querySelector('#side');
+  if (!side) return;
+  var bs = side.querySelectorAll('button[data-nv]');
+  for (var i = 0; i < bs.length; i++) {
+    bs[i].onclick = function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      var k = this.getAttribute('data-nv');
+      var el = this.parentNode;
+      v173Toggle(k, !(el && el.classList.contains('open')));
+    };
+  }
+}
+
+function v173NavRender(user) {
+  var side = document.querySelector('#side');
+  if (!side || !user) return;
+  if (V173_RENDERED === user && side.querySelector('.nv-top')) { v173NavPrune(); return; }
+  V173_RENDERED = user;
+  var h = '';
+  V173_MENU.forEach(function (t) {
+    h += '<div class="nv-top" data-t="' + esc(t.k) + '">' +
+      '<button type="button" class="nv-top-h" data-nv="t:' + esc(t.k) + '" aria-expanded="false">' +
+        '<span class="nv-ico">' + t.icon + '</span>' +
+        '<span class="nv-tx">' + esc(t.label) + '</span>' +
+        '<span class="nv-caret">▸</span></button>' +
+      '<div class="nv-body">';
+    t.mids.forEach(function (m) {
+      h += '<div class="nv-mid side-group" data-m="' + esc(m.k) + '">' +
+        '<button type="button" class="nv-mid-h" data-nv="m:' + esc(m.k) + '" aria-expanded="false">' +
+          '<span class="nv-caret">▸</span><span class="nv-tx">' + esc(m.label) + '</span></button>' +
+        '<div class="nv-leaves">';
+      m.leaves.forEach(function (l) {
+        var at = ' class="nv-leaf" href="' + esc(l.href) + '" data-nav="' + esc(l.nav) + '"' +
+                 ' title="' + esc(l.label) + '"';
+        if (l.id) at += ' id="' + esc(l.id) + '"';
+        if (l.perm) at += ' data-perm="' + esc(l.perm) + '"';
+        /* paintShell 이 읽는 기존 속성을 그대로 둔다(권한 로직 이중 안전장치). */
+        if (l.perm === 'lead') at += ' data-lead="1"';
+        if (l.perm === 'admin') at += ' data-admin="1"';
+        if (l.perm === 'master') at += ' data-master="1"';
+        if (l.perm === 'photo') at += ' data-photo="1"';
+        if (l.perm === 'exec' || l.perm === 'batch') at += ' data-exec="1"';
+        h += '<a' + at + '>' + l.label + '</a>';
+      });
+      h += '</div></div>';
+    });
+    h += '</div></div>';
+  });
+  side.innerHTML = '<div class="nv-tree">' + h + '</div>';
+  v173Bind();
+  v173ApplySaved();
+  v173NavPrune();
+}
+
+/* 권한 없는 잎과, 잎이 하나도 남지 않은 중분류·대분류를 숨긴다. */
+function v173NavPrune() {
+  var side = document.querySelector('#side');
+  if (!side) return;
+  var leaves = side.querySelectorAll('.nv-leaf'), i;
+  for (i = 0; i < leaves.length; i++) leaves[i].hidden = !v173LeafOk(leaves[i]);
+  var mids = side.querySelectorAll('.nv-mid');
+  for (i = 0; i < mids.length; i++) {
+    var ls = mids[i].querySelectorAll('.nv-leaf'), vis = false;
+    for (var j = 0; j < ls.length; j++) if (!ls[j].hidden) { vis = true; break; }
+    mids[i].hidden = !vis;
+  }
+  var tops = side.querySelectorAll('.nv-top');
+  for (i = 0; i < tops.length; i++) {
+    var ms = tops[i].querySelectorAll('.nv-mid'), v2 = false;
+    for (var x = 0; x < ms.length; x++) if (!ms[x].hidden) { v2 = true; break; }
+    tops[i].hidden = !v2;
+  }
+}
+
+/* 지금 라우트의 잎 하나만 빨간 하이라이트하고, 속한 대분류·중분류만 펼친다.
+ * 사용자가 직접 펼쳐 둔 그룹(localStorage)은 건드리지 않는다. */
+function v173NavActive(key) {
+  var side = document.querySelector('#side');
+  if (!side) return;
+  var hash = (location.hash || '').split('?')[0];
+  var leaves = side.querySelectorAll('.nv-leaf'), i, a, href;
+  var pick = null, best = -1;
+  var pin = v173LoadOpen();
+  var tops = side.querySelectorAll('.nv-top'), mids = side.querySelectorAll('.nv-mid');
+  for (i = 0; i < tops.length; i++) {
+    var tk = 't:' + tops[i].getAttribute('data-t');
+    if (!pin[tk]) v173Apply(tk, false);
+  }
+  for (i = 0; i < mids.length; i++) {
+    var mk = 'm:' + mids[i].getAttribute('data-m');
+    if (!pin[mk]) v173Apply(mk, false);
+  }
+  for (i = 0; i < leaves.length; i++) {
+    a = leaves[i]; href = a.getAttribute('href') || '';
+    if (!href || a.hidden) continue;
+    if (href === hash && href.length > best) { pick = a; best = href.length; }
+  }
+  if (!pick) {
+    for (i = 0; i < leaves.length; i++) {
+      a = leaves[i]; href = a.getAttribute('href') || '';
+      if (!href || a.hidden) continue;
+      if (hash.indexOf(href + '/') === 0 && href.length > best) { pick = a; best = href.length; }
+    }
+  }
+  if (!pick && key) {
+    for (i = 0; i < leaves.length; i++) {
+      if (!leaves[i].hidden && leaves[i].getAttribute('data-nav') === key) { pick = leaves[i]; break; }
+    }
+  }
+  for (i = 0; i < leaves.length; i++) leaves[i].classList.remove('on');
+  if (!pick) return;
+  pick.classList.add('on');
+  var mid = pick.parentNode && pick.parentNode.parentNode;
+  var top = mid && mid.parentNode ? mid.parentNode.parentNode : null;
+  if (mid && mid.classList && mid.classList.contains('nv-mid')) v173Apply('m:' + mid.getAttribute('data-m'), true);
+  if (top && top.classList && top.classList.contains('nv-top')) v173Apply('t:' + top.getAttribute('data-t'), true);
+}
+
+/* 모바일 드로어를 열 때 현재 위치가 보이게 */
+function v173NavReveal() {
+  var a = document.querySelector('#side .nv-leaf.on');
+  if (!a) return;
+  try { a.scrollIntoView({ block: 'center' }); } catch (e) { }
+}
+/* ===== v1.7.3 END ===== */

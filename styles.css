@@ -1150,3 +1150,64 @@ body.cap-live .capv-tip{display:none}
 .cm-row.cm-block .cm-name{text-decoration:line-through}
 .cm-block-tag{font-size:10px;font-weight:800;color:#C80808;background:#FDECEC;border:1px solid #F3BFBF;border-radius:999px;padding:1px 6px;white-space:nowrap}
 /* ===== v1.7.1 CSS END ===== */
+
+/* ===== v1.7.3 CSS BEGIN — 사이드바 3단 메뉴 ===== */
+/* 모바일 드로어가 출퇴근 바(.att-bar z-index 55)에 가리지 않게 위로 올리고,
+   데스크톱에서는 출퇴근 바를 본문 칸(.view padding-left 244px)에만 두어 메뉴 첫 줄을 가리지 않게 한다. */
+.side{padding:10px 8px 92px;z-index:58}
+@media(min-width:820px){.att-bar{margin-left:244px}}
+.nv-tree{display:flex;flex-direction:column;gap:2px}
+.nv-top{border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:2px}
+.nv-top:last-child{border-bottom:0;padding-bottom:0;margin-bottom:0}
+.nv-top-h{display:flex;align-items:center;gap:7px;width:100%;border:0;background:#EFE6E9;color:var(--ink-strong);
+  border-radius:10px;padding:9px 9px;font-size:13.5px;font-weight:800;letter-spacing:-.01em;text-align:left;
+  transition:background .12s ease,color .12s ease}
+.nv-top-h:hover{background:#E7D8DD}
+.nv-top.open>.nv-top-h{background:var(--pink-2);color:var(--red-dark);box-shadow:inset 3px 0 0 var(--red)}
+.nv-ico{font-size:14px;line-height:1;flex:0 0 auto}
+.nv-tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nv-caret{font-size:10px;line-height:1;color:var(--idle);flex:0 0 auto;transition:transform .12s ease}
+.nv-mid-h .nv-caret{font-size:9px;color:#C0A6AE}
+.nv-top.open>.nv-top-h>.nv-caret,.nv-mid.open>.nv-mid-h>.nv-caret{transform:rotate(90deg)}
+.nv-mid.open>.nv-mid-h .nv-caret{color:var(--red)}
+.nv-body{display:none;padding:4px 0 2px}
+.nv-top.open>.nv-body{display:block}
+.nv-mid{border-left:2px solid var(--pink);margin:1px 0 1px 4px;padding-left:3px}
+.nv-mid-h{display:flex;align-items:center;gap:5px;width:100%;border:0;background:none;padding:6px 6px;
+  font-size:11.5px;font-weight:700;color:#8A6A74;letter-spacing:.02em;text-align:left;border-radius:7px}
+.nv-mid-h:hover{color:var(--red-dark);background:var(--pink-2)}
+.nv-mid.open>.nv-mid-h{color:var(--red)}
+.nv-leaves{display:none;padding:1px 0 4px}
+.nv-mid.open>.nv-leaves{display:block}
+.side .nv-leaf{padding:6px 8px 6px 12px;font-size:13px;line-height:1.35;border-radius:8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.side .nv-leaf:hover{background:var(--pink-2)}
+.side .nv-leaf.on{background:var(--pink);color:var(--red);font-weight:700}
+/* ===== v1.7.3 CSS END ===== */
+
+/* ===== v1.7.4 — 역할별 작성(업무보고서·OJT·훈련사 케어노트) ===== */
+.v174-duty .card-t .chip{margin-left:auto}
+.v174-cta{display:flex;gap:8px;align-items:center;padding:10px 12px;border:1px solid #E5E7EB;border-radius:12px;margin-bottom:8px;text-decoration:none;color:inherit;background:#fff}
+.v174-cta.primary{border-color:#F3C6C6;background:#FFF8F8}
+.v174-cta.ok{border-color:#BFE3C8}
+.v174-cta b{font-size:14px;flex:none}
+.v174-cta span{color:#6B7280;font-size:12px}
+.v174-cta i{margin-left:auto;font-style:normal;color:#C80808;font-weight:700}
+.v174-cncard{border:1px solid #E5E7EB;border-radius:14px;padding:10px 12px;margin-bottom:10px;background:#fff}
+.v174-cncard.open{border-color:#C80808;box-shadow:0 2px 10px rgba(200,8,8,.08)}
+.v174-cnh{display:flex;gap:10px;align-items:center;cursor:pointer}
+.v174-cnh b{font-size:15px}
+.v174-cnh .spacer{flex:1}
+.v174-cnform{margin-top:10px;border-top:1px dashed #E5E7EB;padding-top:10px}
+.v174-cnrow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.v174-cnrow .l{width:76px;color:#6B7280;font-size:12px;flex:none}
+.v174-cnrow input[type=text]{flex:1;min-width:0}
+.v174-cnseg{display:flex;gap:6px;flex-wrap:wrap}
+.v174-cnseg button{border:1px solid #E5E7EB;background:#fff;border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer}
+.v174-cnseg button.on{background:#C80808;border-color:#C80808;color:#fff;font-weight:700}
+.v174-cnpub{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px}
+.v174-cngrp{margin-bottom:12px}
+.v174-cngrp-t{font-weight:700;font-size:13px;margin-bottom:4px}
+.v174-cnnote{border-left:3px solid #E5E7EB;padding:4px 8px;margin:4px 0;font-size:13px}
+.v174-cnnote.pub{border-left-color:#2E7D32}
+@media (max-width:520px){.v174-cnrow{flex-wrap:wrap}.v174-cnrow .l{width:100%}}
