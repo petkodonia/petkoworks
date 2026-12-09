@@ -10577,7 +10577,7 @@ function schPaint() {
   });
   html += '</div>';
   /* 직원 × 날짜 매트릭스 */
-  html += '<div class="shift-wrap sch-wrap"><table class="shift sch"><thead><tr><th class="name">직원</th>';
+  html += '<div class="shift-wrap sch-wrap"><table class="shift sch' + (SCH.mode === 'month' ? ' month' : '') + '"><thead><tr><th class="name">직원</th>';
   days.forEach(function (day) {
     html += '<th class="' + (day === todayStr() ? 'today' : '') + '">' + (+day.substring(8, 10)) +
       '<div>' + weekdayKo(day) + '</div></th>';

@@ -839,3 +839,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
   .sch{font-size:10px;min-width:640px}
   .sch th.name,.sch td.name{min-width:70px;padding:5px 6px}
 }
+.sch.month{min-width:1260px}
+.sch.month td{padding:2px 1px}
+.sch.month .cell{font-size:9.5px;padding:3px 1px}
+.sch-chalk-day{max-height:132px;overflow:auto}
