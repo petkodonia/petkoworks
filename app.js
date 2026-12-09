@@ -3319,7 +3319,7 @@ function viewStaffCard(sid) {
       ' <span class="who-tag">' + esc(s.직급군 || '-') + '</span></div>' +
       '<div class="small">' + esc(s.호칭 || s.직위 || '-') + ' · ' + esc(s.파트 || '-') + '</div>' +
       '<div class="muted small">' + esc((s.팀 || '-') + ' · ' + (s.역할 || '-') + ' · ' + (s.등급 || '-')) + '</div>' +
-      '<div class="muted small">' + esc(s.입사일 || '') + '</div></div>' +
+      (s.입사일 ? '<div class="muted small">입사일 ' + esc(s.입사일) + '</div>' : '') + '</div>' +
       '<a class="idcard-prev" href="' + staffPhotoURL(sid, 'card') + '" target="_blank" rel="noopener" title="내 ID 카드 크게 보기">' +
       '<img src="' + staffPhotoURL(sid, 'card') + '" alt="ID 카드" loading="lazy" onerror="this.parentNode.style.display=\'none\'">' +
       '<span>ID 카드</span></a></div>';
