@@ -11580,7 +11580,6 @@ routes.push([/^#\/pickdrop\?/, function () {
     : t === 'spacepet' || t === 'wooro' ? '#/pickdrop/spacepet' : '#/pickdrop');
 }, 'pickdrop']);
 
-
 /* ===== v1.7.0 BEGIN ===== */
 /* ============================================================================
  * v1.7.0 — 오늘의 훈련 지정 · 등원견 소지품 인수인계 (공용 저장소)
@@ -11907,8 +11906,9 @@ function v170BelongBox(stage, dog, opt) {
   V170_BEL.memo = '';
   V170_BEL.pick = opt.pick || null;
   var base = [];
-  if (stage === '드랍') base = (opt.pick && opt.pick.items) || [];
-  else if (dog && dog.투약) base = ['약'];
+  /* 드랍은 '픽업 때 받은 목록'을 보여 주되, 인계 확인은 직접 체크하게 비워 둔다.
+   * 픽업은 투약 대상이면 약을 기본 선택. */
+  if (stage === '픽업' && dog && dog.투약) base = ['약'];
   V170_BEL.items = base.slice();
   var title = stage === '드랍' ? '🎒 소지품 인계 확인' : '🎒 소지품 수령';
   var hint = stage === '드랍'
@@ -12634,8 +12634,8 @@ function v170LeadTeam(d) {
 function v170LeadReport(d) {
   var box = $('#ldReport');
   if (!box) return;
-  var c = d.counts || {};
-  var rows = (d.rows || []).filter(function (r) { return r.이름 && !(typeof FIELD_OUT_IDS !== 'undefined' && FIELD_OUT_IDS[r.staff_id]); });
+  var rows = v170FsRows(d);
+  var c = v170FsCount(rows);
   var missing = rows.filter(function (r) { return r.상태 === '미제출' || r.상태 === '초안'; });
   var h = '<div class="card"><div class="card-t"><span class="dot"></span>업무 보고서' +
     '<span class="chip ' + (c.미제출 ? 'warn' : 'ok') + '" style="margin-left:auto">제출 ' + c.제출 + '/' + rows.length + '</span></div>' +
@@ -12766,7 +12766,9 @@ function v170MedHand(d) {
   var go = $('#mhGo');
   if (go) go.onclick = function () {
     var memo = ($('#mhMemo').value || '').trim();
+    var dogNm = ($('#mhDog').value || '').trim();
     if (!memo) { toast('인수인계 내용을 입력해 주세요.'); return; }
+    if (dogNm) memo = '[' + dogNm + '] ' + memo;
     go.disabled = true; go.textContent = '저장 중…';
     api('handover_save', { date: state.date, tab: $('#mhTab').value, memo: memo, dog_id: '' })
       .then(function () {
@@ -12806,7 +12808,7 @@ function v170ExecQueue() {
   var empty = 0;
   (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
   var unconfirmed = ch.확정 !== '확정';
-  var fs = V170_FS && V170_FS.counts;
+  var fs = V170_FS ? v170FsCount(v170FsRows(V170_FS)) : null;
   var rows = [
     { label: '칠판 6역할 배정·확정', sub: (unconfirmed ? '미확정' : '확정') + (empty ? ' · 빈 역할 ' + empty : ''), n: empty + (unconfirmed ? 1 : 0), href: '#/board', who: '팀장' },
     { label: '등원견 담당 배정', sub: '등원 ' + (c.등원 || 0) + '마리 · 미지정 ' + (c.미배정 || 0), n: c.미배정 || 0, href: '#/admit', who: '팀장' },
@@ -12849,6 +12851,28 @@ function v170AttStats(d) {
 }
 function v170Min(t) { var p = String(t || '').split(':'); return p.length < 2 ? -1 : (+p[0]) * 60 + (+p[1] || 0); }
 
+/** 업무보고 제출 현황 — 임원·경영지원(현장 밖)은 분모에서 뺀다(팀장 홈과 같은 기준). */
+function v170FsRows(d) {
+  var out = [], rows = (d && d.rows) || [];
+  rows.forEach(function (r) {
+    if (!r || !r.이름) return;
+    if (typeof FIELD_OUT_IDS !== 'undefined' && FIELD_OUT_IDS[r.staff_id]) return;
+    out.push(r);
+  });
+  return out;
+}
+function v170FsCount(rows) {
+  var c = { 제출: 0, 미제출: 0, 반려: 0, 초안: 0 };
+  (rows || []).forEach(function (r) {
+    var s = r.상태 || '미제출';
+    if (['제출', '검토중', '승인'].indexOf(s) >= 0) c.제출++;
+    else if (s === '반려') c.반려++;
+    else if (s === '초안') c.초안++;
+    else c.미제출++;
+  });
+  return c;
+}
+
 function v170ExecAtt(d) {
   var box = $('#exAtt');
   if (!box) return;
@@ -12879,8 +12903,8 @@ function v170ExecAtt(d) {
 function v170ExecReport(d) {
   var box = $('#exReport');
   if (!box) return;
-  var c = d.counts || {};
-  var rows = (d.rows || []).filter(function (r) { return r.이름; });
+  var rows = v170FsRows(d);
+  var c = v170FsCount(rows);
   var h = '<div class="card"><div class="card-t"><span class="dot" style="background:#B26A00"></span>③ 업무 보고서 제출' +
     '<span class="chip ' + (c.미제출 || c.반려 ? 'warn' : 'ok') + '" style="margin-left:auto">제출 ' + (c.제출 || 0) + '/' + rows.length + '</span></div>' +
     '<div class="v170-tbl">' + rows.map(function (r) {
@@ -12949,9 +12973,9 @@ function v170BriefText() {
   var board = V170_BOARD || {}, sum = board.summary || {}, ch = board.칠판 || {};
   var empty = 0;
   (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
-  var fs = (V170_FS && V170_FS.counts) || null;
+  var fs = V170_FS ? v170FsCount(v170FsRows(V170_FS)) : null;
   lines.push('- 칠판 ' + (ch.확정 === '확정' ? '확정' : '미확정') + (empty ? ' · 빈 역할 ' + empty : '') +
-    ' · 영상 미승인 ' + (sum.승인대기 || 0) + ' · 보고 미제출 ' + ((fs && fs.미제출) || sum.보고미제출 || 0) + '/' + ((fs ? (V170_FS.rows || []).length : sum.보고대상) || 0));
+    ' · 영상 미승인 ' + (sum.승인대기 || 0) + ' · 보고 미제출 ' + ((fs && fs.미제출) || sum.보고미제출 || 0) + '/' + ((fs ? v170FsRows(V170_FS).length : sum.보고대상) || 0));
   lines.push('');
   lines.push('■ 출퇴근');
   var a = v170AttStats(board);
