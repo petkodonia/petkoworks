@@ -1525,7 +1525,7 @@ function ttRowHtml(d, st, roles, totalW) {
     empty += '<div class="tt-slot" data-staff="' + esc(st.staff_id) + '" data-min="' + h + '" style="left:' + ttX(h) + 'px;width:' + ttW(120) + 'px"></div>';
   }
   return '<div class="tt-row" data-staff="' + esc(st.staff_id) + '">' +
-    '<div class="tt-who"><b>' + esc(st.표시 || st.이름) + '</b>' +
+    '<div class="tt-who"><b>' + esc(staffDisp(st, d)) + '</b>' +
     '<span class="tt-dim">' + esc(st.팀 || st.파트 || '') + ' · ' + esc(st.코드 || '-') + (st.시작 ? ' ' + esc(st.시작) + '~' + esc(st.종료) : '') + '</span></div>' +
     '<div class="tt-lane" style="width:' + totalW + 'px" data-staff="' + esc(st.staff_id) + '">' +
     bar + empty + blocks + roleChips + '</div></div>';
@@ -1700,7 +1700,7 @@ function boardHtml(d) {
   groupByTeam(fieldStaff(d.staff)).forEach(function (g) {
     rows2 += '<div class="board-team">' + esc(g.team) + ' <span style="font-weight:400;color:var(--idle)">· ' + g.members.length + '명</span></div>';
     g.members.forEach(function (st) {
-      rows2 += '<div class="board-row"><div class="board-who"><b>' + esc(st.표시 || st.이름) +
+      rows2 += '<div class="board-row"><div class="board-who"><b>' + esc(staffDisp(st, d)) +
         ' <span class="who-tag">' + esc(st.직급군 || (isLeadRole(st.역할) ? '팀장급' : '일반사원')) + '</span>' +
         /* v1.6.8 — 오늘 출근(GPS) 상태를 근무자 행에 그대로 보여 준다 */
         (st.출근 ? ' <span class="chip ' + (st.출근상태 === '지각' ? 'warn' : st.출근상태 === '반경외' ? 'bad' : 'ok') + ' mini">출근 ' + esc(st.출근) + (st.출근상태 && st.출근상태 !== '정상' ? ' ' + esc(st.출근상태) : '') + '</span>' : '') +
