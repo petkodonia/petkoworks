@@ -856,8 +856,10 @@ function chalkStripHtml(d) {
     '</div><div class="chalk-grid">';
   (c.roles || []).forEach(function (r) {
     var items = chalkItemsFor(d, r.역할);
-    var local = !!CHALK_STATE[chalkKeyOf(d, r.역할)];
-    var tag = local ? '<span class="chip ok tiny">저장 중</span>' : (r.저장 ? '<span class="chip ok tiny">저장</span>' : (r.비움 ? '<span class="chip tiny">비움</span>' : '<span class="chip tiny">자동</span>'));
+    var lst = CHALK_STATE[chalkKeyOf(d, r.역할)];
+    var local = !!lst;
+    var tag = local ? '<span class="chip warn tiny">' + (lst.running ? '저장 중' : '확인 필요') + '</span>'
+      : (r.저장 ? '<span class="chip ok tiny">저장</span>' : (r.비움 ? '<span class="chip tiny">비움</span>' : '<span class="chip tiny">자동</span>'));
     h += '<div class="chalk-card' + (r.저장 || local ? ' saved' : '') + '" data-role="' + esc(r.역할) + '">' +
       '<div class="chalk-h"><span>' + esc(r.아이콘) + ' ' + esc(r.역할) + '</span>' + tag +
       (c.canEdit ? '<button class="chalk-add" data-role="' + esc(r.역할) + '" title="배정">＋</button>' : '') + '</div>' +
@@ -974,9 +976,10 @@ function chalkStateOf(d, role) {
   var key = chalkKeyOf(d, role);
   if (CHALK_STATE[key]) return CHALK_STATE[key];
   var r = chalkRoleOf(d, role);
-  var st = { items: {}, saved: {}, running: false, dirty: false, last: null };
+  var st = { items: {}, saved: {}, base: {}, running: false, dirty: false, last: null, failed: 0 };
   (r.items || []).forEach(function (x) {
     st.items[x.staff_id] = { staff_id: x.staff_id, 이름: x.이름, 구분: x.구분 || '' };
+    st.base[x.staff_id] = true;
     if (!x.자동) st.saved[x.staff_id] = true;
   });
   CHALK_STATE[key] = st;
@@ -1030,10 +1033,11 @@ function chalkFlush(d, role) {
   Object.keys(st.items).forEach(function (sid) { if (!st.saved[sid]) ops.push(['add', sid]); });
   Object.keys(st.saved).forEach(function (sid) { if (!st.items[sid]) ops.push(['remove', sid]); });
   if (!ops.length) { chalkModalSync(d, role); return; }
-  st.running = true; st.dirty = false; chalkModalSync(d, role);
+  st.running = true; st.dirty = false; st.failed = 0;
+  chalkModalSync(d, role);
   var i = 0;
   function step() {
-    if (i >= ops.length) return finish(false);
+    if (i >= ops.length) return finish();
     var op = ops[i][0], sid = ops[i][1];
     i++;
     api('board_role', { date: d.date, '역할': role, staff_id: sid, op: op }).then(function (res) {
@@ -1041,17 +1045,23 @@ function chalkFlush(d, role) {
       if (res) st.last = res;
       step();
     }).catch(function (e) {
+      st.failed++;
       var crew = chalkCrew(d);
-      if (op === 'add') delete st.items[sid];
-      else st.items[sid] = { staff_id: sid, 이름: (crew.byId[sid] || {}).이름 || sid, 구분: '' };
-      toast((e && e.message ? e.message : '저장 실패') + ' — 되돌렸습니다');
-      finish(true);
+      if (op === 'add') {
+        /* 자동 제안이었던 사람은 원래대로 되살리고, 새로 체크한 사람만 지운다. */
+        if (st.base[sid]) st.items[sid] = st.items[sid] || { staff_id: sid, 이름: (crew.byId[sid] || {}).이름 || sid, 구분: '' };
+        else delete st.items[sid];
+      } else {
+        st.items[sid] = { staff_id: sid, 이름: (crew.byId[sid] || {}).이름 || sid, 구분: '' };
+      }
+      toast((e && e.message ? e.message : '저장 실패') + ' — 해당 항목만 되돌렸습니다');
+      step();
     });
   }
-  function finish(failed) {
+  function finish() {
     st.running = false;
-    if (st.dirty && !failed) { st.dirty = false; return chalkFlush(d, role); }
-    if (!failed && st.last) {
+    if (st.dirty) { st.dirty = false; return chalkFlush(d, role); }
+    if (!st.failed && st.last) {
       window._board = Object.assign({}, window._board, { '칠판': st.last });
       delete CHALK_STATE[chalkKeyOf(d, role)];
     }
@@ -1077,16 +1087,20 @@ function cmRow(x, checked, roles) {
 function chalkModalSync(d, role) {
   if (!CHALK_MODAL || CHALK_MODAL.role !== role || CHALK_MODAL.date !== d.date) return;
   var st = CHALK_STATE[chalkKeyOf(d, role)];
-  if (!st) return;
+  var set = {};
+  if (st) { set = st.items; }
+  else { (chalkRoleOf(d, role).items || []).forEach(function (x) { set[x.staff_id] = x; }); }
   $$('#cmList .cm-ck').forEach(function (ck) {
     var sid = ck.getAttribute('data-sid');
-    var on = !!st.items[sid];
+    var on = !!set[sid];
     if (ck.checked !== on) ck.checked = on;
     var row = ck.closest('.cm-row');
     if (row) row.classList.toggle('on', on);
   });
   var s = $('#cmState');
-  if (s) s.textContent = st.running ? '저장 중…' : (Object.keys(st.saved).length ? '저장됨' : '아직 저장 전');
+  if (!s) return;
+  if (!st) { s.textContent = '저장됨'; return; }
+  s.textContent = st.running ? '저장 중…' : (st.failed ? '일부 저장 실패 · 다시 체크해 주세요' : (Object.keys(st.saved).length ? '저장됨' : '아직 저장 전'));
 }
 
 /** 업무담당 배정 팝업 — 그 날짜의 담당조원 체크리스트(서버 응답을 기다리지 않는다). */
