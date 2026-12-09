@@ -221,7 +221,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 .avatar.ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 35%;display:block}
 .mx-dog{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .pd-ava{margin-top:1px}
-.dg-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dg-meta{overflow:hidden;text-overflow:ellipsis}
 .tl{position:relative;padding-left:18px}
 .tl:before{content:'';position:absolute;left:4px;top:6px;bottom:6px;width:2px;background:var(--pink)}
 .tl .it{position:relative;padding:0 0 14px}
@@ -241,6 +241,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
   .bc-grid{grid-template-columns:1fr 1fr}
   .sig{grid-template-columns:1fr}
   .page-h h1{font-size:19px}
+  .dg-meta{white-space:nowrap}
 }
 /* v1.6.9 — 휴대폭에서는 아이들 카드를 1열로: "유치원"·"촬영동의"가 한 글자씩 줄바꿈되던 문제. */
 .dg-grid > a.card{min-width:0}
