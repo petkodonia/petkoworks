@@ -125,7 +125,7 @@ var WRITE_ACTIONS = {
   salon_book: 1, salon_status: 1, salon_record_save: 1, salon_consent_save: 1, salon_remind: 1,
   issue_save: 1, issue_review: 1, stock_move: 1, inventory_save: 1,
   master_save: 1, master_delete: 1, settings_save: 1, price_save: 1,
-  body_save: 1, session_check: 1, media_save: 1, media_review: 1, media_upload: 1, media_approve: 1,
+  body_save: 1, session_check: 1, admit: 1, media_save: 1, media_review: 1, media_upload: 1, media_approve: 1,
   media_feedback: 1, photogenic_set: 1, report_save: 1, report_approve: 1, report_send: 1,
   leave_new: 1, leave_confirm: 1, leave_assign: 1, leave_substitute_answer: 1,
   supply_save: 1, supply_review: 1, resign_save: 1, resign_review: 1, briefing_save: 1,
@@ -357,6 +357,7 @@ var routes = [
   [/^#\/consent\/([^/]+)\/?$/, viewConsentPublic, 'public'],
   [/^#\/pay\/([^/]+)\/?$/, viewPay, 'billing'],
   [/^#\/pickdrop\/?$/, viewPickdrop, 'pickdrop'],
+  [/^#\/admit\/?$/, viewAdmit, 'admit'],
   [/^#\/board\/assign\/?$/, viewBoardAssign, 'board'],
   [/^#\/board\/?$/, viewBoard, 'board'],
   [/^#\/today\/checkin\/?$/, viewCheckin, 'checkin'],
@@ -652,6 +653,7 @@ function execPaint(d, meta) {
   html += '<div class="card"><div class="card-t"><span class="dot"></span>오늘 운영' +
     '<span class="chip' + (meta && meta.cached ? '' : ' ok') + '" style="margin-left:auto">' + (meta && meta.cached ? '캐시 · 즉시' : '실시간') + '</span></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+    '<a class="chip ok" href="#/admit">🐶 등원견 배치 ' + de.예정 + '마리</a>' +
     '<a class="chip ok" href="#/today/checkin">등원 ' + de.입실 + '/' + de.예정 + '</a>' +
     '<a class="chip" href="#/today/checkin">유치원 ' + de.유치원 + ' · 호텔 ' + de.호텔 + '</a>' +
     (de.미등원 ? '<span class="chip warn">미등원 ' + de.미등원 + '</span>' : '') +
@@ -742,7 +744,8 @@ function groupByTeam(list) {
 
 function viewBoard() {
   var v = $('#view');
-  v.innerHTML = pageHead('타임라인 보드', '오늘 누가 어느 아이를 맡고 있는지 한 화면에', dateNav('bDate', state.date)) +
+  v.innerHTML = pageHead('타임라인 보드', '오늘 누가 어느 아이를 맡고 있는지 한 화면에',
+    '<a class="btn sm primary" href="#/admit" style="margin-right:6px">🐶 등원견 배치</a>' + dateNav('bDate', state.date)) +
     '<div id="bBrief"></div>' +
     '<div id="bChalk"></div>' +
     '<div id="bStats" class="grid g4" style="margin-bottom:12px"></div>' +
@@ -1771,10 +1774,16 @@ function viewBoardAssign() {
 /* 4. 등원/퇴원 체크 */
 function viewCheckin() {
   var v = $('#view');
-  v.innerHTML = pageHead('등원·퇴원 체크', '실제 입실·퇴원 시각을 기록', dateNav('ckDate', state.date)) + '<div id="ckBody" class="empty">불러오는 중…</div>';
+  v.innerHTML = pageHead('등원·퇴원 체크', '실제 입실·퇴원 시각을 기록',
+    '<a class="btn sm" href="#/admit" style="margin-right:6px">🐶 등원견 배치</a>' + dateNav('ckDate', state.date)) +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
+    '<span class="chip">오늘 예정 <b id="ckN">-</b>마리</span>' +
+    '<a class="chip" href="#/admit">등원 견을 아직 안 정했으면 → 등원견 배치</a></div>' +
+    '<div id="ckBody" class="empty">불러오는 중…</div>';
   bindDateNav('ckDate', viewCheckin);
   api('sessions', { date: state.date }).then(function (d) {
     if (!d) return;
+    if ($('#ckN')) $('#ckN').textContent = d.sessions.filter(function (x) { return x.상태 !== '취소'; }).length;
     var html = '<div class="card"><div class="card-t"><span class="dot"></span>오늘 세션 ' + d.sessions.length + '건</div>';
     d.sessions.forEach(function (s) {
       var badge = s.상태 === '입실' ? 'ok' : s.상태 === '퇴원' ? '' : s.상태 === '미등원' ? 'bad' : 'warn';
@@ -1809,6 +1818,271 @@ function viewCheckin() {
           .then(function (r) { if (r) { toast('퇴원 ' + r.patch['실제퇴원']); viewCheckin(); } }).catch(function () {});
       }
     }, { once: true });
+  });
+}
+
+
+/* ------------------------------ 등원견 배치 (v1.6.4) ------------------------------
+ * 오늘(date) 등원할 아이를 고르고 담당 팀·선생님을 붙인다. 저장은 세션 1행(상태 예정)이라
+ * 보드·4슬롯 상황판·등원 체크·경영총괄이 같은 데이터를 본다.
+ * 누르면 화면이 먼저 바뀌고(낙관적) 서버 저장이 따라간다 — 실패하면 되돌린다.
+ */
+var ADMIT = { date: '', data: null, q: '', dept: '', busy: false };
+
+function admitDog(id) {
+  var d = ADMIT.data;
+  if (!d || !d.dogs) return null;
+  for (var i = 0; i < d.dogs.length; i++) if (d.dogs[i].dog_id === id) return d.dogs[i];
+  return null;
+}
+
+/** 배치 현황 다시 세기(낙관적 반영 뒤 서버 응답 전에도 숫자가 맞게). */
+function admitRecount() {
+  var d = ADMIT.data;
+  if (!d) return;
+  var c = { 전체: 0, 등원: 0, 유치원: 0, 호텔: 0, 데이케어: 0, 기타: 0, 미배정: 0, 요일대상: 0 };
+  var dow = d.weekday || '';
+  d.dogs.forEach(function (x) {
+    c.전체++;
+    if (dow && String(x.요일 || '').replace(/\s/g, '').indexOf(dow) >= 0) c.요일대상++;
+    if (x.등원 !== 'Y') return;
+    c.등원++;
+    if (c[x.사업부] !== undefined) c[x.사업부]++; else c.기타++;
+    if (!x.담당staff_id && !x.담당팀) c.미배정++;
+  });
+  d.count = c;
+}
+
+function admitTeamSel(dog) {
+  var teams = (ADMIT.data && ADMIT.data.teams) || ['1팀', '2팀', '3팀'];
+  var h = '<select class="adm-sel" data-team="' + esc(dog.dog_id) + '" aria-label="담당 팀">' +
+    '<option value="">팀</option>';
+  teams.forEach(function (t) {
+    h += '<option value="' + esc(t) + '"' + (dog.담당팀 === t ? ' selected' : '') + '>' + esc(t) + '</option>';
+  });
+  return h + '</select>';
+}
+
+function admitStaffSel(dog) {
+  var all = (ADMIT.data && ADMIT.data.staff) || [];
+  var list = dog.담당팀 ? all.filter(function (s) { return s.팀 === dog.담당팀; }) : all;
+  if (!list.length) list = all;
+  var h = '<select class="adm-sel" data-staff="' + esc(dog.dog_id) + '" aria-label="담당 선생님">' +
+    '<option value="">선생님</option>';
+  list.forEach(function (s) {
+    h += '<option value="' + esc(s.staff_id) + '"' + (dog.담당staff_id === s.staff_id ? ' selected' : '') + '>' +
+      esc(s.호칭 || s.이름) + (s.팀 ? ' · ' + esc(s.팀) : '') + '</option>';
+  });
+  return h + '</select>';
+}
+
+function admitOnRow(dog) {
+  var st = dog.상태값 || '예정';
+  var badge = st === '입실' ? 'ok' : st === '퇴원' ? '' : st === '미등원' ? 'bad' : 'warn';
+  return '<div class="list-item">' +
+    '<div class="avatar">' + esc(initial(dog.이름)) + '</div>' +
+    '<div style="flex:1;min-width:0">' +
+    '<div><b>' + esc(dog.이름) + '</b> <span class="muted">' + esc(dog.견종 || '') +
+    (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + '</span>' +
+    (dog.투약 ? ' <span class="chip bad">💊</span>' : '') +
+    '<span class="chip ' + badge + '" style="margin-left:4px">' + esc(st) + '</span></div>' +
+    '<div class="row" style="gap:5px;margin-top:5px;flex-wrap:wrap">' + admitTeamSel(dog) + admitStaffSel(dog) + '</div>' +
+    (dog.담당 && !dog.담당staff_id ? '' : '') +
+    '</div>' +
+    '<button class="btn sm" data-adoff="' + esc(dog.dog_id) + '">해제</button>' +
+    '</div>';
+}
+
+function admitPickRow(dog) {
+  var on = dog.등원 === 'Y';
+  var cand = ADMIT.data.weekday && String(dog.요일 || '').replace(/\s/g, '').indexOf(ADMIT.data.weekday) >= 0;
+  return '<div class="list-item">' +
+    '<div class="avatar">' + esc(initial(dog.이름)) + '</div>' +
+    '<div style="flex:1;min-width:0"><div><b>' + esc(dog.이름) + '</b> <span class="muted">' +
+    esc(dog.견종 || '') + (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + (dog.요일 ? ' · ' + esc(dog.요일) : '') + '</span>' +
+    (cand ? ' <span class="chip mini">오늘 요일</span>' : '') + (dog.투약 ? ' 💊' : '') + '</div></div>' +
+    (on ? '<span class="chip ok">등원중</span>'
+        : '<button class="btn sm primary" data-adon="' + esc(dog.dog_id) + '">＋ 등원</button>') +
+    '</div>';
+}
+
+function admitPickHead() {
+  var depts = (ADMIT.data && ADMIT.data.depts) || ['유치원', '호텔', '데이케어'];
+  var chips = '<button class="chip' + (ADMIT.dept ? '' : ' on') + '" data-addept="">전체</button>';
+  depts.forEach(function (t) {
+    chips += '<button class="chip' + (ADMIT.dept === t ? ' on' : '') + '" data-addept="' + esc(t) + '">' + esc(t) + '</button>';
+  });
+  return '<div class="card-t"><span class="dot"></span>개체에서 추가 <span class="muted" id="adTot"></span></div>' +
+    '<input id="adQ" type="search" placeholder="이름·견종으로 찾기" value="' + esc(ADMIT.q) + '" ' +
+    'style="width:100%;margin-bottom:8px">' +
+    '<div class="row" style="gap:5px;flex-wrap:wrap;margin-bottom:6px">' + chips + '</div>';
+}
+
+function admitPaint() {
+  var d = ADMIT.data;
+  var root = $('#adRoot');
+  if (!d || !root) return;
+  var c = d.count || {};
+  var sum = $('#adSum');
+  if (sum) sum.innerHTML = stat('오늘 등원', c.등원 || 0) + stat('유치원', c.유치원 || 0) +
+    stat('호텔·데이케어', (c.호텔 || 0) + (c.데이케어 || 0)) + stat('팀 미지정', c.미배정 || 0, (c.미배정 || 0) > 0);
+  /* 오늘 등원 명단 — 팀별 */
+  var on = d.dogs.filter(function (x) { return x.등원 === 'Y'; });
+  var teams = (d.teams || ['1팀', '2팀', '3팀']).slice();
+  teams.push('미지정');
+  var onH = '<div class="card-t"><span class="dot"></span>오늘 등원 ' + on.length + '마리' +
+    (c.미배정 ? '<span class="chip warn" style="margin-left:auto">팀 미지정 ' + c.미배정 + '</span>'
+              : '<span class="chip ok" style="margin-left:auto">담당 지정 완료</span>') + '</div>';
+  if (!on.length) {
+    onH += '<div class="empty">아직 등원 예정이 없습니다. 아래 <b>개체에서 추가</b>에서 눌러 배치하거나 ' +
+      '<b>요일 기본값</b>·<b>어제 등원</b>을 불러오세요.</div>';
+  } else {
+    teams.forEach(function (t) {
+      var list = on.filter(function (x) { return t === '미지정' ? (!x.담당팀 && !x.담당staff_id) : x.담당팀 === t; });
+      if (!list.length) return;
+      onH += '<div class="side-label" style="margin:10px 0 2px">' + esc(t) + ' ' + list.length + '</div>' +
+        list.map(admitOnRow).join('');
+    });
+  }
+  $('#adOn').innerHTML = onH;
+  /* 개체에서 추가 */
+  var pick = $('#adPick');
+  if (pick && pick.innerHTML.indexOf('id="adQ"') < 0) pick.innerHTML = admitPickHead() + '<div id="adPickBody"></div>';
+  else if ($('#adTot')) $('#adTot').textContent = '';
+  admitPaintPick();
+}
+
+function admitPaintPick() {
+  var box = $('#adPickBody');
+  if (!box || !ADMIT.data) return;
+  var q = String(ADMIT.q || '').trim();
+  var dept = ADMIT.dept;
+  var list = ADMIT.data.dogs.filter(function (x) {
+    if (dept && x.사업부 !== dept) return false;
+    if (!q) return true;
+    return (x.이름 || '').indexOf(q) >= 0 || (x.견종 || '').indexOf(q) >= 0 || (x.별칭 || '').indexOf(q) >= 0 ||
+      (x.dog_id || '').indexOf(q.toUpperCase()) >= 0;
+  });
+  var tot = $('#adTot');
+  if (tot) tot.textContent = '(' + list.length + '/' + ADMIT.data.dogs.length + ')';
+  var LIMIT = 80;
+  var view = list.slice(0, LIMIT);
+  box.innerHTML = view.length ? view.map(admitPickRow).join('') +
+    (list.length > LIMIT ? '<div class="muted small" style="padding:8px 0">검색어를 더 넣으면 나머지 ' +
+      (list.length - LIMIT) + '마리도 보입니다.</div>' : '')
+    : '<div class="empty">조건에 맞는 아이가 없습니다.</div>';
+}
+
+function admitLoad(kind) {
+  if (ADMIT.busy) return;
+  ADMIT.busy = true;
+  api('admit', { date: ADMIT.date, op: 'load', kind: kind }).then(function (r) {
+    ADMIT.busy = false;
+    if (!r) return;
+    toast((kind === 'weekday' ? '요일 기본값' : '어제 등원') + ' 불러오기 — ' + r.added + '마리 추가' +
+      (r.skipped ? ' · 이미 ' + r.skipped + '마리' : ''));
+    cacheBustAction('admit');
+    swr('admit', { date: ADMIT.date }, function (d) {
+      if (!d) return;
+      ADMIT.data = d; admitPaint();
+    }, { forcePaint: true });
+  }).catch(function () { ADMIT.busy = false; });
+}
+
+function admitSetOn(dog, on) {
+  var prev = { 등원: dog.등원, session_id: dog.session_id, 담당팀: dog.담당팀, 담당staff_id: dog.담당staff_id, 담당: dog.담당 };
+  dog.등원 = on ? 'Y' : 'N';
+  if (!on) { dog.session_id = ''; dog.담당팀 = ''; dog.담당staff_id = ''; dog.담당 = ''; dog.상태값 = ''; }
+  else if (!dog.상태값) dog.상태값 = '예정';
+  admitRecount(); admitPaint();
+  api('admit', { date: ADMIT.date, op: 'toggle', dog_id: dog.dog_id, on: on ? 'Y' : 'N' }).then(function (r) {
+    if (!r) throw new ApiError('fail', '저장 실패');
+    if (r.count) ADMIT.data.count = r.count;
+    if (r.session_id) dog.session_id = r.session_id;
+    admitPaint();
+    toast(dog.이름 + (on ? ' 등원 추가' : ' 등원 해제'));
+  }).catch(function () {
+    dog.등원 = prev.등원; dog.session_id = prev.session_id;
+    dog.담당팀 = prev.담당팀; dog.담당staff_id = prev.담당staff_id; dog.담당 = prev.담당;
+    admitRecount(); admitPaint();
+    toast('저장하지 못해 되돌렸습니다');
+  });
+}
+
+function admitClick(e) {
+  var b = e.target.closest('[data-adon]');
+  if (b) { var d1 = admitDog(b.getAttribute('data-adon')); if (d1) admitSetOn(d1, true); return; }
+  var o = e.target.closest('[data-adoff]');
+  if (o) { var d2 = admitDog(o.getAttribute('data-adoff')); if (d2) admitSetOn(d2, false); return; }
+  var c = e.target.closest('[data-addept]');
+  if (c) {
+    ADMIT.dept = c.getAttribute('data-addept') || '';
+    $('#adPick').innerHTML = admitPickHead() + '<div id="adPickBody"></div>';
+    admitPaintPick();
+  }
+}
+
+function admitChange(e) {
+  var t = e.target;
+  if (!t || !t.hasAttribute) return;
+  if (t.hasAttribute('data-team')) {
+    var id = t.getAttribute('data-team'), dog = admitDog(id);
+    if (!dog) return;
+    var prev = dog.담당팀, team = t.value;
+    dog.담당팀 = team;
+    if (!team) { dog.담당staff_id = ''; dog.담당 = ''; }
+    admitRecount(); admitPaint();
+    api('admit', { date: ADMIT.date, op: 'assign', dog_id: id, team: team, clear_team: team ? '' : '1' })
+      .then(function (r) { if (r && r.count) ADMIT.data.count = r.count; admitPaint(); toast(dog.이름 + ' 담당팀 ' + (team || '해제')); })
+      .catch(function () { dog.담당팀 = prev; admitRecount(); admitPaint(); toast('저장하지 못해 되돌렸습니다'); });
+    return;
+  }
+  if (t.hasAttribute('data-staff')) {
+    var id2 = t.getAttribute('data-staff'), dg = admitDog(id2);
+    if (!dg) return;
+    var p2 = { s: dg.담당staff_id, n: dg.담당, t: dg.담당팀 };
+    var sid = t.value;
+    var st = ((ADMIT.data.staff) || []).filter(function (x) { return x.staff_id === sid; })[0];
+    dg.담당staff_id = sid;
+    dg.담당 = st ? st.이름 : '';
+    if (st && st.팀) dg.담당팀 = st.팀;
+    admitRecount(); admitPaint();
+    api('admit', { date: ADMIT.date, op: 'assign', dog_id: id2, staff_id: sid, clear_staff: sid ? '' : '1' })
+      .then(function (r) { if (r && r.count) ADMIT.data.count = r.count; admitPaint(); toast(dg.이름 + (sid ? ' 담당 ' + (st ? (st.호칭 || st.이름) : '') : ' 담당 해제')); })
+      .catch(function () { dg.담당staff_id = p2.s; dg.담당 = p2.n; dg.담당팀 = p2.t; admitRecount(); admitPaint(); toast('저장하지 못해 되돌렸습니다'); });
+  }
+}
+
+function admitInput(e) {
+  if (e.target.id !== 'adQ') return;
+  ADMIT.q = e.target.value;
+  clearTimeout(window._adq);
+  window._adq = setTimeout(admitPaintPick, 90);
+}
+
+function viewAdmit() {
+  var v = $('#view');
+  ADMIT.date = state.date; ADMIT.q = ''; ADMIT.dept = '';
+  v.innerHTML = pageHead('등원견 배치', dateKo(state.date) + ' · 등원할 아이를 고르고 담당 팀·선생님을 붙입니다',
+    '<button class="btn sm" id="adPrev">어제 등원</button>' +
+    '<button class="btn sm" id="adWeek">요일 기본값</button>' +
+    dateNav('adDate', state.date)) +
+    '<div id="adRoot">' +
+    '<div id="adSum" class="grid g4" style="margin-bottom:12px"></div>' +
+    '<div class="card" id="adOn"><div class="empty">불러오는 중…</div></div>' +
+    '<div class="card" id="adPick" style="margin-top:12px"></div>' +
+    '</div>';
+  bindDateNav('adDate', viewAdmit);
+  var root = $('#adRoot');
+  root.addEventListener('click', admitClick);
+  root.addEventListener('change', admitChange);
+  root.addEventListener('input', admitInput);
+  $('#adPrev').onclick = function () { admitLoad('prev'); };
+  $('#adWeek').onclick = function () { admitLoad('weekday'); };
+  swr('admit', { date: ADMIT.date }, function (d) {
+    if (!d) return;
+    ADMIT.data = d;
+    admitPaint();
   });
 }
 
