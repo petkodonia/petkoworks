@@ -12589,7 +12589,7 @@ function v170LeadQueue() {
   var empty = 0;
   (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
   var unconfirmed = ch.확정 !== '확정';
-  var fs = V170_FS && V170_FS.counts;
+  var fs = V170_FS ? v170FsCount(v170FsRows(V170_FS)) : null;
   var items = [
     { k: 'chalk', label: '① 크루 세부 롤 배정', sub: (unconfirmed ? '칠판 미확정' : '칠판 확정') + (empty ? ' · 빈 역할 ' + empty + '개' : ''), n: empty + (unconfirmed ? 1 : 0), href: '#/board' },
     { k: 'admit', label: '② 등원견 정리 · 픽드랍 배차', sub: '등원 ' + (c.등원 || 0) + '마리 · 담당 미지정 ' + (c.미배정 || 0) + ' · 픽드랍 미배차 ' + ((V170_PDSUM && V170_PDSUM.미배정) || 0), n: (c.미배정 || 0) + ((V170_PDSUM && V170_PDSUM.미배정) || 0), href: '#/admit' },
