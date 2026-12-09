@@ -2856,8 +2856,9 @@ function loadOrg() {
   }).catch(function () {});
 }
 /* 크루 프로필 사진 — 공하민 최신 ID카드 톤으로 통일한 얼굴 크롭 400px (photos/S###_avatar.webp) */
+var STAFF_PHOTO_V = '20261209';   /* 사진을 교체하면 이 값을 올린다(캐시 무효화) */
 function staffPhotoURL(sid, kind) {
-  return 'photos/' + encodeURIComponent(sid) + '_' + (kind || 'avatar') + '.webp';
+  return 'photos/' + encodeURIComponent(sid) + '_' + (kind || 'avatar') + '.webp?v=' + STAFF_PHOTO_V;
 }
 function staffAvatar(s, size, radius) {
   var sid = (s && s.staff_id) ? s.staff_id : (typeof s === 'string' ? s : '');
