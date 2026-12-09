@@ -4697,7 +4697,7 @@ function viewLeaveNew() {
     api('leave_candidates', { start: start, end: end }).then(function (d) {
       if (!d) return;
       var html = '<div class="small muted" style="margin-bottom:8px">잔여 연차 ' + d.myBalance.잔여 + '일</div>';
-      d.candidates.slice(0, 3).forEach(function (c) {
+      fieldStaff(d.candidates || []).slice(0, 3).forEach(function (c) {
         html += '<label class="list-item" style="cursor:pointer"><input type="radio" name="sub" value="' + esc(c.staff_id) + '" style="width:auto"> ' +
           '<div style="flex:1"><b>' + esc(c.이름) + '</b> <span class="muted">' + esc(c.파트) + ' · ' + esc(c.등급) +
           (c.근무중 ? ' · 당일 근무' : ' · 당일 휴무') + '</span></div>' +
@@ -5052,10 +5052,20 @@ function viewFormStatus() {
   v.innerHTML = pageHead('제출 현황 · 검토', dateKo(state.date), '<a class="btn sm" href="#/report-form">작성</a>') + '<div id="fsBody" class="empty">불러오는 중…</div>';
   api('form_status', { date: state.date }).then(function (d) {
     if (!d) return;
-    var html = '<div class="grid g4" style="margin-bottom:12px">' + stat('대상', d.rows.length) + stat('제출', d.counts.제출) +
-      stat('미제출', d.counts.미제출, d.counts.미제출 > 0) + stat('반려', d.counts.반려, d.counts.반려 > 0) + '</div>';
+    /* 임원·총괄은 현장 업무보고 대상에서 뺀다 (2026-12-09 지시) */
+    var fsRows = fieldStaff(d.rows || []);
+    var fsC = { 제출: 0, 미제출: 0, 반려: 0, 초안: 0 };
+    fsRows.forEach(function (r) {
+      var s0 = r.상태;
+      if (['제출', '검토중', '승인'].indexOf(s0) >= 0) fsC.제출++;
+      else if (s0 === '반려') fsC.반려++;
+      else if (s0 === '초안') fsC.초안++;
+      else fsC.미제출++;
+    });
+    var html = '<div class="grid g4" style="margin-bottom:12px">' + stat('대상', fsRows.length) + stat('제출', fsC.제출) +
+      stat('미제출', fsC.미제출, fsC.미제출 > 0) + stat('반려', fsC.반려, fsC.반려 > 0) + '</div>';
     html += '<div class="card" style="overflow:auto"><table><thead><tr><th>이름</th><th>파트</th><th>코드</th><th>상태</th><th>제출</th><th>검토</th></tr></thead><tbody>';
-    d.rows.forEach(function (r) {
+    fsRows.forEach(function (r) {
       var chip = r.상태 === '제출' || r.상태 === '승인' ? 'ok' : r.상태 === '반려' ? 'bad' : r.상태 === '초안' ? 'warn' : '';
       html += '<tr><td><b>' + esc(r.이름) + '</b></td><td>' + esc(r.파트) + '</td><td>' + esc(r.코드) + '</td>' +
         '<td><span class="chip ' + chip + '">' + esc(r.상태) + '</span></td><td class="muted">' + esc(r.제출시각 || '-') + '</td>' +
