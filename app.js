@@ -2874,7 +2874,7 @@ function staffAvatar(s, size, radius) {
 
 function staffChip(s, canAdmin) {
   return '<div class="org-chip' + (isLeadRole(s.역할) ? ' lead' : '') + '" data-sid="' + esc(s.staff_id) + '"' + (canAdmin ? ' draggable="true"' : '') + '>' +
-    '<div class="org-chip-in">' + staffAvatar(s, 42) + '<div class="org-chip-tx">' +
+    '<div class="org-chip-in">' + staffAvatar(s, 48) + '<div class="org-chip-tx">' +
     '<div class="row" style="gap:6px"><b>' + esc(s.이름) + '</b>' +
     '<span class="who-tag">' + esc(s.직급군 || (isLeadRole(s.역할) ? '팀장급' : '일반사원')) + '</span>' +
     '<span class="muted small" style="margin-left:auto">' + esc(s.등급 || '') + '</span></div>' +
