@@ -5640,7 +5640,7 @@ function pdRender(d, meta) {
 }
 
 /* ---------------- 픽드랍 타임테이블 (1호차 · 2호차 · 우주펫) ---------------- */
-var PDT_START = 420, PDT_END = 1170, PDT_PPM = 1.6;   // 07:00 ~ 19:30
+var PDT_START = 420, PDT_END = 1170, PDT_PPM = 1.05;   // 07:00 ~ 19:30
 var PD_VEH_LANE = ['1호차', '2호차', '우주펫'];
 
 function pdtX(min) { return Math.max(0, min - PDT_START) * PDT_PPM; }
@@ -5701,11 +5701,13 @@ function pdTimetableHtml(d) {
   var body = '';
   used.forEach(function (l) {
     var rows = [0, 0, 0, 0];   // 겹침 방지: 서브행별 마지막 x
+    var maxTop = 0;
     var chips = l.스톱.map(function (s) {
       var x = pdtX(stopMin(s));
       var col = 0;
-      for (var r2 = 0; r2 < rows.length; r2++) { if (rows[r2] <= x) { col = r2; break; } col = r2; }
+      for (var r2 = 0; r2 < rows.length; r2++) { col = r2; if (rows[r2] <= x) break; }
       rows[col] = x + 96;
+      if (3 + col * 36 > maxTop) maxTop = 3 + col * 36;
       var done = s.상태 === '완료';
       var late = Number(s.지연분) > 0 || Number(s.현재지연분) > 0;
       var color = PD_VEH_COLOR[l.호차] || '#4F4F4F';
@@ -5717,7 +5719,7 @@ function pdTimetableHtml(d) {
         '<b>#' + esc(String(s.순번 || '-') ) + '</b> ' + esc(s.개체) +
         '<span>' + esc(t1 || '-') + (t2 ? '→' + esc(t2) : '') + '</span></div>';
     }).join('');
-    var h = 3 + Math.max(1, Math.min(4, l.스톱.length)) * 36;
+    var h = maxTop + 38;
     body += '<div class="tt-row"><div class="tt-who tt-who-pd"><b>' + esc(l.호차) + '</b><span class="tt-dim">' + esc(l.회차) +
       ' · ' + l.스톱.length + '곳</span></div>';
     body += '<div class="tt-lane" style="width:' + totalW + 'px;height:' + h + 'px">' +

@@ -771,3 +771,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 .cm-state{font-size:11px;color:var(--ok)}
 .duty-chip.saving{opacity:.45}
 .gone-card{background:#FAFAFA;border-style:dashed}
+@media (max-width:520px){
+  .cm-row{flex-wrap:wrap;row-gap:2px}
+  .cm-meta{order:3}
+  .cm-time{order:2;margin-left:auto}
+  .cm-roles{order:4;margin-left:auto}
+  .tt-who{width:82px;flex:0 0 82px}
+  .tt-who-pd{width:66px;flex:0 0 66px}
+  .tt-tbl{font-size:10px}
+  .tt-tbl th,.tt-tbl td{padding:4px 3px}
+}
