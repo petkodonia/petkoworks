@@ -1182,7 +1182,7 @@ function leaveStripHtml(d) {
   var c = (d && d.칠판) || {}, l = c.휴가 || {};
   var 사용 = l.사용 || [], 대체 = l.대체 || [], 대기 = l.대기 || [], 월차 = l.월차 || [];
   if (!사용.length && !대체.length && !대기.length && !월차.length) return '';
-  function nm(x) { return esc(x.호칭 || x.이름 || x.staff_id || ''); }
+  function nm(x) { return esc(x.이름 || x.staff_id || ''); }
   function list(arr) { return arr.map(nm).join(', '); }
   var h = '<div class="card" style="margin-bottom:12px;border-color:#F3C6D2">' +
     '<div class="card-t"><span class="dot" style="background:#E51B54"></span>연차·대체·대기' +
