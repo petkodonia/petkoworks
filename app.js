@@ -12345,7 +12345,8 @@ function v170HomeMine(d) {
   var box = $('#hmMine');
   if (!box) return;
   var me = state.user || {};
-  var blocks = (d.blocks || []).filter(function (b) { return b.staff_id && b.staff_id === me.staff_id; });
+  var blocks = (d.blocks || []).filter(function (b) { return b.staff_id && b.staff_id === me.staff_id; })
+    .sort(function (a, b) { return v170Num(String(a.start || '').replace(':', '')) - v170Num(String(b.start || '').replace(':', '')); });
   var h = '<div class="card"><div class="card-t"><span class="dot"></span>내 업무 타임테이블' +
     '<span class="chip" style="margin-left:auto">' + blocks.length + '블록</span></div>';
   if (!blocks.length) {
