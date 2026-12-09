@@ -2315,17 +2315,19 @@ function admitPaint() {
     onH += '<div class="empty">아직 등원 예정이 없습니다. 아래 <b>개체에서 추가</b>에서 눌러 배치하거나 ' +
       '<b>요일 기본값</b>·<b>어제 등원</b>을 불러오세요.</div>';
   } else {
+    var shownGroups = 0;
     teams.forEach(function (t) {
       var list = on.filter(function (x) { return x.담당팀 === t; });
       if (!list.length) return;
+      shownGroups++;
       onH += '<div class="side-label" style="margin:10px 0 2px">' + esc(t) + ' ' + list.length + '</div>' +
         list.map(admitOnRow).join('');
     });
-    /* 담당(선생님)을 아직 안 붙인 아이 */
+    /* 담당(선생님)을 아직 안 붙인 아이 — 팀 그룹이 하나도 없으면 머리말 없이 그대로 보여 준다. */
     var free = on.filter(function (x) { return !x.담당팀; });
     if (free.length) {
-      onH += '<div class="side-label" style="margin:10px 0 2px">담당 미지정 ' + free.length + '</div>' +
-        free.map(admitOnRow).join('');
+      if (shownGroups) onH += '<div class="side-label" style="margin:10px 0 2px">담당 미지정 ' + free.length + '</div>';
+      onH += free.map(admitOnRow).join('');
     }
   }
   $('#adOn').innerHTML = onH;
