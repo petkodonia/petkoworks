@@ -4767,7 +4767,7 @@ function shiftGenModal(month) {
     if (!d) return;
     var set = d.설정 || {};
     var head = '<div class="range-note" style="margin-bottom:8px">화·수·목은 <b>밀어내기 순환 ' + esc(set.현재순환 || 'AB') + '</b>(기준주 ' + esc(set.기준주 || '') + ' · ' + esc(set.단위 || '주') + ' 단위)' +
-      ' — 앞조 풀타임 <b>케F/책O</b>, 뒷조 오후 <b>케M/책M</b>. 금·토·일·월은 <b>고정파트</b>(근무요일 기반' + (set.팀장포함 ? '' : ' · 팀장급 제외') + ').</div>';
+      ' — 앞조 08:00~21:30 <b>케F/책O</b>, 뒷조 오후합류 <b>케M/책M</b>. 금·토·일·월은 <b>고정파트</b>(근무요일 기반' + (set.팀장포함 ? '' : ' · 팀장급 제외') + ').</div>';
     var weeks = '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' + (d.주차 || []).map(function (w) {
       return '<span class="chip' + (w.경고 ? ' warn' : '') + '"' + (w.경고 ? ' title="' + esc(w.경고) + '"' : '') + '>' +
         esc(String(w.주시작).substring(5)) + ' <b>' + esc(w.순환) + '</b> 앞 ' + esc(w.앞팀) + ' / 뒤 ' + esc(w.뒤팀) + ' · 제외 ' + esc(w.제외팀) + (w.경고 ? ' ⚠' : '') + '</span>';
