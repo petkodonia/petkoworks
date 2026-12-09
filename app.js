@@ -12857,6 +12857,7 @@ function v170FsRows(d) {
   rows.forEach(function (r) {
     if (!r || !r.이름) return;
     if (typeof FIELD_OUT_IDS !== 'undefined' && FIELD_OUT_IDS[r.staff_id]) return;
+    if (typeof fieldOutStaff === 'function' && fieldOutStaff(r)) return;   /* 경영지원·마케팅·임원 제외 */
     out.push(r);
   });
   return out;
