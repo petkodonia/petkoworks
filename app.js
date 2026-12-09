@@ -1521,7 +1521,11 @@ function chalkShiftConflict(d, role, sid) {
 /** 오후 합류가 있는 날인지 — 없으면 빈 전체근무는 미배정이 아니다. */
 function chalkHasPM(d) {
   var staff = ((d || window._board || {}).staff) || [], hit = false;
-  staff.forEach(function (s) { var m = chalkStartMin(s.시작); if (m !== null && m >= CHALK_PM_MIN) hit = true; });
+  staff.forEach(function (s) {
+    if (['케어', '픽드랍', '시설/총무'].indexOf(String(s.파트 || '')) < 0) return;
+    var m = chalkStartMin(s.시작);
+    if (m !== null && m >= CHALK_PM_MIN) hit = true;
+  });
   return hit;
 }
 /** 빈 역할 수 — 오후 합류가 없는 날의 전체근무는 빈 역할로 세지 않는다. */
