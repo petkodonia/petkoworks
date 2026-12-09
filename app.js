@@ -5067,7 +5067,9 @@ function viewFormStatus() {
     html += '<div class="card" style="overflow:auto"><table><thead><tr><th>이름</th><th>파트</th><th>코드</th><th>상태</th><th>제출</th><th>검토</th></tr></thead><tbody>';
     fsRows.forEach(function (r) {
       var chip = r.상태 === '제출' || r.상태 === '승인' ? 'ok' : r.상태 === '반려' ? 'bad' : r.상태 === '초안' ? 'warn' : '';
-      html += '<tr><td><b>' + esc(r.이름) + '</b></td><td>' + esc(r.파트) + '</td><td>' + esc(r.코드) + '</td>' +
+      var nmParen = String(r.호칭 || '').match(/\(([^)]+)\)/);
+      var nmDisp = r.이름 + (nmParen ? '(' + nmParen[1] + ')' : '');
+      html += '<tr><td><b>' + esc(nmDisp) + '</b></td><td>' + esc(r.파트) + '</td><td>' + esc(r.코드) + '</td>' +
         '<td><span class="chip ' + chip + '">' + esc(r.상태) + '</span></td><td class="muted">' + esc(r.제출시각 || '-') + '</td>' +
         '<td>' + (r.report_id ? '<button class="btn sm" data-rv="' + esc(r.report_id) + '" data-dec="approve">승인</button> ' +
           '<button class="btn sm" data-rv="' + esc(r.report_id) + '" data-dec="reject">반려</button>' : '-') + '</td></tr>';
