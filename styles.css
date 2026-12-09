@@ -723,3 +723,51 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 .next-name{font-size:18px;font-weight:800;color:var(--ink-strong);margin-bottom:6px}
 .next-row{margin:3px 0;font-size:13px}
 .pd-shot-stage{max-height:300px}
+
+/* ===== v1.6.2 — 타임테이블 보드 · 0ms 담당 배정 팝업 ===== */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
+.seg-b{border:0;background:transparent;padding:6px 10px;font-size:11px;color:#777}
+.seg-b.on{background:var(--red);color:#fff;font-weight:700}
+.tt-wrap{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.tt-scroll{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.tt-axis{position:relative;height:22px;border-bottom:1px solid var(--line);background:#FAFAFA;min-width:100%}
+.tt-tick{position:absolute;top:3px;transform:translateX(-50%);font-size:10px;color:#9B9B9B}
+.tt-team{font-size:12px;font-weight:700;color:var(--ink-strong);padding:6px 8px 3px;background:#F6F6F6;border-top:1px solid var(--line)}
+.tt-row{display:flex;align-items:stretch;border-bottom:1px dashed #EFEFEF;min-height:46px}
+.tt-who{width:94px;flex:0 0 94px;padding:4px 6px;position:sticky;left:0;background:#fff;z-index:3;border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:center}
+.tt-who b{font-size:12px;color:var(--ink-strong)}
+.tt-who-pd{width:74px;flex:0 0 74px}
+.tt-dim{font-size:10px;color:var(--idle)}
+.tt-lane{position:relative;height:46px;flex:0 0 auto}
+.tt-bar{position:absolute;top:24px;height:12px;background:#F6EBEB;border:1px solid #EAD6D6;border-radius:6px}
+.tt-blk{position:absolute;top:8px;height:28px;border-radius:6px;color:#fff;font-size:10px;line-height:12px;padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;opacity:.95}
+.tt-blk.done{opacity:.55}
+.tt-blk.warn{outline:2px solid var(--warn)}
+.tt-slot{position:absolute;top:0;height:100%;border-left:1px dashed rgba(0,0,0,.05);cursor:pointer}
+.tt-role{position:absolute;height:14px;line-height:14px;padding:0 4px;border-radius:4px;color:#fff;font-size:9px;white-space:nowrap;z-index:2;pointer-events:none;opacity:.95}
+.tt-legend{display:flex;gap:8px;flex-wrap:wrap;font-size:10px;color:#777;margin-top:6px;align-items:center}
+.tt-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
+.tt-ch{position:absolute;width:92px;background:#fff;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:8px;padding:3px 5px;font-size:10px;line-height:1.25;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.05);overflow:hidden}
+.tt-ch b{font-size:9px;color:var(--idle)}
+.tt-ch span{display:block;color:var(--ink);font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-ch.done{background:#F3FBF9}
+.tt-ch.late{border-color:var(--red);background:#FDECEC}
+.tt-band{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);opacity:.45}
+.tt-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:10px}
+.tt-tbl th,.tt-tbl td{padding:5px 4px;border-bottom:1px solid #EFEFEF;text-align:left;white-space:nowrap}
+.tt-tbl thead th{color:var(--idle);font-weight:600}
+.tt-tbl tbody tr{cursor:pointer}
+.cm-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.cm-list{display:flex;flex-direction:column;gap:4px;max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch}
+.cm-row{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}
+.cm-row.on{border-color:#F3BFBF;background:#FFF6F6}
+.cm-row input{width:18px;height:18px;flex:0 0 18px;accent-color:var(--red)}
+.cm-name{font-weight:700;font-size:13px;color:var(--ink-strong)}
+.cm-meta{font-size:11px;color:var(--idle)}
+.cm-time{margin-left:auto;font-size:11px;color:var(--ink);white-space:nowrap}
+.cm-roles{font-size:10px;color:var(--red);white-space:nowrap}
+.cm-sec{margin:8px 0 2px;font-size:11px;color:var(--idle)}
+.cm-note{font-size:11px;color:var(--idle);margin-top:8px}
+.cm-state{font-size:11px;color:var(--ok)}
+.duty-chip.saving{opacity:.45}
+.gone-card{background:#FAFAFA;border-style:dashed}

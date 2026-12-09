@@ -855,13 +855,15 @@ function chalkStripHtml(d) {
     (c.canEdit ? '<button class="btn sm" id="chalkConfirm">' + (done ? '확정 해제' : '확정') + '</button>' : '') +
     '</div><div class="chalk-grid">';
   (c.roles || []).forEach(function (r) {
-    var tag = r.저장 ? '<span class="chip ok tiny">저장</span>' : (r.비움 ? '<span class="chip tiny">비움</span>' : '<span class="chip tiny">자동</span>');
-    h += '<div class="chalk-card' + (r.저장 ? ' saved' : '') + '" data-role="' + esc(r.역할) + '">' +
+    var items = chalkItemsFor(d, r.역할);
+    var local = !!CHALK_STATE[chalkKeyOf(d, r.역할)];
+    var tag = local ? '<span class="chip ok tiny">저장 중</span>' : (r.저장 ? '<span class="chip ok tiny">저장</span>' : (r.비움 ? '<span class="chip tiny">비움</span>' : '<span class="chip tiny">자동</span>'));
+    h += '<div class="chalk-card' + (r.저장 || local ? ' saved' : '') + '" data-role="' + esc(r.역할) + '">' +
       '<div class="chalk-h"><span>' + esc(r.아이콘) + ' ' + esc(r.역할) + '</span>' + tag +
       (c.canEdit ? '<button class="chalk-add" data-role="' + esc(r.역할) + '" title="배정">＋</button>' : '') + '</div>' +
       '<div class="chalk-hint">' + esc(r.안내 || '') + '</div>' +
-      '<div class="chalk-people">' + ((r.items || []).length ? (function () {
-        var all = r.items, shown = all.slice(0, 6);
+      '<div class="chalk-people">' + ((items || []).length ? (function () {
+        var all = items, shown = all.slice(0, 6);
         var out = shown.map(function (i) {
           var cls = /보조|동행/.test(i.구분) ? ' sub' : (/당번/.test(i.구분) ? ' duty' : '');
           return '<span class="chalk-chip' + cls + '"' + (i.코드 ? ' title="' + esc(i.코드 + ' ' + (i.시작 || '') + '~' + (i.종료 || '')) + '"' : '') + '>' +
@@ -905,38 +907,232 @@ function chalkRepaint() {
   if ($('#bChalk')) { $('#bChalk').innerHTML = chalkStripHtml(d); bindChalk(d); }
 }
 
+/* ================= 업무담당 배정 — 0ms 즉시 반응(낙관적 UI) =================
+ * 인원 배정 팝업은 서버(board_role) 응답을 기다리지 않는다. 체크하는 순간 팝업 체크·칸반 칩·
+ * 타임테이블이 바뀌고, 저장은 백그라운드에서 순차 처리된다. 실패한 항목만 되돌리고 토스트로 알린다.
+ * 저장 규칙: 그 역할을 처음 편집할 때 보이는 전원을 함께 저장한다(자동 제안 → 저장 확정). */
+var CHALK_STATE = {};
+var CHALK_SHOWALL = {};
+var CHALK_MODAL = null;
+
+function chalkKeyOf(d, role) { return ((d && d.date) || '') + '|' + role; }
+
+function chalkRoleOf(d, role) {
+  var list = ((d.칠판 || {}).roles) || [];
+  for (var i = 0; i < list.length; i++) if (list[i].역할 === role) return list[i];
+  return { 역할: role, items: [], 안내: '' };
+}
+
+function chalkCrewSort(list) {
+  list.sort(function (a, b) {
+    var ia = TEAM_ORDER.indexOf(a.팀), ib = TEAM_ORDER.indexOf(b.팀);
+    if (ia < 0) ia = 80; if (ib < 0) ib = 80;
+    var sa = a.시작 ? minutes(a.시작) : 9999, sb = b.시작 ? minutes(b.시작) : 9999;
+    return ia - ib || sa - sb || (a.이름 < b.이름 ? -1 : 1);
+  });
+  return list;
+}
+
+/** 그 날짜의 담당조원 — 근무표 우선, 근무표가 없으면 근무요일로 추정한다. */
+function chalkCrew(d) {
+  d = d || window._board || {};
+  var all = d.allStaff || [], on = d.staff || [], list = [], off = [], rest = [], mode = '근무표';
+  var onIds = {}, offIds = {};
+  if (on.length) {
+    on.forEach(function (s) {
+      onIds[s.staff_id] = 1;
+      list.push({ staff_id: s.staff_id, 이름: s.이름, 파트: s.파트, 팀: s.팀, 직급군: s.직급군,
+        코드: s.코드, 시작: s.시작, 종료: s.종료, 추정: false });
+    });
+  } else {
+    mode = '요일';
+    var dow = weekdayKo(d.date || '');
+    all.forEach(function (s) {
+      var wd = String(s.근무요일 || '').replace(/[\s,·]/g, '');
+      if (wd && wd.indexOf(dow) < 0) return;
+      list.push({ staff_id: s.staff_id, 이름: s.이름, 파트: s.파트, 팀: s.팀, 직급군: s.직급군,
+        코드: '', 시작: '', 종료: '', 기본근무: s.기본근무, 추정: true });
+    });
+  }
+  (d.offDuty || []).forEach(function (o) {
+    offIds[o.staff_id] = 1;
+    off.push({ staff_id: o.staff_id, 이름: o.이름, 파트: o.파트, 팀: o.팀, 직급군: o.직급군, 코드: o.코드, 휴무: true });
+  });
+  all.forEach(function (s) {
+    if (onIds[s.staff_id] || offIds[s.staff_id]) return;
+    rest.push({ staff_id: s.staff_id, 이름: s.이름, 파트: s.파트, 팀: s.팀, 직급군: s.직급군, 코드: '', 기본근무: s.기본근무 });
+  });
+  chalkCrewSort(list); chalkCrewSort(off); chalkCrewSort(rest);
+  var byId = {};
+  list.forEach(function (x) { byId[x.staff_id] = x; });
+  off.forEach(function (x) { byId[x.staff_id] = byId[x.staff_id] || x; });
+  rest.forEach(function (x) { byId[x.staff_id] = byId[x.staff_id] || x; });
+  return { mode: mode, list: list, off: off, rest: rest, byId: byId };
+}
+
+function chalkStateOf(d, role) {
+  var key = chalkKeyOf(d, role);
+  if (CHALK_STATE[key]) return CHALK_STATE[key];
+  var r = chalkRoleOf(d, role);
+  var st = { items: {}, saved: {}, running: false, dirty: false, last: null };
+  (r.items || []).forEach(function (x) {
+    st.items[x.staff_id] = { staff_id: x.staff_id, 이름: x.이름, 구분: x.구분 || '' };
+    if (!x.자동) st.saved[x.staff_id] = true;
+  });
+  CHALK_STATE[key] = st;
+  return st;
+}
+
+/** 화면 표시용 — 저장 중 로컬 상태가 있으면 그것, 없으면 서버 값. */
+function chalkItemsFor(d, role) {
+  var st = CHALK_STATE[chalkKeyOf(d, role)];
+  if (!st) return chalkRoleOf(d, role).items || [];
+  var crew = chalkCrew(d), out = [];
+  Object.keys(st.items).forEach(function (sid) {
+    var it = st.items[sid], c = crew.byId[sid] || {};
+    out.push({ staff_id: sid, 이름: it.이름 || c.이름, 구분: it.구분 || '', 자동: false,
+      코드: c.코드 || '', 시작: c.시작 || '', 종료: c.종료 || '' });
+  });
+  return chalkCrewSort(out);
+}
+
+/** 그 사람이 그 날 이미 맡은 다른 역할 목록. */
+function chalkOtherRoles(d, role, sid) {
+  var out = [];
+  ((d.칠판 || {}).roles || []).forEach(function (r) {
+    if (r.역할 === role) return;
+    var items = chalkItemsFor(d, r.역할);
+    for (var i = 0; i < items.length; i++) if (items[i].staff_id === sid) { out.push(r.역할); break; }
+  });
+  return out;
+}
+
+/* --- 체크 즉시 반영 + 백그라운드 저장 --- */
+function chalkToggle(d, role, sid, name, on) {
+  var st = chalkStateOf(d, role);
+  if (on) {
+    if (st.items[sid]) return;
+    st.items[sid] = { staff_id: sid, 이름: name, 구분: '' };
+  } else {
+    if (!st.items[sid]) return;
+    delete st.items[sid];
+  }
+  chalkRepaint();
+  if (typeof boardBodyRepaint === 'function') boardBodyRepaint();
+  chalkModalSync(d, role);
+  chalkFlush(d, role);
+}
+
+function chalkFlush(d, role) {
+  var st = chalkStateOf(d, role);
+  if (st.running) { st.dirty = true; return; }
+  var ops = [];
+  Object.keys(st.items).forEach(function (sid) { if (!st.saved[sid]) ops.push(['add', sid]); });
+  Object.keys(st.saved).forEach(function (sid) { if (!st.items[sid]) ops.push(['remove', sid]); });
+  if (!ops.length) { chalkModalSync(d, role); return; }
+  st.running = true; st.dirty = false; chalkModalSync(d, role);
+  var i = 0;
+  function step() {
+    if (i >= ops.length) return finish(false);
+    var op = ops[i][0], sid = ops[i][1];
+    i++;
+    api('board_role', { date: d.date, '역할': role, staff_id: sid, op: op }).then(function (res) {
+      if (op === 'add') st.saved[sid] = true; else delete st.saved[sid];
+      if (res) st.last = res;
+      step();
+    }).catch(function (e) {
+      var crew = chalkCrew(d);
+      if (op === 'add') delete st.items[sid];
+      else st.items[sid] = { staff_id: sid, 이름: (crew.byId[sid] || {}).이름 || sid, 구분: '' };
+      toast((e && e.message ? e.message : '저장 실패') + ' — 되돌렸습니다');
+      finish(true);
+    });
+  }
+  function finish(failed) {
+    st.running = false;
+    if (st.dirty && !failed) { st.dirty = false; return chalkFlush(d, role); }
+    if (!failed && st.last) {
+      window._board = Object.assign({}, window._board, { '칠판': st.last });
+      delete CHALK_STATE[chalkKeyOf(d, role)];
+    }
+    chalkRepaint();
+    if (typeof boardBodyRepaint === 'function') boardBodyRepaint();
+    chalkModalSync(d, role);
+  }
+  step();
+}
+
+function cmRow(x, checked, roles) {
+  var meta = [(x.팀 || x.파트 || ''), (x.직급군 || '')].filter(Boolean).join(' · ');
+  var time = x.코드 ? (x.코드 + ' ' + (x.시작 || '') + (x.종료 ? '~' + x.종료 : '')) : (x.휴무 ? (x.코드 || '휴무') : (x.기본근무 || ''));
+  return '<label class="cm-row' + (checked ? ' on' : '') + '" data-sid="' + esc(x.staff_id) + '">' +
+    '<input type="checkbox" class="cm-ck" data-sid="' + esc(x.staff_id) + '" data-name="' + esc(x.이름) + '"' + (checked ? ' checked' : '') + '>' +
+    '<span class="cm-name">' + esc(x.이름) + '</span>' +
+    '<span class="cm-meta">' + esc(meta) + '</span>' +
+    '<span class="cm-time">' + esc(time) + '</span>' +
+    (roles && roles.length ? '<span class="cm-roles">' + esc(roles.join('·')) + '</span>' : '') +
+    '</label>';
+}
+
+function chalkModalSync(d, role) {
+  if (!CHALK_MODAL || CHALK_MODAL.role !== role || CHALK_MODAL.date !== d.date) return;
+  var st = CHALK_STATE[chalkKeyOf(d, role)];
+  if (!st) return;
+  $$('#cmList .cm-ck').forEach(function (ck) {
+    var sid = ck.getAttribute('data-sid');
+    var on = !!st.items[sid];
+    if (ck.checked !== on) ck.checked = on;
+    var row = ck.closest('.cm-row');
+    if (row) row.classList.toggle('on', on);
+  });
+  var s = $('#cmState');
+  if (s) s.textContent = st.running ? '저장 중…' : (Object.keys(st.saved).length ? '저장됨' : '아직 저장 전');
+}
+
+/** 업무담당 배정 팝업 — 그 날짜의 담당조원 체크리스트(서버 응답을 기다리지 않는다). */
 function chalkRoleModal(d, role) {
-  var c = d.칠판 || {}, list = c.roles || [], r = null;
-  for (var i = 0; i < list.length; i++) if (list[i].역할 === role) r = list[i];
-  r = r || { items: [] };
-  var assigned = {};
-  (r.items || []).forEach(function (x) { if (!x.자동) assigned[x.staff_id] = x; });
-  var duty = c.근무자 || [];
-  var h = '<h3>' + esc(role) + ' · ' + esc(d.date) + '(' + esc(d.요일 || weekdayKo(d.date)) + ')</h3>' +
-    '<div class="muted small" style="margin-bottom:8px">근무자를 눌러 배정/해제합니다 · ' + esc(r.안내 || '') + '</div>';
-  if (!duty.length) h += '<div class="empty">이 날짜 근무표에 근무자가 없습니다. 근무 편성에서 먼저 등록해 주세요.</div>';
-  h += '<div class="row" style="gap:6px;flex-wrap:wrap">';
-  duty.forEach(function (p) {
-    var on = !!assigned[p.staff_id];
-    h += '<button class="chip pick' + (on ? ' ok on' : '') + '" data-sid="' + esc(p.staff_id) + '">' +
-      esc(p.이름) + ' <span class="muted">' + esc(p.코드) + ' ' + esc(p.시작 || '') + '~' + esc(p.종료 || '') + '</span></button>';
-  });
-  h += '</div><div class="muted small" style="margin-top:10px">배정은 이 날짜에만 쌓입니다 — 다른 날짜의 실제 근무 기록은 바뀌지 않습니다.</div>';
+  var r = chalkRoleOf(d, role);
+  var crew = chalkCrew(d);
+  var st = chalkStateOf(d, role);
+  CHALK_MODAL = { date: d.date, role: role };
+  if (CHALK_SHOWALL[role] === undefined) CHALK_SHOWALL[role] = false;
+  var h = '<h3>' + esc(r.아이콘 || '') + ' ' + esc(role) + ' · ' + esc(d.date) + '(' + esc(d.요일 || weekdayKo(d.date)) + ')</h3>' +
+    '<div class="cm-head"><span class="muted small" id="cmMode"></span><span style="flex:1"></span>' +
+    '<button class="btn sm ghost" id="cmAll">' + (CHALK_SHOWALL[role] ? '기본만' : '전체 보기') + '</button></div>' +
+    '<div class="cm-list" id="cmList"></div>' +
+    '<div class="cm-note">' + esc(r.안내 || '') + ' · 배정은 이 날짜에만 쌓입니다 · 퇴사·퇴사예정자는 목록에서 제외됩니다.</div>' +
+    '<div class="foot"><span class="cm-state" id="cmState"></span><button class="btn primary" id="cmDone">완료</button></div>';
   var m = modal(h);
-  $$('.chip.pick', m).forEach(function (b) {
-    b.onclick = function () {
-      var sid = b.getAttribute('data-sid');
-      var on = b.classList.contains('on');
-      api('board_role', { date: d.date, '역할': role, staff_id: sid, op: on ? 'remove' : 'add' }).then(function (res) {
-        if (!res) return;
-        window._board = Object.assign({}, window._board, { '칠판': res });
-        chalkRepaint();
-        closeModal();
-        chalkRoleModal(window._board, role);
-        toast(on ? '해제 · ' + role : '배정 · ' + role);
-      }).catch(function (e) { toast(e.message || '배정 실패'); });
-    };
+  m.querySelector('#cmDone').onclick = closeModal;
+  m.querySelector('#cmAll').onclick = function () {
+    CHALK_SHOWALL[role] = !CHALK_SHOWALL[role];
+    this.textContent = CHALK_SHOWALL[role] ? '기본만' : '전체 보기';
+    cmPaint();
+  };
+  m.querySelector('#cmList').addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'INPUT' || t.type !== 'checkbox') return;
+    chalkToggle(d, role, t.getAttribute('data-sid'), t.getAttribute('data-name') || '', !!t.checked);
   });
+  function cmPaint() {
+    var box = m.querySelector('#cmList');
+    if (!box) return;
+    var st2 = CHALK_STATE[chalkKeyOf(d, role)] || st;
+    var html = '';
+    if (!crew.list.length) html += '<div class="empty">' + (crew.mode === '근무표' ? '이 날짜 근무표에 근무자가 없습니다.' : '이 날짜 근무요일에 해당하는 크루가 없습니다.') + '</div>';
+    html += crew.list.map(function (x) { return cmRow(x, !!st2.items[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('');
+    if (CHALK_SHOWALL[role]) {
+      var extra = crew.off.concat(crew.rest);
+      html += '<div class="cm-sec">휴무·미근무 ' + extra.length + '명</div>';
+      html += extra.length ? extra.map(function (x) { return cmRow(x, !!st2.items[x.staff_id], chalkOtherRoles(d, role, x.staff_id)); }).join('') : '<div class="muted small">없음</div>';
+    }
+    box.innerHTML = html;
+    var mode = m.querySelector('#cmMode');
+    if (mode) mode.innerHTML = (crew.mode === '근무표' ? '근무표 기준 담당조원' : '근무표 없음 · 근무요일 기준') +
+      ' <b>' + crew.list.length + '</b>명' + (crew.list.length ? '' : '');
+    chalkModalSync(d, role);
+  }
+  cmPaint();
 }
 
 function boardPaint(d) {
@@ -958,11 +1154,21 @@ function boardPaint(d) {
     dh += '<span class="chip" style="cursor:default">' + esc(o.이름) + ' <b style="font-weight:700">' + esc(o.코드) + '</b></span>';
   });
   dh += '<span style="flex:1"></span>';
+  dh += '<div class="seg" id="bViewSeg">' +
+    '<button class="seg-b' + (BOARD_VIEW === 'timeline' ? ' on' : '') + '" data-bv="timeline">타임테이블</button>' +
+    '<button class="seg-b' + (BOARD_VIEW === 'grid' ? ' on' : '') + '" data-bv="grid">보드</button></div>';
   if (d.canLead) dh += '<button class="btn sm primary" id="bDutyEdit">근무 편성 편집</button>';
   dh += '</div>';
   $('#bDuty').innerHTML = dh;
   var be = $('#bDutyEdit');
   if (be) be.onclick = function () { dutyEditMode = !dutyEditMode; boardPaint(window._board); };
+  $$('#bViewSeg .seg-b').forEach(function (b) {
+    b.onclick = function () {
+      BOARD_VIEW = b.getAttribute('data-bv');
+      try { localStorage.setItem('petko_board_view', BOARD_VIEW); } catch (e) { }
+      boardPaint(window._board);
+    };
+  });
 
   // 투약 카드
   var meds = d.투약 || [];
@@ -975,9 +1181,143 @@ function boardPaint(d) {
     : '';
 
   if (dutyEditMode) { renderDutyEdit(d); return; }
-  $('#bBody').innerHTML = boardHtml(d);
-  bindBoard(d);
+  boardBodyPaint(d);
 }
+
+/* ---- 보드 본문(타임테이블 / 칸반 보드) — 배정 직후에도 이 함수로만 다시 그린다 ---- */
+var BOARD_VIEW = (function () { try { return localStorage.getItem('petko_board_view') || 'timeline'; } catch (e) { return 'timeline'; } })();
+
+function boardBodyPaint(d) {
+  var body = $('#bBody');
+  if (!body) return;
+  d = d || window._board || {};
+  body.innerHTML = (BOARD_VIEW === 'timeline') ? boardTimelineHtml(d) : boardHtml(d);
+  (BOARD_VIEW === 'timeline') ? bindTimeline(d) : bindBoard(d);
+}
+
+function boardBodyRepaint() {
+  if (dutyEditMode) return;
+  if (!$('#bBody') || !window._board) return;
+  boardBodyPaint(window._board);
+}
+
+/* ================= 타임테이블 보드 (07:30~21:30) =================
+ * 행 = 오늘 근무자, 가로축 = 시간. 출근~퇴근 바 위에 칠판 6역할과 시간대별 업무 블록을
+ * 색으로 올린다. 블록/빈 칸을 누르면 바로 그 자리에서 담당을 바꾼다(팝업은 0ms). */
+var TT_START = 450, TT_END = 1290;   // 07:30 ~ 21:30
+var TT_PPM = 1.15;                    // 1분당 픽셀
+var TT_ROLE_ANCHOR = { '오픈': 450, '오픈픽업': 510, '병원': 540, '전체근무': 720, '마감': 1230, '마감픽업': 1275 };
+var TT_ROLE_COLOR = { '병원': '#8E0B2B', '오픈': '#C98A00', '오픈픽업': '#2B4C7E', '전체근무': '#4F4F4F', '마감': '#6A4C93', '마감픽업': '#2B4C7E' };
+
+function ttX(min) { return Math.max(0, (min - TT_START)) * TT_PPM; }
+function ttW(min) { return Math.max(16, min * TT_PPM); }
+
+function boardTimelineHtml(d) {
+  d = d || {};
+  var crew = chalkCrew(d);
+  var totalW = ttX(TT_END);
+  var head = '<div class="tt-axis" style="width:' + totalW + 'px">';
+  for (var m = TT_START; m <= TT_END; m += 60) {
+    head += '<span class="tt-tick" style="left:' + ttX(m) + 'px">' + pad2(Math.floor(m / 60)) + ':' + pad2(m % 60) + '</span>';
+  }
+  head += '</div>';
+  var roleMap = {};
+  ((d.칠판 || {}).roles || []).forEach(function (r) {
+    (chalkItemsFor(d, r.역할) || []).forEach(function (it) {
+      (roleMap[it.staff_id] = roleMap[it.staff_id] || []).push({ 역할: r.역할, 아이콘: r.아이콘 || '', 구분: it.구분 || '' });
+    });
+  });
+  var body = '';
+  groupByTeam(crew.list).forEach(function (g) {
+    body += '<div class="tt-team">' + esc(g.team) + ' <span class="tt-dim">· ' + g.members.length + '명</span></div>';
+    g.members.forEach(function (st) {
+      body += ttRowHtml(d, st, roleMap[st.staff_id] || [], totalW);
+    });
+  });
+  if (!crew.list.length) body = '<div class="empty">이 날짜 근무표에 근무자가 없습니다. 근무 편성에서 먼저 등록해 주세요.</div>';
+  var legend = '<div class="tt-legend"><span><i style="background:#C80808"></i>케어</span><span><i style="background:#E51B54"></i>훈련</span>' +
+    '<span><i style="background:#2E86AB"></i>아쿠아</span><span><i style="background:#6A4C93"></i>재활</span>' +
+    '<span><i style="background:#B5651D"></i>살롱</span><span><i style="background:#8E0B2B"></i>진료</span>' +
+    '<span class="tt-dim">역할 배지는 칠판 6역할(시작 기준)</span></div>';
+  return '<div class="tt-wrap"><div class="tt-scroll">' +
+    '<div class="tt-pin">' + head + '</div>' + body + '</div></div>' + legend +
+    '<div class="muted small" style="margin-top:6px">' + (crew.mode === '근무표' ? '근무표 기준' : '근무표 없음 · 근무요일 기준') +
+    ' · 블록이나 빈 칸을 누르면 담당을 바로 바꿉니다.</div>';
+}
+
+function ttRowHtml(d, st, roles, totalW) {
+  var s = st.시작 ? minutes(st.시작) : null, e = st.종료 ? minutes(st.종료) : null;
+  var bar = '';
+  if (s !== null && e !== null && e > s) {
+    bar = '<div class="tt-bar" style="left:' + ttX(s) + 'px;width:' + ttW(e - s) + 'px" title="' + esc(st.코드 + ' ' + st.시작 + '~' + st.종료) + '"></div>';
+  }
+  var blocks = (d.blocks || []).filter(function (b) { return b.staff_id === st.staff_id; }).map(function (b) {
+    var bs = minutes(b.start), be2 = Math.max(minutes(b.end), bs + 10);
+    var color = b.상태 === '지연' ? '#C80808' : (b.상태 === '미배정' ? '#9B9B9B' : typeColor(b.유형));
+    var cls = 'tt-blk' + (b.상태 === '완료' ? ' done' : '') + (b.충돌여부 === 'Y' ? ' warn' : '');
+    return '<div class="' + cls + '" data-block="' + esc(b.block_id) + '" style="left:' + ttX(bs) + 'px;width:' + ttW(be2 - bs) + 'px;background:' + color + '"' +
+      ' title="' + esc((b.dog || b.유형) + ' ' + b.start + '~' + b.end + ' · ' + b.상태) + '">' +
+      (b.투약 ? '💊' : '') + esc(b.dog || b.유형) + '</div>';
+  }).join('');
+  var roleChips = roles.map(function (r, i) {
+    var anchor = TT_ROLE_ANCHOR[r.역할];
+    if (anchor === undefined) anchor = (s !== null ? s : TT_START);
+    if (s !== null && anchor < s) anchor = s;
+    return '<span class="tt-role" style="left:' + ttX(anchor) + 'px;top:' + (2 + (i % 3) * 15) + 'px;background:' + (TT_ROLE_COLOR[r.역할] || '#4F4F4F') + '"' +
+      ' title="' + esc('칠판 역할 · ' + r.역할 + (r.구분 ? ' ' + r.구분 : '') + ' (시간 미지정)') + '">' + esc(r.아이콘) + esc(r.역할) + '</span>';
+  }).join('');
+  var empty = '';
+  for (var h = 480; h < 1260; h += 120) {
+    empty += '<div class="tt-slot" data-staff="' + esc(st.staff_id) + '" data-min="' + h + '" style="left:' + ttX(h) + 'px;width:' + ttW(120) + 'px"></div>';
+  }
+  return '<div class="tt-row" data-staff="' + esc(st.staff_id) + '">' +
+    '<div class="tt-who"><b>' + esc(st.이름) + '</b>' +
+    '<span class="tt-dim">' + esc(st.팀 || st.파트 || '') + ' · ' + esc(st.코드 || '-') + (st.시작 ? ' ' + esc(st.시작) + '~' + esc(st.종료) : '') + '</span></div>' +
+    '<div class="tt-lane" style="width:' + totalW + 'px" data-staff="' + esc(st.staff_id) + '">' +
+    bar + empty + blocks + roleChips + '</div></div>';
+}
+
+function bindTimeline(d) {
+  $$('.tt-lane').forEach(function (lane) {
+    lane.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-block]');
+      var cur = window._board || d;
+      if (b) {
+        var id = b.getAttribute('data-block');
+        var blk = (cur.blocks || []).filter(function (x) { return x.block_id === id; })[0];
+        if (blk) blockModal(blk, cur);
+        return;
+      }
+      var lane_ = e.currentTarget;
+      var staffId = lane_.getAttribute('data-staff');
+      var rect = lane_.getBoundingClientRect();
+      var px = e.clientX - rect.left;
+      var min = Math.max(TT_START, Math.min(TT_END, Math.round(TT_START + px / TT_PPM / 15) * 15));
+      ttSlotSheet(cur, staffId, min);
+    });
+  });
+}
+
+/** 빈 칸을 눌렀을 때 — 그 시간에 배정할 역할을 고르고 바로 담당 체크 팝업으로 간다. */
+function ttSlotSheet(d, staffId, min) {
+  var who = (chalkCrew(d).byId[staffId] || {}).이름 || staffId;
+  var hhmm = pad2(Math.floor(min / 60)) + ':' + pad2(min % 60);
+  var roles = ['병원', '오픈', '오픈픽업', '전체근무', '마감', '마감픽업'];
+  var h = '<h3>' + esc(hhmm) + ' · ' + esc(who) + '</h3>' +
+    '<div class="muted small" style="margin-bottom:10px">칠판 역할을 골라 담당을 배정합니다.</div>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+    roles.map(function (r) {
+      return '<button class="btn sm" data-role="' + esc(r) + '">' + esc((TT_ICON[r] || '') + ' ' + r) + '</button>';
+    }).join('') + '</div>' +
+    '<div class="cm-note">시간대별 업무(픽업·훈련·4슬롯·휴게)는 <a href="#/training-plan">훈련·휴게 배정</a>에서 넣습니다.</div>' +
+    '<div class="foot"><button class="btn ghost" id="ttX">닫기</button></div>';
+  var m = modal(h);
+  m.querySelector('#ttX').onclick = closeModal;
+  $$('[data-role]', m).forEach(function (b) {
+    b.onclick = function () { closeModal(); chalkRoleModal(d, b.getAttribute('data-role')); };
+  });
+}
+var TT_ICON = { '병원': '🏥', '오픈': '🔑', '오픈픽업': '🚐', '전체근무': '👥', '마감': '🔒', '마감픽업': '🌙' };
 
 var dutyEditMode = false;
 var dutyPick = '';
@@ -1060,8 +1400,11 @@ function bindDutyEdit(d) {
       var sid = sel.getAttribute('data-sid');
       var code = sel.value;
       var isOff = OFF_CODES.indexOf(code) >= 0;
+      var chip = sel.closest('.duty-chip');
+      if (chip) { chip.classList.add('saving'); }
       api('board_duty', { date: d.date, staff_id: sid, op: isOff ? 'off' : 'on', code: code })
-        .then(function (r) { if (r) { toast('근무코드 ' + code); boardPaint(r); } }).catch(function () {});
+        .then(function (r) { if (r) { toast('근무코드 ' + code); boardPaint(r); } })
+        .catch(function (e) { if (chip) chip.classList.remove('saving'); toast(e && e.message ? e.message : '변경 실패'); });
     });
   });
 }
@@ -1071,12 +1414,27 @@ function dutyMove(sid, zone, kind) {
   var p = { date: d.date, staff_id: sid, op: kind === 'off' ? 'off' : 'team' };
   if (kind === 'off') { p.code = '휴'; p.team = ''; }
   else p.team = zone;
+  /* 화면 먼저 — 칩을 대상 구역으로 바로 옮긴다. */
+  var chip = null, chips = $$('.duty-chip');
+  for (var i = 0; i < chips.length; i++) if (chips[i].getAttribute('data-sid') === sid) chip = chips[i];
+  var target = null, zones = $$('.duty-zone');
+  for (var z = 0; z < zones.length; z++) if (zones[z].getAttribute('data-zone') === zone) target = zones[z].querySelector('.duty-zone-b');
+  var before = chip ? { parent: chip.parentNode, next: chip.nextSibling } : null;
+  if (chip && target) {
+    chip.classList.add('saving');
+    var sel = chip.querySelector('.duty-code');
+    if (sel && kind === 'off') sel.value = '휴';
+    target.insertBefore(chip, target.firstChild);
+  }
   api('board_duty', p).then(function (r) {
     if (!r) return;
     var who = ((d.allStaff || []).filter(function (x) { return x.staff_id === sid; })[0] || {}).이름 || sid;
     toast(who + ' → ' + (kind === 'off' ? '휴무' : zone));
     boardPaint(r);
-  }).catch(function (e) { toast(e.message || '변경에 실패했습니다.'); });
+  }).catch(function (e) {
+    if (before && chip) { before.parent.insertBefore(chip, before.next); chip.classList.remove('saving'); }
+    toast((e && e.message ? e.message : '변경에 실패했습니다.') + ' — 되돌렸습니다');
+  });
 }
 
 function boardHtml(d) {
@@ -1160,53 +1518,70 @@ function bindBoard(d) {
     cell.appendChild(el);
   });
 
-  // 블록 드래그 앤 드롭 → 다른 크루 행·시간대로 재배정
+  // 블록 드래그 앤 드롭 → 다른 크루 행·시간대로 재배정(화면 즉시 + 백그라운드 저장)
   var body = $('#bBody');
-  body.addEventListener('dragover', function (e) {
-    var c = e.target.closest('.board-cell');
-    if (c) { e.preventDefault(); c.classList.add('drop-hint'); }
-  });
-  body.addEventListener('dragleave', function (e) {
-    var c = e.target.closest('.board-cell');
-    if (c) c.classList.remove('drop-hint');
-  });
-  body.addEventListener('drop', function (e) {
-    var cell = e.target.closest('.board-cell');
-    if (!cell) return;
-    e.preventDefault();
-    $$('.board-cell').forEach(function (x) { x.classList.remove('drop-hint'); });
-    var id = e.dataTransfer.getData('text/plain');
-    var b = d.blocks.filter(function (x) { return x.block_id === id; })[0];
-    if (!b) return;
-    var hour = +cell.getAttribute('data-hour'), staffId = cell.getAttribute('data-staff');
-    var rect = cell.getBoundingClientRect();
-    var frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    var mins = Math.min(55, Math.round(frac * 60 / 5) * 5);
-    var start = pad2(hour) + ':' + pad2(mins);
-    var dur = Math.max(10, minutes(b.end) - minutes(b.start));
-    var endM = hour * 60 + mins + dur;
-    var end = pad2(Math.floor(endM / 60)) + ':' + pad2(endM % 60);
-    moveBlockDrag(b, staffId, start, end);
-  });
-  $('#bBody').addEventListener('click', function (e) {
-    var t = e.target.closest('[data-block]');
-    if (!t) return;
-    var id = t.getAttribute('data-block');
-    var b = d.blocks.filter(function (x) { return x.block_id === id; })[0];
-    if (b) blockModal(b, d);
-  });
+  if (body && !body._bBound) {
+    body._bBound = true;
+    body.addEventListener('dragover', function (e) {
+      var c = e.target.closest('.board-cell');
+      if (c) { e.preventDefault(); c.classList.add('drop-hint'); }
+    });
+    body.addEventListener('dragleave', function (e) {
+      var c = e.target.closest('.board-cell');
+      if (c) c.classList.remove('drop-hint');
+    });
+    body.addEventListener('drop', function (e) {
+      var cell = e.target.closest('.board-cell');
+      if (!cell) return;
+      e.preventDefault();
+      $$('.board-cell').forEach(function (x) { x.classList.remove('drop-hint'); });
+      var cur = window._board || {};
+      var id = e.dataTransfer.getData('text/plain');
+      var b = (cur.blocks || []).filter(function (x) { return x.block_id === id; })[0];
+      if (!b) return;
+      var hour = +cell.getAttribute('data-hour'), staffId = cell.getAttribute('data-staff');
+      var rect = cell.getBoundingClientRect();
+      var frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      var mins = Math.min(55, Math.round(frac * 60 / 5) * 5);
+      var start = pad2(hour) + ':' + pad2(mins);
+      var dur = Math.max(10, minutes(b.end) - minutes(b.start));
+      var endM = hour * 60 + mins + dur;
+      var end = pad2(Math.floor(endM / 60)) + ':' + pad2(endM % 60);
+      moveBlockDrag(b, staffId, start, end);
+    });
+    body.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-block]');
+      if (!t) return;
+      var cur = window._board || {};
+      var id = t.getAttribute('data-block');
+      var b = (cur.blocks || []).filter(function (x) { return x.block_id === id; })[0];
+      if (b) blockModal(b, cur);
+    });
+  }
 }
 
+/** 블록 이동 — 로컬 반영은 즉시, 저장은 백그라운드. 실패하면 원래 자리로 돌린다. */
 function moveBlockDrag(b, staffId, start, end, reason) {
+  var prev = { staff_id: b.staff_id, start: b.start, end: b.end };
+  b.staff_id = staffId; b.start = start; b.end = end;
+  boardBodyRepaint();
   api('board_assign', { block_id: b.block_id, staff_id: staffId, start: start, end: end, reason: reason || '' })
     .then(function (r) {
       if (!r) return;
-      toast('이동 완료 · ' + r.start + '~' + r.end + (r.warnings.length ? ' (경고 ' + r.warnings.length + ')' : ''));
-      viewBoard();
+      if (r.start) { b.start = r.start; b.end = r.end; }
+      b.staff_id = staffId;
+      boardBodyRepaint();
+      toast('이동 완료 · ' + r.start + '~' + r.end + (r.warnings && r.warnings.length ? ' (경고 ' + r.warnings.length + ')' : ''));
     }).catch(function (e) {
       if (e.code === 'need_reason') {
+        b.staff_id = prev.staff_id; b.start = prev.start; b.end = prev.end;
+        boardBodyRepaint();
         askReason(b, '경고가 있어 사유가 필요합니다.', function (txt2) { moveBlockDrag(b, staffId, start, end, txt2); });
-      } else toast(e.message || '이동에 실패했습니다.');
+        return;
+      }
+      b.staff_id = prev.staff_id; b.start = prev.start; b.end = prev.end;
+      boardBodyRepaint();
+      toast((e.message || '이동에 실패했습니다.') + ' — 되돌렸습니다');
     });
 }
 function askReason(b, msg, cb) {
@@ -1242,13 +1617,34 @@ function blockModal(b, d) {
   m.querySelector('[data-close]').onclick = closeModal;
   var go = m.querySelector('#bkGo');
   if (go) go.onclick = function () {
-    api('board_assign', { block_id: b.block_id, staff_id: m.querySelector('#bkStaff').value, reason: m.querySelector('#bkReason').value })
-      .then(function (r) {
-        if (!r) return;
-        toast(r.warnings && r.warnings.length ? '재배정 완료 (경고 ' + r.warnings.length + '건)' : '재배정 완료');
-        closeModal(); viewBoard();
-      }).catch(function () {});
+    reassignBlock(b, m.querySelector('#bkStaff').value, m.querySelector('#bkReason').value, d);
   };
+}
+
+/** 재배정 — 팝업을 바로 닫고 화면에 먼저 반영한 뒤 백그라운드로 저장한다. */
+function reassignBlock(b, staffId, reason, d) {
+  d = d || window._board || {};
+  var prev = b.staff_id;
+  var target = (d.staff || []).filter(function (s) { return s.staff_id === staffId; })[0] || {};
+  b.staff_id = staffId;
+  closeModal();
+  boardBodyRepaint();
+  api('board_assign', { block_id: b.block_id, staff_id: staffId, reason: reason || '' }).then(function (r) {
+    if (!r) return;
+    if (r.start) { b.start = r.start; b.end = r.end; }
+    boardBodyRepaint();
+    toast((target.이름 ? target.이름 + ' 재배정' : '재배정 완료') + (r.warnings && r.warnings.length ? ' · 경고 ' + r.warnings.length + '건' : ''));
+  }).catch(function (e) {
+    if (e.code === 'need_reason') {
+      b.staff_id = prev;
+      boardBodyRepaint();
+      askReason(b, '경고가 있어 사유가 필요합니다.', function (txt2) { reassignBlock(b, staffId, txt2, d); });
+      return;
+    }
+    b.staff_id = prev;
+    boardBodyRepaint();
+    toast((e.message || '재배정에 실패했습니다.') + ' — 되돌렸습니다');
+  });
 }
 
 /* 3. 재배정 전용 화면 */
@@ -1932,8 +2328,10 @@ function staffChip(s, canAdmin) {
 }
 function renderOrg(list) {
   var canAdmin = state.user && state.user.canAdmin;
-  var top = list.filter(function (s) { return s.역할 === '대표' || s.역할 === '센터장'; });
-  var others = list.filter(function (s) { return s.역할 !== '대표'; });
+  var act = list.filter(function (s) { return !s.상태 || s.상태 === '재직' || s.상태 === '승인'; });
+  var gone = list.filter(function (s) { return !!s.상태 && s.상태 !== '재직' && s.상태 !== '승인'; });
+  var top = act.filter(function (s) { return s.역할 === '대표' || s.역할 === '센터장'; });
+  var others = act.filter(function (s) { return s.역할 !== '대표'; });
   var h = '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>대표 · 센터장</div>' +
     '<div class="row" style="gap:10px;flex-wrap:wrap">' + top.map(function (s) {
       return '<div style="flex:1;min-width:200px">' + staffChip(s, canAdmin) + '</div>';
@@ -1944,6 +2342,13 @@ function renderOrg(list) {
       g.members.map(function (s) { return staffChip(s, canAdmin); }).join('') + '</div></div>';
   });
   h += '</div>';
+  if (gone.length) {
+    h += '<div class="card gone-card" style="margin-top:12px"><div class="card-t"><span class="dot" style="background:#9B9B9B"></span>퇴사·중지' +
+      ' <span class="chip" style="margin-left:6px">' + gone.length + '명 · 배정·보드에서 제외</span></div>' +
+      '<div class="grid g3">' + gone.map(function (s) {
+        return '<div>' + staffChip(s, canAdmin) + '</div>';
+      }).join('') + '</div></div>';
+  }
   if (canAdmin) h += '<div class="muted small" style="margin-top:10px">카드를 다른 조 카드로 끌어다 놓으면 소속 팀이 바뀝니다. 카드를 누르면 직위·역할·등급·승인슬롯·PIN을 수정할 수 있습니다.</div>';
   $('#orgBody').outerHTML = '<div id="orgBody">' + h + '</div>';
   bindOrg();
@@ -5042,10 +5447,11 @@ function issueModal(dogId) {
 var PD = {
   date: todayStr(), round: '1회차', mode: '최단거리', data: null,
   map: null, layer: null, routeLayer: null, poll: null, geoBusy: false,
-  geoDone: {}, routes: {}, focus: '', pickFor: '', lastNotice: ''
+  geoDone: {}, routes: {}, focus: '', pickFor: '', lastNotice: '', view: 'map'
 };
 var PD_MODES = ['최단거리', '최단시간'];
-var PD_VEH_COLOR = { '1호차': '#C80808', '2호차': '#1F4FBF' };
+var PD_VEH_COLOR = { '1호차': '#C80808', '2호차': '#1F4FBF', '우주펫': '#0E7C66' };
+(function () { try { PD.view = localStorage.getItem('petko_pd_view') || 'map'; } catch (e) { } })();
 var PD_TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 var PD_ATTRIB = '© OpenStreetMap contributors';
 var PD_NOMINATIM = 'https://nominatim.openstreetmap.org/search';
@@ -5096,16 +5502,37 @@ function viewPickdrop() {
   v.innerHTML = pageHead('픽드랍 라이브맵', '보호자 집 · 1·2회차 추천경로 · 완료/지연 · 팀장 알림',
     '<a class="btn sm" href="#/cart">미결제 장바구니</a>') +
     pdDateRow(state.pdData || PD.data) +
+    '<div class="row" style="gap:6px;align-items:center;margin-bottom:10px">' +
+      '<div class="seg" id="pdViewSeg">' +
+        '<button class="seg-b' + (PD.view !== 'tt' ? ' on' : '') + '" data-pv="map">지도·목록</button>' +
+        '<button class="seg-b' + (PD.view === 'tt' ? ' on' : '') + '" data-pv="tt">타임테이블</button>' +
+      '</div></div>' +
     '<div class="grid g5" id="pdKpi" style="margin-bottom:10px"></div>' +
     '<div id="pdNotices"></div>' +
-    '<div class="pd-wrap">' +
+    '<div class="pd-wrap" id="pdMain"' + (PD.view === 'tt' ? ' hidden' : '') + '>' +
       '<div class="card pd-mapcard"><div id="pdMap" class="pd-map"><div class="pd-mapfallback">지도를 불러오는 중…</div></div>' +
         '<div class="pd-legend"><span class="pd-dot" style="background:#C80808"></span>1호차' +
         '<span class="pd-dot" style="background:#1F4FBF"></span>2호차' +
         '<span class="pd-dot" style="background:#9B9B9B"></span>미배정' +
         '<span class="spacer"></span><span class="muted" id="pdGeoNote"></span></div></div>' +
       '<div class="pd-side" id="pdSide"><div class="empty">불러오는 중…</div></div>' +
-    '</div>';
+    '</div>' +
+    '<div class="card" id="pdTTCard" style="margin-top:12px"' + (PD.view === 'tt' ? '' : '') + '>' +
+      '<div class="card-t"><span class="dot"></span>픽드랍 타임테이블 <span class="chip mini">1호차 · 2호차 · 우주펫</span>' +
+      '<span class="spacer"></span><span class="muted small" id="pdTTNote"></span></div>' +
+      '<div id="pdTT"><div class="empty">불러오는 중…</div></div></div>';
+  $$('#pdViewSeg .seg-b').forEach(function (b) {
+    b.onclick = function () {
+      PD.view = b.getAttribute('data-pv');
+      try { localStorage.setItem('petko_pd_view', PD.view); } catch (e) { }
+      $$('#pdViewSeg .seg-b').forEach(function (x) { x.classList.toggle('on', x === b); });
+      var main = $('#pdMain');
+      if (main) main.hidden = PD.view === 'tt';
+      if (PD.view === 'lg') { /* noop */ }
+      if (PD.view === 'tt' && PD.data) pdTimetablePaint(PD.data);
+      if (PD.view !== 'tt' && PD.data) { pdMapInit(PD.data); pdMapDraw(PD.data); }
+    };
+  });
   var prev = function () { pdShift(-1); };
   var next = function () { pdShift(1); };
   if ($('#pdPrev')) $('#pdPrev').onclick = prev;
@@ -5194,7 +5621,107 @@ function pdRender(d, meta) {
   pdMapDraw(d);
   pdNoticeHtml(d);
   pdGeoRun(d);
+  if (changed) pdTimetablePaint(d);
   if (d.date) { var inp = $('#pdDate'); if (inp) inp.value = d.date; }
+}
+
+/* ---------------- 픽드랍 타임테이블 (1호차 · 2호차 · 우주펫) ---------------- */
+var PDT_START = 420, PDT_END = 1170, PDT_PPM = 1.6;   // 07:00 ~ 19:30
+var PD_VEH_LANE = ['1호차', '2호차', '우주펫'];
+
+function pdtX(min) { return Math.max(0, min - PDT_START) * PDT_PPM; }
+
+function pdTimetablePaint(d) {
+  var box = $('#pdTT');
+  if (!box || !d) return;
+  box.innerHTML = pdTimetableHtml(d);
+  var note = $('#pdTTNote');
+  if (note) {
+    var st = d.stats || {};
+    note.textContent = (st.완료 || 0) + '/' + (st.전체 || 0) + ' 완료 · 지연 ' + (st.지연 || 0);
+  }
+  $$('#pdTT [data-pd-stop]').forEach(function (el) {
+    el.onclick = function () {
+      var s = pdStopById(PD.data || d, el.getAttribute('data-pd-stop'));
+      if (!s) return;
+      PD.round = s.회차 || PD.round;
+      var m = modal('<h3>' + esc(s.회차 || '') + ' · ' + esc(s.호차 || '미배정') + ' · ' + esc(s.개체) + '</h3>' +
+        pdStopRow(s, s.순번 || 0) + '<div class="foot"><button class="btn ghost" id="pdX">닫기</button></div>');
+      m.querySelector('#pdX').onclick = closeModal;
+      pdBindSide(PD.data || d);
+    };
+  });
+}
+
+function pdTimetableHtml(d) {
+  var stops = (d.stops || []).slice();
+  if (!stops.length) return '<div class="empty">이 날짜에 픽드랍 대상이 없습니다. 등록(요일·픽업여부)이나 그날 세션에 픽업이 있으면 자동으로 잡힙니다.</div>';
+  var rounds = d.rounds || [];
+  function roundDepart(회차) {
+    var r = null;
+    for (var i = 0; i < rounds.length; i++) if (rounds[i].회차 === 회차) r = rounds[i];
+    return minutes(r ? pdTime(r.출발) : '') || (회차 === '2회차' ? 960 : 480);
+  }
+  function stopMin(s) {
+    var t = pdTime(s.도착예상) || pdTime(s.예정시각) || pdTime(s.완료시각);
+    var m = minutes(t);
+    if (!m) m = roundDepart(s.회차 || '1회차') + Math.max(0, (Number(s.순번) || 0) - 1) * 4;
+    return m;
+  }
+  var lanes = [];
+  ['1회차', '2회차'].forEach(function (rk) {
+    PD_VEH_LANE.forEach(function (v) {
+      lanes.push({ key: rk + '|' + v, 회차: rk, 호차: v });
+    });
+  });
+  lanes.forEach(function (l) {
+    l.스톱 = stops.filter(function (s) { return (s.회차 || '1회차') === l.회차 && (s.호차 || '') === l.호차; });
+    l.스톱.sort(function (a, b) { return stopMin(a) - stopMin(b) || ((Number(a.순번) || 0) - (Number(b.순번) || 0)); });
+  });
+  var used = lanes.filter(function (l) { return l.스톱.length; });
+  var empty = lanes.filter(function (l) { return !l.스톱.length; });
+  var totalW = pdtX(PDT_END);
+  var axis = '<div class="tt-axis" style="width:' + totalW + 'px">';
+  for (var m = PDT_START; m <= PDT_END; m += 60) axis += '<span class="tt-tick" style="left:' + pdtX(m) + 'px">' + pad2(Math.floor(m / 60)) + ':00</span>';
+  axis += '</div>';
+  var body = '';
+  used.forEach(function (l) {
+    var rows = [0, 0, 0, 0];   // 겹침 방지: 서브행별 마지막 x
+    var chips = l.스톱.map(function (s) {
+      var x = pdtX(stopMin(s));
+      var col = 0;
+      for (var r2 = 0; r2 < rows.length; r2++) { if (rows[r2] <= x) { col = r2; break; } col = r2; }
+      rows[col] = x + 96;
+      var done = s.상태 === '완료';
+      var late = Number(s.지연분) > 0 || Number(s.현재지연분) > 0;
+      var color = PD_VEH_COLOR[l.호차] || '#4F4F4F';
+      var t1 = pdTime(s.예정시각) || pdTime(s.도착예상) || '';
+      var t2 = pdTime(s.완료시각) || '';
+      return '<div class="tt-ch' + (done ? ' done' : '') + (late ? ' late' : '') + '" data-pd-stop="' + esc(s.stop_id) + '"' +
+        ' style="left:' + x + 'px;top:' + (3 + col * 36) + 'px;border-left-color:' + color + '"' +
+        ' title="' + esc((s.회차 || '') + ' ' + l.호차 + ' · ' + s.개체 + ' · ' + (s.보호자 || '') + ' · ' + s.상태) + '">' +
+        '<b>#' + esc(String(s.순번 || '-') ) + '</b> ' + esc(s.개체) +
+        '<span>' + esc(t1 || '-') + (t2 ? '→' + esc(t2) : '') + '</span></div>';
+    }).join('');
+    var h = 3 + Math.max(1, Math.min(4, l.스톱.length)) * 36;
+    body += '<div class="tt-row"><div class="tt-who tt-who-pd"><b>' + esc(l.호차) + '</b><span class="tt-dim">' + esc(l.회차) +
+      ' · ' + l.스톱.length + '곳</span></div>';
+    body += '<div class="tt-lane" style="width:' + totalW + 'px;height:' + h + 'px">' +
+      '<div class="tt-band" style="left:' + pdtX(roundDepart(l.회차)) + 'px"></div>' + chips + '</div></div>';
+  });
+  if (empty.length && !used.length) body = '<div class="empty">배정된 차량이 없습니다.</div>';
+  /* 시간순 테이블 — 예정·완료·상태·보호자/견명 */
+  var sorted = stops.slice().sort(function (a, b) { return stopMin(a) - stopMin(b); });
+  var tbl = '<table class="tt-tbl"><thead><tr><th>시각</th><th>회차·호차</th><th>견명</th><th>보호자</th><th>예정→완료</th><th>상태</th></tr></thead><tbody>' +
+    sorted.map(function (s) {
+      var cls = s.상태 === '완료' ? 'ok' : (Number(s.지연분) > 0 ? 'bad' : 'warn');
+      return '<tr data-pd-stop="' + esc(s.stop_id) + '"><td>' + esc(pdTime(s.도착예상) || pdTime(s.예정시각) || '-') + '</td>' +
+        '<td>' + esc((s.회차 || '') + ' ' + (s.호차 || '미배정')) + '</td>' +
+        '<td><b>' + esc(s.개체) + '</b></td><td>' + esc(s.보호자 || '-') + '</td>' +
+        '<td>' + esc(pdTime(s.예정시각) || '-') + '→' + esc(pdTime(s.완료시각) || '-') + '</td>' +
+        '<td><span class="chip ' + cls + ' tiny">' + esc(s.상태 || '대기') + '</span></td></tr>';
+    }).join('') + '</tbody></table>';
+  return '<div class="tt-wrap"><div class="tt-scroll"><div class="tt-pin">' + axis + '</div>' + body + '</div></div>' + tbl;
 }
 
 function pdRound(d, key) {
