@@ -788,3 +788,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 .adm-on{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}
 .adm-on:last-child{border-bottom:0}
 .adm-on .adm-nm{font-size:13px;line-height:1.4}
+
+/* 크루 프로필 사진 (최신 ID카드 톤 얼굴 크롭) */
+.ph-av-wrap{display:inline-block;position:relative;flex:0 0 auto;overflow:hidden;background:#F1F2F3;border:1px solid rgba(0,0,0,.06)}
+.ph-av{width:100%;height:100%;object-fit:cover;display:block}
+.ph-av-init{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#FDE8EC;color:#A5122B;font-weight:800}
+.ph-av-noimg .ph-av{display:none}
+.ph-av-noimg .ph-av-init{display:flex}
+.org-chip-in{display:flex;gap:9px;align-items:center}
+.org-chip-tx{flex:1;min-width:0}
+.idcard{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.idcard-av{flex:0 0 auto}
+.idcard-tx{flex:1;min-width:0;line-height:1.45}
+.idcard-nm{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.idcard-prev{flex:0 0 auto;width:62px;text-align:center;color:#8A8F98;font-size:10px;text-decoration:none}
+.idcard-prev img{width:62px;border-radius:7px;box-shadow:0 1px 4px rgba(0,0,0,.16);display:block;margin-bottom:3px}
+@media(max-width:560px){.idcard .ph-av-wrap{width:64px !important;height:64px !important}.idcard-nm{font-size:17px}}

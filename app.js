@@ -2855,13 +2855,31 @@ function loadOrg() {
     renderOrg(window._orgList);
   }).catch(function () {});
 }
+/* 크루 프로필 사진 — 공하민 최신 ID카드 톤으로 통일한 얼굴 크롭 400px (photos/S###_avatar.webp) */
+function staffPhotoURL(sid, kind) {
+  return 'photos/' + encodeURIComponent(sid) + '_' + (kind || 'avatar') + '.webp';
+}
+function staffAvatar(s, size, radius) {
+  var sid = (s && s.staff_id) ? s.staff_id : (typeof s === 'string' ? s : '');
+  var nm = (s && s.이름) ? s.이름 : '';
+  var sz = size || 38, rd = radius || 9, fs = Math.round(sz * 0.40);
+  var box = 'width:' + sz + 'px;height:' + sz + 'px;border-radius:' + rd + 'px';
+  var init = '<span class="ph-av-init" style="font-size:' + fs + 'px">' + esc(initial(nm || sid)) + '</span>';
+  if (!sid) return '<span class="ph-av-wrap ph-av-noimg" style="' + box + '">' + init + '</span>';
+  return '<span class="ph-av-wrap" style="' + box + '">' +
+    '<img class="ph-av" src="' + staffPhotoURL(sid) + '" alt="' + esc(nm) + '" loading="lazy" decoding="async"' +
+    ' onerror="this.parentNode.className=\'ph-av-wrap ph-av-noimg\'">' + init + '</span>';
+}
+
 function staffChip(s, canAdmin) {
   return '<div class="org-chip' + (isLeadRole(s.역할) ? ' lead' : '') + '" data-sid="' + esc(s.staff_id) + '"' + (canAdmin ? ' draggable="true"' : '') + '>' +
+    '<div class="org-chip-in">' + staffAvatar(s, 42) + '<div class="org-chip-tx">' +
     '<div class="row" style="gap:6px"><b>' + esc(s.이름) + '</b>' +
     '<span class="who-tag">' + esc(s.직급군 || (isLeadRole(s.역할) ? '팀장급' : '일반사원')) + '</span>' +
     '<span class="muted small" style="margin-left:auto">' + esc(s.등급 || '') + '</span></div>' +
     '<div class="muted small">' + esc(s.호칭 || s.직위 || '-') + ' · ' + esc(s.파트 || '-') +
-    (s.상태 && s.상태 !== '재직' ? ' · <b style="color:#C80808">' + esc(s.상태) + '</b>' : '') + '</div></div>';
+    (s.상태 && s.상태 !== '재직' ? ' · <b style="color:#C80808">' + esc(s.상태) + '</b>' : '') + '</div>' +
+    '</div></div></div>';
 }
 function renderOrg(list) {
   var canAdmin = state.user && state.user.canAdmin;
@@ -3294,6 +3312,16 @@ function viewStaffCard(sid) {
     var s = d.staff;
     var h = pageHead(s.이름 + ' 인사카드', (s.팀 || '-') + ' · ' + s.직급군 + ' · ' + (s.등급 || '-'),
       '<a class="btn sm" href="#/org">조직도</a>' + (d.canEdit ? '<button class="btn sm primary" id="scEdit">정보 수정</button>' : ''));
+    h += '<div class="card idcard">' +
+      '<div class="idcard-av">' + staffAvatar(s, 84, 12) + '</div>' +
+      '<div class="idcard-tx"><div class="idcard-nm">' + esc(s.이름) +
+      ' <span class="who-tag">' + esc(s.직급군 || '-') + '</span></div>' +
+      '<div class="small">' + esc(s.호칭 || s.직위 || '-') + ' · ' + esc(s.파트 || '-') + '</div>' +
+      '<div class="muted small">' + esc((s.팀 || '-') + ' · ' + (s.역할 || '-') + ' · ' + (s.등급 || '-')) + '</div>' +
+      '<div class="muted small">' + esc(s.입사일 || '') + '</div></div>' +
+      '<a class="idcard-prev" href="' + staffPhotoURL(sid, 'card') + '" target="_blank" rel="noopener" title="내 ID 카드 크게 보기">' +
+      '<img src="' + staffPhotoURL(sid, 'card') + '" alt="ID 카드" loading="lazy" onerror="this.parentNode.style.display=\'none\'">' +
+      '<span>ID 카드</span></a></div>';
     h += '<div class="grid g2"><div class="card"><div class="card-t"><span class="dot"></span>인사정보' +
       (d.canEdit ? '<button class="btn sm primary" id="scEditTop" style="margin-left:auto">인사정보 수정</button>' : '') +
       '</div><div class="kv">' +
