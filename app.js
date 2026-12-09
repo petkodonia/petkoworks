@@ -748,6 +748,7 @@ function viewBoard() {
     '<a class="btn sm primary" href="#/admit" style="margin-right:6px">🐶 등원견 배치</a>' + dateNav('bDate', state.date)) +
     '<div id="bBrief"></div>' +
     '<div id="bChalk"></div>' +
+    '<div id="bLeave"></div>' +
     '<div id="bStats" class="grid g4" style="margin-bottom:12px"></div>' +
     '<div id="bDuty"></div><div id="bMed"></div><div id="bBody"><div class="empty">불러오는 중…</div></div>';
   bindDateNav('bDate', viewBoard);
@@ -1176,10 +1177,30 @@ function chalkRoleModal(d, role) {
   cmPaint();
 }
 
+/* ---- 오늘 연차·대체·대기 (v1.6.5) — 칠판 위에 한 줄로 ---- */
+function leaveStripHtml(d) {
+  var c = (d && d.칠판) || {}, l = c.휴가 || {};
+  var 사용 = l.사용 || [], 대체 = l.대체 || [], 대기 = l.대기 || [], 월차 = l.월차 || [];
+  if (!사용.length && !대체.length && !대기.length && !월차.length) return '';
+  function nm(x) { return esc(x.호칭 || x.이름 || x.staff_id || ''); }
+  function list(arr) { return arr.map(nm).join(', '); }
+  var h = '<div class="card" style="margin-bottom:12px;border-color:#F3C6D2">' +
+    '<div class="card-t"><span class="dot" style="background:#E51B54"></span>연차·대체·대기' +
+    '<span class="chip" style="margin-left:auto">' + esc(c.요일 || (d && d.weekday) || '') + '</span></div>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+    사용.map(function (x) { return '<span class="chip bad">연차 사용 ' + nm(x) + '</span>'; }).join('') +
+    대체.map(function (x) { return '<span class="chip ok">대체 ' + nm(x) + '</span>'; }).join('') +
+    '</div>';
+  if (대기.length) h += '<div class="small" style="margin-top:6px"><b>연차대기 ' + 대기.length + '명</b> · ' + list(대기) + '</div>';
+  if (월차.length) h += '<div class="small" style="margin-top:2px"><b>월차대기 ' + 월차.length + '명</b> · ' + list(월차) + '</div>';
+  return h + '</div>';
+}
+
 function boardPaint(d) {
   window._board = d;
   if ($('#bBrief')) { $('#bBrief').innerHTML = briefCardHtml(d); bindBrief(d); }
   if ($('#bChalk')) { $('#bChalk').innerHTML = chalkStripHtml(d); bindChalk(d); }
+  if ($('#bLeave')) $('#bLeave').innerHTML = leaveStripHtml(d);
   var s = d.summary;
   $('#bStats').innerHTML =
     stat('등원 예정', s.등원예정) + stat('입실', s.입실) + stat('미배정 블록', s.미배정블록, s.미배정블록 > 0) +
