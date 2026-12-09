@@ -272,18 +272,6 @@ function prefetchCore() {
   /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
   list = list.concat([['handover', { date: state.date }]]);
   if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
-  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
-  list = list.concat([['handover', { date: state.date }]]);
-  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
-  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
-  list = list.concat([['handover', { date: state.date }]]);
-  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
-  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
-  list = list.concat([['handover', { date: state.date }]]);
-  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
-  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
-  list = list.concat([['handover', { date: state.date }]]);
-  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
   var i = 0;
   var later = (typeof setTimeout === 'function') ? setTimeout : function (fn) { fn(); };
   function one(it) {
@@ -425,22 +413,6 @@ var routes = [
   [/^#\/pay\/([^/]+)\/?$/, viewPay, 'billing'],
   [/^#\/pickdrop\/?$/, viewPickdrop, 'pickdrop'],
   [/^#\/admit\/?$/, viewAdmit, 'admit'],
-  [/^#\/home\/?$/, viewHome, 'home'],
-  [/^#\/lead\/?$/, viewLead, 'lead'],
-  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
-  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
-  [/^#\/home\/?$/, viewHome, 'home'],
-  [/^#\/lead\/?$/, viewLead, 'lead'],
-  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
-  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
-  [/^#\/home\/?$/, viewHome, 'home'],
-  [/^#\/lead\/?$/, viewLead, 'lead'],
-  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
-  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
-  [/^#\/home\/?$/, viewHome, 'home'],
-  [/^#\/lead\/?$/, viewLead, 'lead'],
-  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
-  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
   [/^#\/home\/?$/, viewHome, 'home'],
   [/^#\/lead\/?$/, viewLead, 'lead'],
   [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
@@ -813,14 +785,6 @@ function viewExec() {
   swr('exec_home', { date: state.date }, execPaint);
   /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
   v170ExecLoad();
-  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
-  v170ExecLoad();
-  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
-  v170ExecLoad();
-  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
-  v170ExecLoad();
-  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
-  v170ExecLoad();
 }
 
 /* ------------------------------ 1. 타임라인 보드 ------------------------------ */
@@ -972,14 +936,6 @@ function bindBrief(d) {
   };
   if (save) save.onclick = function () { briefSend(body.value, 'save'); };
   if (done) done.onclick = function () { briefSend(body.value, 'complete'); };
-  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
-  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
-  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
-  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
-  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
-  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
-  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
-  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
   /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
   if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
   function briefSend(text, op) {
@@ -9250,7 +9206,7 @@ function capEdit(id) {
       '<label class="ce-f"><span class="ce-l">시작</span><input type="range" id="ceStart" min="0" max="' + dur + '" step="0.1" value="' + (ed.start || 0) + '"><b class="ce-v" id="ceStartV">' + capSecStr(ed.start || 0) + '</b></label>' +
       '<label class="ce-f"><span class="ce-l">끝</span><input type="range" id="ceEnd" min="0.5" max="' + dur + '" step="0.1" value="' + end0 + '"><b class="ce-v" id="ceEndV">' + capSecStr(end0) + '</b></label>' +
       '<label class="ce-sw"><input type="checkbox" id="ceMute"' + (ed.mute ? ' checked' : '') + '><i></i><span>음소거 <small class="muted">(기본 켜짐)</small></span></label>'
-      : '') + (isVid ? capBgmHtml(ed) : '') + (isVid ? capBgmHtml(ed) : '') + (isVid ? capBgmHtml(ed) : '') + (isVid ? capBgmHtml(ed) : '') + (isVid ? capBgmHtml(ed) : '') +
+      : '') + (isVid ? capBgmHtml(ed) : '') +
     '<div class="ce-sec">크롭 비율</div>' +
     '<div class="ce-seg" id="ceCropBtns">' +
     ['9:16', '4:5', '1:1', '16:9', '원본'].map(function (r) {
@@ -9291,14 +9247,6 @@ function capEdit(id) {
       if (bd) bd.textContent = (isVid ? '영상 ' + Math.round(dur) + '초' : '사진') + ' · ' + r;
     };
   });
-  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
-  capBgmBind(isVid);
-  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
-  capBgmBind(isVid);
-  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
-  capBgmBind(isVid);
-  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
-  capBgmBind(isVid);
   /* v1.7.0 — 공식 BGM 선택·미리듣기 */
   capBgmBind(isVid);
   function readEdit() {
@@ -11631,14 +11579,6 @@ routes.push([/^#\/pickdrop\?/, function () {
     : t === 'driver' || t === 'live' ? '#/pickdrop/driver'
     : t === 'spacepet' || t === 'wooro' ? '#/pickdrop/spacepet' : '#/pickdrop');
 }, 'pickdrop']);
-
-
-
-
-
-
-
-
 
 
 /* ===== v1.7.0 BEGIN ===== */
