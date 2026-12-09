@@ -6812,21 +6812,29 @@ function pdTimetableHtml(d) {
   drawLanes.forEach(function (l) {
     var rows = [0, 0, 0, 0];   // 겹침 방지: 서브행별 마지막 x
     var maxTop = 0;
-    var chips = l.스톱.map(function (s) {
-      var x = pdtX(stopMin(s));
-      var col = 0;
-      for (var r2 = 0; r2 < rows.length; r2++) { col = r2; if (rows[r2] <= x) break; }
-      rows[col] = x + 96;
-      if (3 + col * 36 > maxTop) maxTop = 3 + col * 36;
+    var chips = l.스톱.map(function (s, bi) {
+      var x, top;
+      if (l.미배정) {
+        /* 배정 전 스톱은 시각이 없으니 시간축에 찍지 않고 왼쪽부터 차례대로 늘어높는다. */
+        x = 4 + (bi % 12) * 96;
+        top = 3 + Math.floor(bi / 12) * 34;
+      } else {
+        x = pdtX(stopMin(s));
+        var col = 0;
+        for (var r2 = 0; r2 < rows.length; r2++) { col = r2; if (rows[r2] <= x) break; }
+        rows[col] = x + 96;
+        top = 3 + col * 36;
+      }
+      if (top > maxTop) maxTop = top;
       var done = s.상태 === '완료';
       var late = Number(s.지연분) > 0 || Number(s.현재지연분) > 0;
       var color = PD_VEH_COLOR[l.호차] || '#4F4F4F';
       var t1 = pdTime(s.예정시각) || pdTime(s.도착예상) || '';
       var t2 = pdTime(s.완료시각) || '';
       return '<div class="tt-ch' + (done ? ' done' : '') + (late ? ' late' : '') + '" data-pd-stop="' + esc(s.stop_id) + '"' +
-        ' style="left:' + x + 'px;top:' + (3 + col * 36) + 'px;border-left-color:' + color + '"' +
+        ' style="left:' + x + 'px;top:' + top + 'px;border-left-color:' + color + '"' +
         ' title="' + esc((s.회차 || '') + ' ' + l.호차 + ' · ' + s.개체 + ' · ' + (s.보호자 || '') + ' · ' + s.상태) + '">' +
-        '<b>#' + esc(String(s.순번 || '-') ) + '</b> ' + esc(s.개체) +
+        '<b>#' + (l.미배정 ? '·' : esc(String(s.순번 || '-'))) + '</b> ' + esc(s.개체) +
         '<span>' + esc(t1 || '-') + (t2 ? '→' + esc(t2) : '') + '</span></div>';
     }).join('');
     var h = maxTop + 38;
