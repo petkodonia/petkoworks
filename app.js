@@ -1892,7 +1892,7 @@ function admitStaffSel(dog) {
     '<option value="">선생님</option>';
   list.forEach(function (s) {
     h += '<option value="' + esc(s.staff_id) + '"' + (dog.담당staff_id === s.staff_id ? ' selected' : '') + '>' +
-      esc(s.호칭 || s.이름) + (s.팀 ? ' · ' + esc(s.팀) : '') + '</option>';
+      esc(s.이름) + (s.호칭 ? '(' + esc(s.호칭) + ')' : '') + (s.팀 ? ' · ' + esc(s.팀) : '') + '</option>';
   });
   return h + '</select>';
 }
@@ -1900,15 +1900,14 @@ function admitStaffSel(dog) {
 function admitOnRow(dog) {
   var st = dog.상태값 || '예정';
   var badge = st === '입실' ? 'ok' : st === '퇴원' ? '' : st === '미등원' ? 'bad' : 'warn';
-  return '<div class="list-item">' +
+  return '<div class="adm-on">' +
     '<div class="avatar">' + esc(initial(dog.이름)) + '</div>' +
     '<div style="flex:1;min-width:0">' +
-    '<div><b>' + esc(dog.이름) + '</b> <span class="muted">' + esc(dog.견종 || '') +
+    '<div class="adm-nm"><b>' + esc(dog.이름) + '</b> <span class="muted">' + esc(dog.견종 || '') +
     (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + '</span>' +
     (dog.투약 ? ' <span class="chip bad">💊</span>' : '') +
-    '<span class="chip ' + badge + '" style="margin-left:4px">' + esc(st) + '</span></div>' +
+    '<span class="chip ' + badge + '">' + esc(st) + '</span></div>' +
     '<div class="row" style="gap:5px;margin-top:5px;flex-wrap:wrap">' + admitTeamSel(dog) + admitStaffSel(dog) + '</div>' +
-    (dog.담당 && !dog.담당staff_id ? '' : '') +
     '</div>' +
     '<button class="btn sm" data-adoff="' + esc(dog.dog_id) + '">해제</button>' +
     '</div>';
