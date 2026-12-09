@@ -1568,7 +1568,10 @@ function boardHtml(d) {
     rows += '<div class="board-team">' + esc(g.team) + ' <span style="font-weight:400;color:var(--idle)">· ' + g.members.length + '명</span></div>';
     g.members.forEach(function (st) {
       rows += '<div class="board-row"><div class="board-who"><b>' + esc(st.표시 || st.이름) +
-        ' <span class="who-tag">' + esc(st.직급군 || (isLeadRole(st.역할) ? '팀장급' : '일반사원')) + '</span></b>' +
+        ' <span class="who-tag">' + esc(st.직급군 || (isLeadRole(st.역할) ? '팀장급' : '일반사원')) + '</span>' +
+        /* v1.6.8 — 오늘 출근(GPS) 상태를 근무자 행에 그대로 보여 준다 */
+        (st.출근 ? ' <span class="chip ' + (st.출근상태 === '지각' ? 'warn' : st.출근상태 === '반경외' ? 'bad' : 'ok') + ' mini">출근 ' + esc(st.출근) + (st.출근상태 && st.출근상태 !== '정상' ? ' ' + esc(st.출근상태) : '') + '</span>' : '') +
+        '</b>' +
         '<span class="muted">' + esc(st.코드) + ' ' + esc(st.시작 || '') + '~' + esc(st.종료 || '') + '</span></div>';
       for (var hh = H0; hh < H1; hh++) {
         rows += '<div class="board-cell" data-hour="' + hh + '" data-staff="' + esc(st.staff_id) + '"></div>';
