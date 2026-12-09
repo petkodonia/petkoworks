@@ -1307,7 +1307,7 @@ function leaveStripHtml(d) {
 function reportCounts(d) {
   var s = (d && d.summary) || {};
   var exec = (d.staff || []).filter(function (x) { return !!FIELD_OUT_IDS[x.staff_id]; }).length;
-  var 대상 = Math.max(0, (s.보고대상 || 0) - exec);
+  var 대상 = Math.max(0, (d.staff || []).length - exec);
   var 미제출 = Math.max(0, Math.min(대상, (s.보고미제출 || 0) - exec));
   return { 대상: 대상, 미제출: 미제출 };
 }
@@ -5052,8 +5052,8 @@ function viewFormStatus() {
   v.innerHTML = pageHead('제출 현황 · 검토', dateKo(state.date), '<a class="btn sm" href="#/report-form">작성</a>') + '<div id="fsBody" class="empty">불러오는 중…</div>';
   api('form_status', { date: state.date }).then(function (d) {
     if (!d) return;
-    /* 임원·총괄은 현장 업무보고 대상에서 뺀다 (2026-12-09 지시) */
-    var fsRows = fieldStaff(d.rows || []);
+    /* 임원·총괄 4인과 이름 없는 잔여 근무표 행은 뺀다 (2026-12-09 지시) */
+    var fsRows = (d.rows || []).filter(function (r) { return r.이름 && !FIELD_OUT_IDS[r.staff_id]; });
     var fsC = { 제출: 0, 미제출: 0, 반려: 0, 초안: 0 };
     fsRows.forEach(function (r) {
       var s0 = r.상태;
