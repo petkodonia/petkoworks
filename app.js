@@ -1852,7 +1852,14 @@ function viewCheckin() {
  * 보드·4슬롯 상황판·등원 체크·경영총괄이 같은 데이터를 본다.
  * 누르면 화면이 먼저 바뀌고(낙관적) 서버 저장이 따라간다 — 실패하면 되돌린다.
  */
-var ADMIT = { date: '', data: null, q: '', dept: '', busy: false };
+var ADMIT = { date: '', data: null, q: '', dept: '', busy: false, route: null };
+/* v1.6.8 — 등하원 방법. 저장값은 세션.등원방법이고 서버(admitMethodKey_)와 같은 키를 쓴다. */
+var ADMIT_METHODS = [
+  { key: '직접', label: '직접 등하원' },
+  { key: '왕복', label: '왕복 픽드랍' },
+  { key: '픽업만', label: '아침 픽업 · 저녁 직접' },
+  { key: '드랍만', label: '아침 직접 · 저녁 드랍' }
+];
 
 function admitDog(id) {
   var d = ADMIT.data;
@@ -1901,6 +1908,22 @@ function admitStaffSel(dog) {
   return h + '</select>';
 }
 
+function admitMethodLabel(key) {
+  var hit = '';
+  ADMIT_METHODS.forEach(function (m) { if (m.key === key) hit = m.label; });
+  return hit;
+}
+
+function admitMethodSel(dog) {
+  var cur = dog.등하원방법 || '';
+  var h = '<select class="adm-sel" data-method="' + esc(dog.dog_id) + '" aria-label="등하원 방법">' +
+    '<option value="">등하원 방법</option>';
+  ADMIT_METHODS.forEach(function (m) {
+    h += '<option value="' + esc(m.key) + '"' + (cur === m.key ? ' selected' : '') + '>' + esc(m.label) + '</option>';
+  });
+  return h + '</select>';
+}
+
 function admitOnRow(dog) {
   var st = dog.상태값 || '예정';
   var badge = st === '입실' ? 'ok' : st === '퇴원' ? '' : st === '미등원' ? 'bad' : 'warn';
@@ -1911,7 +1934,7 @@ function admitOnRow(dog) {
     (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + '</span>' +
     (dog.투약 ? ' <span class="chip bad">💊</span>' : '') +
     '<span class="chip ' + badge + '">' + esc(st) + '</span></div>' +
-    '<div class="row" style="gap:5px;margin-top:5px;flex-wrap:wrap">' + admitTeamSel(dog) + admitStaffSel(dog) + '</div>' +
+    '<div class="row" style="gap:5px;margin-top:5px;flex-wrap:wrap">' + admitTeamSel(dog) + admitStaffSel(dog) + admitMethodSel(dog) + '</div>' +
     '</div>' +
     '<button class="btn sm" data-adoff="' + esc(dog.dog_id) + '">해제</button>' +
     '</div>';
@@ -1947,6 +1970,7 @@ function admitPaint() {
   var root = $('#adRoot');
   if (!d || !root) return;
   var c = d.count || {};
+  admitPaintConfirm(d);
   var sum = $('#adSum');
   if (sum) sum.innerHTML = stat('오늘 등원', c.등원 || 0) + stat('유치원', c.유치원 || 0) +
     stat('호텔·데이케어', (c.호텔 || 0) + (c.데이케어 || 0)) + stat('팀 미지정', c.미배정 || 0, (c.미배정 || 0) > 0);
@@ -1974,6 +1998,85 @@ function admitPaint() {
   if (pick && pick.innerHTML.indexOf('id="adQ"') < 0) pick.innerHTML = admitPickHead() + '<div id="adPickBody"></div>';
   else if ($('#adTot')) $('#adTot').textContent = '';
   admitPaintPick();
+}
+
+/* 확정 상태 — 전날 마감 권장 배지 + 확정 시각 + 픽드랍 대상 수 */
+function admitPaintConfirm(d) {
+  var box = $('#adConfState');
+  if (!box) return;
+  var conf = d && d.확정;
+  var isTomorrow = ADMIT.date > todayStr();
+  var when = isTomorrow ? '내일' : (ADMIT.date === todayStr() ? '오늘' : dateKo(ADMIT.date));
+  var h = '<span class="chip ' + (conf ? 'ok' : 'warn') + '">' +
+    (conf ? '확정 · ' + esc((conf.시각 || '').substring(11, 16)) + ' ' + esc(conf.이름 || '') : '아직 확정 전') + '</span>' +
+    '<span class="chip">' + esc(when) + '</span>';
+  if (ADMIT.route) {
+    h += '<span class="chip ok">자동 루트 ' + (ADMIT.route.배정 || 0) + '건</span>';
+  }
+  box.innerHTML = h;
+}
+
+/* 등원견 확정 — 확정 후 픽드랍 대상이 있으면 자동 루트 실행을 묻는다. */
+function admitConfirmRun() {
+  if (!ADMIT.data) return;
+  var n = (ADMIT.data.count && ADMIT.data.count.등원) || 0;
+  if (!n) { toast('확정할 등원견이 없습니다. 먼저 등원할 아이를 배치해 주세요.'); return; }
+  api('admit', { date: ADMIT.date, op: 'confirm' }).then(function (r) {
+    if (!r) return;
+    var cnt = r.픽드랍대상 || { 전체: 0, 명단: [] };
+    toast('등원견 확정 · ' + n + '마리');
+    ADMIT.data.확정 = r.확정;
+    admitPaintConfirm(ADMIT.data);
+    if (!cnt.전체) { toast('픽드랍 대상이 없어 자동 루트는 필요 없습니다'); return; }
+    var names = (cnt.명단 || []);
+    var brief = names.slice(0, 6).join(', ') + (names.length > 6 ? ' 외 ' + (names.length - 6) + '건' : '');
+    var m = modal('<h3>등원견이 확정되었습니다</h3>' +
+      '<div class="muted">' + esc(dateKo(ADMIT.date)) + ' · 등원 ' + n + '마리 · 픽드랍 대상 ' + cnt.전체 + '건</div>' +
+      '<div class="small" style="margin:8px 0">' + esc(brief) + '</div>' +
+      '<div style="margin:10px 0">픽드랍 시스템으로 넘어가 <b>1호차·2호차 자동 루트 설정</b>을 실행할까요?</div>' +
+      '<div class="muted small">실행하면 1.5km 이내는 1·2호차에 나눠 배정하고, 초과분은 우주펫 위탁으로 넘깁니다. ' +
+      '운행 담당자(오픈픽업·마감픽업)에게 알림이 갑니다.</div>' +
+      '<div class="foot"><button class="btn" id="rtNo">나중에</button><button class="btn primary" id="rtYes">자동 루트 설정 실행</button></div>');
+    var no = m.querySelector('#rtNo'), yes = m.querySelector('#rtYes');
+    if (no) no.onclick = function () { closeModal(); };
+    if (yes) yes.onclick = function () { closeModal(); admitRouteRun(); };
+  }).catch(function (e) { toast(e.message || '확정 실패'); });
+}
+
+/* 1·2호차 자동 루트 실행 + 운행 담당자 알림 */
+function admitRouteRun() {
+  toast('자동 루트 계산 중…', 2000);
+  api('admit', { date: ADMIT.date, op: 'route' }).then(function (r) {
+    if (!r) return;
+    ADMIT.route = r;
+    admitPaintConfirm(ADMIT.data);
+    var lines = (r.회차 || []).map(function (rd) {
+      var parts = [];
+      var keys = Object.keys(rd.호차 || {});
+      keys.forEach(function (v) {
+        var h = rd.호차[v];
+        if (h.error) { parts.push(v + ' 배정 실패'); return; }
+        parts.push(v + ' ' + (h.스톱수 || 0) + '곳' + (h.총시간분 ? ' · ' + h.총시간분 + '분' : ''));
+      });
+      return '<div class="list-item"><div style="flex:1"><b>' + esc(rd.이름) + '</b> <span class="muted small">대상 ' +
+        (rd.대상 || 0) + '곳</span><div class="small">' + esc(parts.join(' / ') || '대상 없음') + '</div></div></div>';
+    }).join('');
+    var who = (r.알림 && r.알림.받는사람 && r.알림.받는사람.length) ? r.알림.받는사람.join(', ') : '운행 담당자 미지정(칠판에 오픈픽업·마감픽업 없음)';
+    var m = modal('<h3>자동 루트 설정 완료</h3>' +
+      '<div class="muted">' + esc(dateKo(ADMIT.date)) + ' · 배정 ' + (r.배정 || 0) + '건 · 우주펫 ' + (r.우주펫 || 0) + '건</div>' +
+      '<div class="card" style="margin:8px 0;padding:8px">' + (lines || '<div class="empty">배정할 대상이 없습니다.</div>') + '</div>' +
+      ((r.미배정 && r.미배정.length) ? '<div class="chip warn" style="display:block;white-space:normal">주소·좌표가 없어 못 보낸 아이: ' + esc(r.미배정.join(', ')) + '</div>' : '') +
+      '<div class="small" style="margin-top:8px">🔔 알림 발송 대상: ' + esc(who) + '</div>' +
+      '<div class="foot"><button class="btn" id="rtClose">닫기</button><a class="btn primary" href="#/pickdrop" id="rtGo">픽드랍 맵 열기</a></div>');
+    var cl = m.querySelector('#rtClose'); if (cl) cl.onclick = function () { closeModal(); };
+    var go = m.querySelector('#rtGo'); if (go) go.onclick = function () { closeModal(); };
+    var prevConf = ADMIT.data && ADMIT.data.확정;
+    swr('admit', { date: ADMIT.date }, function (dd) {
+      if (!dd) return;
+      dd.확정 = dd.확정 || prevConf || null;
+      ADMIT.data = dd; admitPaint();
+    }, { forcePaint: true });
+  }).catch(function (e) { toast(e.message || '자동 루트 실패'); });
 }
 
 function admitPaintPick() {
@@ -2065,6 +2168,17 @@ function admitChange(e) {
       .catch(function () { dog.담당팀 = prev; admitRecount(); admitPaint(); toast('저장하지 못해 되돌렸습니다'); });
     return;
   }
+  if (t.hasAttribute('data-method')) {
+    var id3 = t.getAttribute('data-method'), dg3 = admitDog(id3);
+    if (!dg3) return;
+    var prev3 = dg3.등하원방법, mv = t.value;
+    if (!mv) { admitPaint(); return; }
+    dg3.등하원방법 = mv; admitPaint();
+    api('admit', { date: ADMIT.date, op: 'method', dog_id: id3, method: mv })
+      .then(function (r) { if (r) toast(dg3.이름 + ' · ' + (r.라벨 || admitMethodLabel(mv))); })
+      .catch(function () { dg3.등하원방법 = prev3; admitPaint(); toast('저장하지 못해 되돌렸습니다'); });
+    return;
+  }
   if (t.hasAttribute('data-staff')) {
     var id2 = t.getAttribute('data-staff'), dg = admitDog(id2);
     if (!dg) return;
@@ -2090,17 +2204,27 @@ function admitInput(e) {
 
 function viewAdmit() {
   var v = $('#view');
-  ADMIT.date = state.date; ADMIT.q = ''; ADMIT.dept = '';
-  v.innerHTML = pageHead('등원견 배치', dateKo(state.date) + ' · 등원할 아이를 고르고 담당 팀·선생님을 붙입니다',
+  var canLead = state.user && state.user.canLead;
+  ADMIT.date = state.date; ADMIT.q = ''; ADMIT.dept = ''; ADMIT.route = null;
+  v.innerHTML = pageHead('등원견 배치', dateKo(state.date) + ' · 등원할 아이를 고르고 담당 팀·선생님·등하원 방법을 붙입니다',
+    '<button class="btn sm" id="adTomorrow">내일 마감 ▸</button>' +
     '<button class="btn sm" id="adPrev">어제 등원</button>' +
     '<button class="btn sm" id="adWeek">요일 기본값</button>' +
-    dateNav('adDate', state.date)) +
+    dateNav('adDate', state.date) +
+    (canLead ? '<button class="btn sm primary" id="adConfirm">등원견 확정</button>' : '')) +
     '<div id="adRoot">' +
+    '<div class="card" style="margin-bottom:12px;background:#FFF7F7;border-color:#F3C6C6">' +
+      '<div class="row" style="margin-bottom:4px"><b class="small">📌 전날 마감 권장 (익일 운행 동선 파악)</b>' +
+      '<span class="spacer"></span><span id="adConfState" class="row" style="gap:5px"></span></div>' +
+      '<div class="muted small">등원견을 전날 17:00까지 확정하면 다음 날 픽드랍 1·2호차 동선을 미리 짤 수 있습니다. ' +
+      '확정 후 <b>1호차·2호차 자동 루트 설정</b>을 실행하면 운행 담당자에게 알림이 갑니다.</div></div>' +
     '<div id="adSum" class="grid g4" style="margin-bottom:12px"></div>' +
     '<div class="card" id="adOn"><div class="empty">불러오는 중…</div></div>' +
     '<div class="card" id="adPick" style="margin-top:12px"></div>' +
     '</div>';
   bindDateNav('adDate', viewAdmit);
+  $('#adTomorrow').onclick = function () { state.date = addDays(todayStr(), 1); viewAdmit(); };
+  if ($('#adConfirm')) $('#adConfirm').onclick = admitConfirmRun;
   var root = $('#adRoot');
   root.addEventListener('click', admitClick);
   root.addEventListener('change', admitChange);
@@ -2770,13 +2894,6 @@ function renderOrg(list) {
     }
     h += '</div>';
   });
-  if (gone.length) {
-    h += '<div class="card gone-card" style="margin-top:12px"><div class="card-t"><span class="dot" style="background:#9B9B9B"></span>퇴사·중지' +
-      ' <span class="chip" style="margin-left:6px">' + gone.length + '명 · 배정·보드에서 제외</span></div>' +
-      '<div class="grid g3">' + gone.map(function (s) {
-        return '<div>' + staffChip(s, canAdmin) + '</div>';
-      }).join('') + '</div></div>';
-  }
   h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>신규 채용 <span class="chip" style="margin-left:6px">8월 이후 신설 및 증원 · 총 3명</span></div>' +
     '<div class="muted small">훈련사 2명 (아카데미) · 미용사 1명 (그루밍) — 채용 진행 중</div></div>';
   if (canAdmin) h += '<div class="muted small" style="margin-top:10px">카드를 다른 조 카드로 끌어다 놓으면 소속 팀이 바뀝니다. 카드를 누르면 직위·역할·등급·승인슬롯·PIN을 수정할 수 있습니다.</div>';
@@ -2808,39 +2925,70 @@ function bindOrg() {
     });
   });
 }
-function staffModal(st) {
-  var isNew = !st;
+function staffModal(st, onSaved) {
+  var sid = st && st.staff_id;
+  if (sid && (st.기본근무 === undefined || st.기준급여 === undefined || st['세부권한'] === undefined || st.메모 === undefined)) {
+    /* 목록(staff_list)에는 없는 필드가 많다 — 카드에서 실제 값을 받아 폼을 채운다(빈 값으로 덮어쓰기 방지). */
+    api('staff_card', { staff_id: sid }).then(function (d) {
+      if (d && d.staff) staffModalForm(d.staff, onSaved);
+      else toast('직원 정보를 불러오지 못했습니다');
+    }).catch(function () { toast('직원 정보를 불러오지 못했습니다'); });
+    return;
+  }
+  staffModalForm(st, onSaved);
+}
+
+function staffModalForm(st, onSaved) {
+  var isNew = !st || !st.staff_id;
   st = st || {};
-  var m = modal('<h3>' + (isNew ? '직원 등록' : '직원 정보 · ' + esc(st.이름)) + '</h3>' +
+  var roleOpts = ['크루', '팀장', '실장', '센터장', '대표', '대표원장', '경영지원', '기사'];
+  var statOpts = ['재직', '승인', '중지', '퇴사'];
+  var m = modal('<h3>' + (isNew ? '직원 등록' : '인사정보 수정 · ' + esc(st.이름)) + '</h3>' +
+    '<div class="muted small" style="margin-bottom:6px">개인인사포탈 인사정보 — 저장하면 직원 시트와 권한에 바로 반영됩니다.</div>' +
+    '<div class="side-label">기본</div>' +
     '<div class="grid g2">' +
     '<label class="f"><span class="l">이름 *</span><input id="stName" type="text" value="' + esc(st.이름 || '') + '"></label>' +
     '<label class="f"><span class="l">호칭</span><input id="stNick" type="text" value="' + esc(st.호칭 || '') + '"></label>' +
     '<label class="f"><span class="l">직위</span><input id="stPos" type="text" value="' + esc(st.직위 || '') + '"></label>' +
-    '<label class="f"><span class="l">역할(권한)</span><select id="stRole">' + optHtml(['크루', '팀장', '실장', '센터장', '대표', '대표원장', '경영지원', '기사'], st.역할 || '크루') + '</select></label>' +
-    '<label class="f"><span class="l">파트</span><input id="stPart" type="text" value="' + esc(st.파트 || '') + '"></label>' +
-    '<label class="f"><span class="l">팀(조)</span><input id="stTeam" type="text" value="' + esc(st.팀 || '') + '"></label>' +
+    '<label class="f"><span class="l">직급군 (역할·직위로 자동)</span><input id="stRank" type="text" value="' + esc(st.직급군 || '') + '" readonly style="background:#F6F6F6"></label>' +
+    '<label class="f"><span class="l">역할(권한)</span><select id="stRole">' + optHtml(roleOpts, st.역할 || '크루') + '</select></label>' +
     '<label class="f"><span class="l">운용등급</span><select id="stGrade">' + optHtml(['G0', 'G1', 'G2', 'G3'], st.등급 || 'G0') + '</select></label>' +
-    '<label class="f"><span class="l">승인슬롯 (쉼표)</span><input id="stSlots" type="text" value="' + esc(st.승인슬롯 || '') + '" placeholder="케어오픈,운전"></label>' +
-    '<label class="f"><span class="l">입사일</span><input id="stHire" type="date" value="' + esc(st.입사일 || '') + '"></label>' +
+    '<label class="f"><span class="l">파트(부서)</span><input id="stPart" type="text" value="' + esc(st.파트 || '') + '"></label>' +
+    '<label class="f"><span class="l">팀(조)</span><input id="stTeam" type="text" value="' + esc(st.팀 || '') + '"></label>' +
+    '<label class="f"><span class="l">재직상태</span><select id="stState">' + optHtml(statOpts, st.상태 || '재직') + '</select></label>' +
+    '<label class="f"><span class="l">퇴사예정일</span><input id="stLeave" type="date" value="' + esc(st.퇴사예정일 || '') + '"></label>' +
     '<label class="f"><span class="l">연락처</span><input id="stPhone" type="text" value="' + esc(st.연락처 || '') + '"></label>' +
-    '<label class="f"><span class="l">계정 상태</span><select id="stState">' + optHtml(['재직', '승인', '중지', '퇴사'], st.상태 || '재직') + '</select></label>' +
-    '<label class="f"><span class="l">기본근무</span><input id="stBase" type="text" value="' + esc(st.기본근무 || '') + '" placeholder="케어"></label>' +
+    '<label class="f"><span class="l">고용형태</span><input id="stEmp" type="text" value="' + esc(st.고용형태 || '') + '" placeholder="정규직"></label>' +
+    '</div>' +
+    '<div class="side-label">근무</div>' +
+    '<div class="grid g2">' +
+    '<label class="f"><span class="l">기본근무</span><input id="stBase" type="text" value="' + esc(st.기본근무 || '') + '" placeholder="케어 / 케어팀장 / 메디컬 / 사무"></label>' +
     '<label class="f"><span class="l">근무요일 (예: 월수금)</span><input id="stDays" type="text" value="' + esc(st.근무요일 || '') + '" placeholder="월수금"></label>' +
     '<label class="f"><span class="l">출근기준 (비우면 자동)</span><input id="stBaseTime" type="time" value="' + esc(st.출근기준 || '') + '"></label>' +
-    '<label class="f"><span class="l">퇴사예정일</span><input id="stLeave" type="date" value="' + esc(st.퇴사예정일 || '') + '"></label>' +
-    '<label class="f"><span class="l">PIN (앱 로그인)</span><input id="stPin" type="text" value="' + esc(isNew ? '0000' : (st.PIN || '')) + '" placeholder="4자리"></label>' +
+    '<label class="f"><span class="l">승인슬롯 (쉼표)</span><input id="stSlots" type="text" value="' + esc(st.승인슬롯 || '') + '" placeholder="케O,케M,책O,지원"></label>' +
+    '</div>' +
+    '<div class="side-label">계약 · 급여</div>' +
+    '<div class="grid g2">' +
+    '<label class="f"><span class="l">입사일</span><input id="stHire" type="date" value="' + esc(st.입사일 || '') + '"></label>' +
+    '<label class="f"><span class="l">최초근무시작일</span><input id="stFirst" type="date" value="' + esc(st.최초근무시작일 || '') + '"></label>' +
     '<label class="f"><span class="l">계약형태</span><select id="stContract">' + optHtml(['정규직', '계약직', '단시간', '프리랜서'], st.계약형태 || '정규직') + '</select></label>' +
     '<label class="f"><span class="l">주 소정근로시간</span><input id="stHours" type="number" min="1" max="52" value="' + esc(st.주소정근로시간 || 40) + '"></label>' +
     '<label class="f"><span class="l">급여형태</span><select id="stPayType">' + optHtml(['월급', '시급'], st.급여형태 || '월급') + '</select></label>' +
     '<label class="f"><span class="l">기준급여 (월급/시급)</span><input id="stPay" type="number" min="0" value="' + esc(st.기준급여 || '') + '" placeholder="2400000"></label>' +
-    '<label class="f"><span class="l">최초근무시작일 (계약직·인턴 포함)</span><input id="stFirst" type="date" value="' + esc(st.최초근무시작일 || '') + '"></label>' +
     '<label class="f"><span class="l">중간 퇴직금 정산</span><select id="stSettled">' + optHtml(['N', 'Y'], st.중간퇴직금정산여부 || 'N') + '</select></label>' +
+    '<label class="f"><span class="l">세부권한</span><select id="stAuth">' + optHtml(['일반', '관리제외'], st.세부권한 || '일반') + '</select></label>' +
     '</div>' +
-    (isNew ? '' : '<label class="f" style="margin-top:6px"><input type="checkbox" id="stReset"> <span class="small">PIN 초기화(0000)</span></label>') +
+    '<div class="side-label">계정</div>' +
+    '<div class="grid g2">' +
+    '<label class="f"><span class="l">PIN (앱 로그인 4자리)</span><input id="stPin" type="text" inputmode="numeric" maxlength="4" value="' + esc(isNew ? '0000' : (st.PIN || '')) + '"></label>' +
+    '<label class="f"><span class="l">메모 (조직도·인사카드)</span><input id="stMemo" type="text" value="' + esc(st.메모 || '') + '" placeholder="담당업무 · 비고"></label>' +
+    '</div>' +
+    (isNew ? '' : '<label class="f" style="margin-top:4px"><input type="checkbox" id="stReset"> <span class="small">PIN 초기화(0000)</span></label>') +
     '<button class="btn primary block" id="stGo" style="margin-top:10px">' + (isNew ? '등록' : '저장') + '</button>');
   m.querySelector('#stGo').onclick = function () {
     var p = {
-      staff_id: st.staff_id || '', '이름': m.querySelector('#stName').value.trim(),
+      staff_id: isNew ? '' : st.staff_id,
+      '이름': m.querySelector('#stName').value.trim(),
       '호칭': m.querySelector('#stNick').value.trim(), '직위': m.querySelector('#stPos').value.trim(),
       '역할': m.querySelector('#stRole').value, '파트': m.querySelector('#stPart').value.trim(),
       '팀': m.querySelector('#stTeam').value.trim(), '운용등급': m.querySelector('#stGrade').value,
@@ -2849,16 +2997,27 @@ function staffModal(st) {
       'PIN': m.querySelector('#stPin').value.trim(),
       '기본근무': m.querySelector('#stBase').value.trim(), '근무요일': m.querySelector('#stDays').value.trim(),
       '출근기준': m.querySelector('#stBaseTime').value, '퇴사예정일': m.querySelector('#stLeave').value,
+      '고용형태': m.querySelector('#stEmp').value.trim(),
       '계약형태': m.querySelector('#stContract').value, '주소정근로시간': m.querySelector('#stHours').value,
       '급여형태': m.querySelector('#stPayType').value, '기준급여': m.querySelector('#stPay').value,
-      '최초근무시작일': m.querySelector('#stFirst').value, '중간퇴직금정산여부': m.querySelector('#stSettled').value
+      '최초근무시작일': m.querySelector('#stFirst').value, '중간퇴직금정산여부': m.querySelector('#stSettled').value,
+      '세부권한': (m.querySelector('#stAuth').value === '일반' ? '' : m.querySelector('#stAuth').value),
+      '메모': m.querySelector('#stMemo').value.trim()
     };
+    if (!p['이름']) { toast('이름을 입력해 주세요.'); return; }
     if (!isNew && m.querySelector('#stReset').checked) p.pin_reset = '1';
+    var go = m.querySelector('#stGo');
+    go.disabled = true; go.textContent = '저장 중…';
     api('staff_save', p).then(function (r) {
       if (!r) return;
-      toast(isNew ? '직원 등록 · ' + r.staff_id : '저장 완료');
-      closeModal(); loadOrg();
-    }).catch(function (e) { toast(e.message || '저장 실패'); });
+      toast(isNew ? '직원 등록 · ' + r.staff_id : '인사정보 저장 완료' + (r.changed ? ' (' + r.changed + '개 항목)' : ''));
+      closeModal();
+      if (typeof onSaved === 'function') onSaved();
+      else if (window._orgList) loadOrg();
+    }).catch(function (e) {
+      go.disabled = false; go.textContent = '저장';
+      toast(e.message || '저장 실패');
+    });
   };
 }
 
@@ -3132,16 +3291,37 @@ function viewStaffCard(sid) {
     var s = d.staff;
     var h = pageHead(s.이름 + ' 인사카드', (s.팀 || '-') + ' · ' + s.직급군 + ' · ' + (s.등급 || '-'),
       '<a class="btn sm" href="#/org">조직도</a>' + (d.canEdit ? '<button class="btn sm primary" id="scEdit">정보 수정</button>' : ''));
-    h += '<div class="grid g2"><div class="card"><div class="card-t"><span class="dot"></span>기본정보·단계</div><div class="kv">' +
-      kv('직급군', esc(s.직급군)) + kv('운용등급', esc(s.등급)) + kv('온보딩 단계', esc(d.온보딩단계)) +
-      kv('역할(권한)', esc(s.역할)) + kv('팀(조)', esc(s.팀)) + kv('파트', esc(s.파트)) +
-      kv('승인슬롯', esc(s.승인슬롯)) + kv('재직상태', esc(s.상태)) + kv('PIN', esc(s.PIN)) +
-      kv('입사일', esc(s.입사일)) + kv('연락처', esc(s.연락처)) + '</div></div>';
+    h += '<div class="grid g2"><div class="card"><div class="card-t"><span class="dot"></span>인사정보' +
+      (d.canEdit ? '<button class="btn sm primary" id="scEditTop" style="margin-left:auto">인사정보 수정</button>' : '') +
+      '</div><div class="kv">' +
+      kv('이름', esc(s.이름)) + kv('호칭', esc(s.호칭)) + kv('직위', esc(s.직위)) +
+      kv('역할(권한)', esc(s.역할)) + kv('직급군', esc(s.직급군)) + kv('운용등급', esc(s.등급)) +
+      kv('파트(부서)', esc(s.파트)) + kv('팀(조)', esc(s.팀)) +
+      kv('기본근무', esc(s.기본근무)) + kv('근무요일', esc(s.근무요일)) +
+      kv('출근기준', esc(s.출근기준 || '자동')) + kv('승인슬롯', esc(s.승인슬롯)) +
+      kv('재직상태', esc(s.상태)) + kv('퇴사예정일', esc(s.퇴사예정일)) +
+      kv('입사일', esc(s.입사일)) + kv('최초근무시작일', esc(s.최초근무시작일)) +
+      kv('고용형태', esc(s.고용형태)) + kv('연락처', esc(s.연락처)) +
+      kv('PIN', esc(s.PIN)) + kv('세부권한', esc(s.세부권한 || '일반')) +
+      kv('메모', esc(s.메모 || '-')) + '</div></div>';
     h += '<div class="card"><div class="card-t"><span class="dot"></span>집계</div><div class="grid g3">' +
       stat('연차 사용', d.leave.사용일수 + '일') + stat('연차 잔여', (d.leave.잔여 && d.leave.잔여.잔여 !== undefined ? d.leave.잔여.잔여 : '-') + '일') +
       stat('대체근무', d.대체횟수 + '회') + stat('평정점수', d.평정점수, d.평정점수 < 0) + stat('사안', d.사안.length, d.사안.length > 0) +
       stat('VOC', ((d.VOC && d.VOC.건수) || 0) + '건 (칭찬 ' + ((d.VOC && d.VOC.칭찬) || 0) + ')') + '</div>' +
       '<div class="muted small" style="margin-top:8px">평정점수 = 사안평가 가점(+1)·감점(-1) 합계 · 대체근무는 대체로그 기준</div></div></div>';
+    var ta = d.오늘근태 || {};
+    var taShift = ta.예정 || {};
+    var taAtt = (ta.출근시각 || '-') + (ta.출근상태 ? ' · ' + ta.출근상태 : '') +
+      (ta.출근거리m !== null && ta.출근거리m !== undefined ? ' · ' + ta.출근거리m + 'm' : '');
+    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>오늘 근태' +
+      ' <span class="muted small">' + esc(ta.날짜 || '') + ' · ' + esc(ta.상태 || '-') + '</span>' +
+      '<a class="btn sm ghost" style="margin-left:auto" href="#/attendance">근태 화면</a></div>' +
+      '<div class="kv">' +
+      kv('근무 예정', esc((taShift.코드 ? taShift.코드 + ' ' : '') + (taShift.시작 ? taShift.시작 + '~' + taShift.종료 : '-'))) +
+      kv('출근', esc(taAtt)) +
+      kv('퇴근', esc((ta.퇴근시각 || '-') + (ta.퇴근상태 ? ' · ' + ta.퇴근상태 : ''))) +
+      kv('사유', esc(ta.사유 || '-')) + '</div>' +
+      '<div class="muted small" style="margin-top:6px">출퇴근은 상단 위젯의 GPS 체크(센터 30m)로 기록됩니다.</div></div>';
     var ct = d.계약 || {}, sv = d.퇴직금 || {};
     h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>계약 · 법정 퇴직금' +
       (sv.통산적용 ? '<span class="chip warn" style="margin-left:6px">계속근로 통산</span>' : '') +
@@ -3209,14 +3389,13 @@ function viewStaffCard(sid) {
         .then(function (r) { if (r) { toast('서술평가 저장 · ' + r.역할); viewStaffCard(sid); } })
         .catch(function (e) { toast(e.message || '실패'); });
     };
+    var after = function () { viewStaffCard(sid); };
     var ctBtn = $('#scContract');
-    if (ctBtn) ctBtn.onclick = function () { staffModal(d.staff); };
+    if (ctBtn) ctBtn.onclick = function () { staffModal(d.staff, after); };
     var ed = $('#scEdit');
-    if (ed) ed.onclick = function () {
-      var list = window._orgList || [];
-      var st = list.filter(function (x) { return x.staff_id === sid; })[0] || { staff_id: sid, 이름: s.이름, 역할: s.역할 };
-      staffModal(st);
-    };
+    if (ed) ed.onclick = function () { staffModal(d.staff, after); };
+    var edTop = $('#scEditTop');
+    if (edTop) edTop.onclick = function () { staffModal(d.staff, after); };
   }).catch(function () {});
 }
 
