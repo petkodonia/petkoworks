@@ -2272,7 +2272,8 @@ function admitPickRow(dog) {
     dogAva(dog) +
     '<div style="flex:1;min-width:0"><div><b>' + esc(dog.이름) + '</b> <span class="muted">' +
     esc(dog.견종 || '') + (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + (dog.요일 ? ' · ' + esc(dog.요일) : '') + '</span>' +
-    (dog['보호자요청'] ? ' <span class="chip mini ok">보호자 요청</span>' : '')
+    (dog['보호자요청'] ? ' <span class="chip mini ' + ((dog['요청'] && dog['요청']['고정외']) ? 'warn' : 'ok') + '">' +
+      ((dog['요청'] && dog['요청']['고정외']) ? '고정 외 변경·추가' : '보호자 요청') + '</span>' : '')
     + (!dog['보호자요청'] && cand ? ' <span class="chip mini">오늘 요일</span>' : '') + (dog.투약 ? ' 💊' : '') +
     (dog['보호자요청'] && dog['요청'] && dog['요청']['등원']
       ? '<div class="muted small">등원 ' + esc(dog['요청']['등원']['방법'] || '') + (dog['요청']['등원']['회차'] ? ' ' + esc(dog['요청']['등원']['회차']) : '') +
@@ -5444,6 +5445,7 @@ function cnTodayDogs(adm) {
   var out = [], seen = {};
   ((adm && adm.dogs) || []).forEach(function (x) {
     if (!x || !x.dog_id || seen[x.dog_id]) return;
+    if (x.등원 !== 'Y') return;          /* 대상견 = 오늘 등원하는 아이만 (2026-12-10 지시) */
     seen[x.dog_id] = 1;
     out.push({ dog_id: x.dog_id, 이름: x.이름, 견종: x.견종, 사진URL: x.사진URL,
                사업부: x.사업부, 담당: x.담당, 예정등원: x.예정등원, 상태: x.상태값 || '' });
@@ -6975,6 +6977,10 @@ function gReqCardHtml(dog) {
     esc(n['날짜']) + ' (' + esc(weekdayKo(n['날짜'])) + ')</span>' +
     '<span class="chip mini ' + tone + '" style="margin-left:auto">' + esc(label) + '</span></div>';
   var rq = n['요청'] || null;
+  if (rq && rq['고정외']) {
+    h += '<div class="small" style="margin-top:4px;color:#B26A00">고정 요일(' + esc(rq['고정요일'] || '') +
+      ') 외 요일 변경·추가 신청입니다. 당일 정원 및 픽드랍 배차 확인 후 팀장님이 조율해 드릴 수 있어요.</div>';
+  }
   if (rq && rq['등원']) {
     h += '<div class="muted small">요청 — 등원 ' + esc(rq['등원']['방법'] || '') + (rq['등원']['회차'] ? ' ' + esc(rq['등원']['회차']) : '') +
       ' / 하원 ' + esc((rq['하원'] && rq['하원']['방법']) || '') + ((rq['하원'] && rq['하원']['회차']) ? ' ' + esc(rq['하원']['회차']) : '') +
@@ -7050,7 +7056,7 @@ function gReqBind(tok) {
       if (!r) return;
       if (r['바우처부족']) { toast(r['안내'] || '유효한 바우처 잔여가 없어 신청할 수 없어요', 3200); btn.disabled = false; return; }
       if (r['이미등원']) { toast(r['안내'] || '이미 등원 예정입니다'); btn.disabled = false; return; }
-      toast((mode === '결석' ? '결석 요청' : '등원 요청') + '을 보냈습니다 · ' + r['날짜']);
+      toast(r['안내'] || ((mode === '결석' ? '결석 요청' : '등원 요청') + '을 보냈습니다 · ' + r['날짜']), r['안내'] ? 4000 : 2400);
       if (typeof v161GuardianView === 'function') v161GuardianView(tok);
       else viewGuardianPublic(tok);
     }).catch(function (e2) {
