@@ -269,6 +269,21 @@ function prefetchCore() {
   var list = exec
     ? [['exec_home', { date: state.date }], ['inventory', {}], ['salon_board', { date: state.date }]].concat(core)
     : core;
+  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
+  list = list.concat([['handover', { date: state.date }]]);
+  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
+  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
+  list = list.concat([['handover', { date: state.date }]]);
+  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
+  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
+  list = list.concat([['handover', { date: state.date }]]);
+  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
+  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
+  list = list.concat([['handover', { date: state.date }]]);
+  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
+  /* v1.7.0 — 첫 화면(역할별 홈)이 쓰는 데이터도 함께 데운다. */
+  list = list.concat([['handover', { date: state.date }]]);
+  if (exec || (state.user && state.user.canLead)) list.push(['form_status', { date: state.date }]);
   var i = 0;
   var later = (typeof setTimeout === 'function') ? setTimeout : function (fn) { fn(); };
   function one(it) {
@@ -294,8 +309,8 @@ function prefetchCore() {
 
 /** 경영총괄 계정이면 경영총괄 홈, 아니면 크루 보드로 들어간다. */
 function defaultRouteForUser(user) {
-  if (user && (user.canExec === true || user.역할 === '경영총괄')) return '#/exec';
-  return '#/board';
+  /* v1.7.0 — 직군·역할별 첫 화면: 경영 #/exec · 메디컬 #/medical-home · 팀장 #/lead · 크루 #/home */
+  return v170HomeHash(user);
 }
 
 /* ------------------------------ auth ------------------------------ */
@@ -361,10 +376,25 @@ function paintShell(user) {
   $('#hdrDate').textContent = dateKo(state.date);
   var eg = $('#sideExec');
   if (eg) eg.style.display = user.canExec ? '' : 'none';
+  /* v1.7.0 — 첫 탭·사이드바 홈을 직군별 첫 화면으로 */
+  var homeHash = v170HomeHash(user);
+  var hk = v170Role(user);
   var t0 = $('#tabs a[data-nav="board"]');
   if (t0) {
-    if (user.canExec) { t0.setAttribute('href', '#/exec'); t0.setAttribute('data-nav2', 'exec'); t0.querySelector('span:last-child').textContent = '경영'; }
-    else { t0.setAttribute('href', '#/board'); t0.removeAttribute('data-nav2'); }
+    t0.setAttribute('href', homeHash);
+    if (t0.removeAttribute) t0.removeAttribute('data-nav2');
+    if (hk === 'exec') t0.setAttribute('data-nav2', 'exec');
+    if (hk === 'lead') t0.setAttribute('data-nav2', 'lead');
+    if (hk === 'medical') t0.setAttribute('data-nav2', 'medhome');
+    if (hk === 'crew') t0.setAttribute('data-nav2', 'home');
+    t0.querySelector('span:last-child').textContent = hk === 'exec' ? '경영' : (hk === 'lead' ? '팀장' : (hk === 'medical' ? '메디컬' : '홈'));
+  }
+  var sh = $('#sideHome');
+  if (sh) {
+    sh.setAttribute('href', homeHash);
+    sh.setAttribute('data-nav', hk === 'exec' ? 'exec' : (hk === 'lead' ? 'lead' : (hk === 'medical' ? 'medhome' : 'home')));
+    sh.innerHTML = hk === 'exec' ? '🏠 경영총괄 홈' : (hk === 'lead' ? '🏠 팀장 홈' : (hk === 'medical' ? '🏠 메디컬 홈' : '🏠 내 홈'));
+    sh.setAttribute('data-exec', hk === 'exec' ? '1' : '');
   }
   $$('#side a').forEach(function (a) {
     var lead = a.getAttribute('data-lead'), admin = a.getAttribute('data-admin'), photo = a.getAttribute('data-photo');
@@ -395,6 +425,26 @@ var routes = [
   [/^#\/pay\/([^/]+)\/?$/, viewPay, 'billing'],
   [/^#\/pickdrop\/?$/, viewPickdrop, 'pickdrop'],
   [/^#\/admit\/?$/, viewAdmit, 'admit'],
+  [/^#\/home\/?$/, viewHome, 'home'],
+  [/^#\/lead\/?$/, viewLead, 'lead'],
+  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
+  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
+  [/^#\/home\/?$/, viewHome, 'home'],
+  [/^#\/lead\/?$/, viewLead, 'lead'],
+  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
+  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
+  [/^#\/home\/?$/, viewHome, 'home'],
+  [/^#\/lead\/?$/, viewLead, 'lead'],
+  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
+  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
+  [/^#\/home\/?$/, viewHome, 'home'],
+  [/^#\/lead\/?$/, viewLead, 'lead'],
+  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
+  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
+  [/^#\/home\/?$/, viewHome, 'home'],
+  [/^#\/lead\/?$/, viewLead, 'lead'],
+  [/^#\/medical-home\/?$/, viewMedicalHome, 'medhome'],
+  [/^#\/training\/guide\/?$/, viewTrainingGuide, 'tguide'],
   [/^#\/board\/assign\/?$/, viewBoardAssign, 'board'],
   [/^#\/board\/?$/, viewBoard, 'board'],
   [/^#\/today\/checkin\/?$/, viewCheckin, 'checkin'],
@@ -742,6 +792,7 @@ function execPaint(d, meta) {
     }).join('') + '</div></div>';
 
   box.innerHTML = html;
+  window._exec = d;
 }
 
 function viewExec() {
@@ -753,11 +804,23 @@ function viewExec() {
   var v = $('#view');
   v.innerHTML = pageHead('경영총괄', dateKo(state.date) + ' · 오늘 매출·운영·결재를 한 화면에',
     dateNav('exDate', state.date) + '<button class="btn sm" id="exReload">새로고침</button>') +
-    '<div id="exRoot"><div class="empty">불러오는 중…</div></div>';
+    '<div id="exQueue"></div><div id="exAtt"></div>' +
+    '<div id="exRoot"><div class="empty">불러오는 중…</div></div>' +
+    '<div id="exReport"></div><div id="exBrief"></div>';
   bindDateNav('exDate', viewExec);
   var rl = $('#exReload');
   if (rl) rl.onclick = function () { cacheBustAction('exec_home'); viewExec(); toast('새로 불러왔습니다'); };
   swr('exec_home', { date: state.date }, execPaint);
+  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
+  v170ExecLoad();
+  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
+  v170ExecLoad();
+  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
+  v170ExecLoad();
+  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
+  v170ExecLoad();
+  /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 브리핑 */
+  v170ExecLoad();
 }
 
 /* ------------------------------ 1. 타임라인 보드 ------------------------------ */
@@ -880,7 +943,8 @@ function briefCardHtml(d) {
       '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' +
       '<button class="btn sm" id="brAuto">자동 요약 불러오기</button>' +
       '<button class="btn sm" id="brSave">저장</button>' +
-      '<button class="btn sm primary" id="brDone">브리핑 완료</button></div></details>';
+      '<button class="btn sm primary" id="brDone">브리핑 완료</button></div>' +
+      '<div id="brTrain" class="v170-brtrain"></div></details>';
   }
   return h + '</div>';
 }
@@ -908,6 +972,16 @@ function bindBrief(d) {
   };
   if (save) save.onclick = function () { briefSend(body.value, 'save'); };
   if (done) done.onclick = function () { briefSend(body.value, 'complete'); };
+  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
+  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
+  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
+  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
+  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
+  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
+  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
+  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
+  /* v1.7.0 — 브리핑 모달의 오늘의 훈련 지정 */
+  if (typeof v170BriefTrainBind === 'function') v170BriefTrainBind();
   function briefSend(text, op) {
     if (op === 'complete' && !String(text || '').trim()) { toast('브리핑 내용을 입력해 주세요.'); return; }
     api('briefing_save', { date: d.date, body: text, op: op }).then(function (r) {
@@ -4173,6 +4247,8 @@ function viewReport(logId) {
       (d.canApprove ? '<button class="btn magenta" id="rpApprove">승인</button>' : '') +
       '<button class="btn primary" id="rpSend" ' + (r.승인상태 === 'approved' ? '' : 'disabled') + '>발송</button></div></div>';
     $('#view').innerHTML = html;
+    /* v1.7.0 — 보호자 리포트 초안에 오늘의 훈련 블록 */
+    if (typeof v170ReportTrain === 'function') v170ReportTrain(r);
     $$('[data-photo]').forEach(function (inp) {
       inp.onchange = function () {
         var f = inp.files[0]; if (!f) return;
@@ -5423,6 +5499,8 @@ function viewHandover() {
   });
 }
 function hoList(arr) {
+  /* v1.7.0 — 훈련·소지품·가이드 기록은 인수인계 저장소를 공유한다. 접두어 행은 숨긴다. */
+  arr = (arr || []).filter(function (x) { return String(x.메모 || '').indexOf('PK17') !== 0; });
   if (!arr || !arr.length) return '<div class="empty">없음</div>';
   return arr.map(function (x) {
     return '<div class="list-item"><div class="muted" style="width:74px">' + esc((x.시각 || '').substring(5, 16)) + '</div>' +
@@ -8780,6 +8858,7 @@ function viewCapture() {
         '</div>' +
       '</div>' +
       '<div class="capv-tip">영상 최대 <b>15초</b> · <b id="capRatioN">' + esc(CAP.ratio || '4:5') + '</b> 크롭 · 자동 음소거·밝기 보정 · 촬영본은 이 기기에만 보관됩니다</div>' +
+      '<div id="capTrainTip"></div>' +
     '</div></div>';
 
   var sel = document.querySelector('#capDog');
@@ -8804,6 +8883,7 @@ function viewCapture() {
   var file = document.querySelector('#capFile'); if (file) file.onchange = capFilePick;
   var recent = document.querySelector('#capRecent'); if (recent) recent.onclick = function () { location.hash = '#/capture/drafts'; };
   capBindSlots();
+  if (typeof v170CapTrainBind === 'function') v170CapTrainBind();
   capBindRatios();
   capBindModes();
   capGuidePaint();
@@ -9153,7 +9233,7 @@ function capEdit(id) {
   if (!d) { toast('촬영본을 찾지 못했습니다.'); return; }
   var url = '';
   try { url = URL.createObjectURL(d.blob); } catch (e) { }
-  var ed = d.edit || { start: 0, end: 15, mute: true, crop: '4:5', bright: 1.05 };
+  var ed = d.edit || { start: 0, end: 15, mute: true, crop: '4:5', bright: 1.05, bgmOn: false, bgm: 'sunny' };
   var dur = Math.max(0.5, Math.min(15, d.dur || 15));
   var isVid = d.kind === 'video';
   var crop = ed.crop || '4:5';
@@ -9170,7 +9250,7 @@ function capEdit(id) {
       '<label class="ce-f"><span class="ce-l">시작</span><input type="range" id="ceStart" min="0" max="' + dur + '" step="0.1" value="' + (ed.start || 0) + '"><b class="ce-v" id="ceStartV">' + capSecStr(ed.start || 0) + '</b></label>' +
       '<label class="ce-f"><span class="ce-l">끝</span><input type="range" id="ceEnd" min="0.5" max="' + dur + '" step="0.1" value="' + end0 + '"><b class="ce-v" id="ceEndV">' + capSecStr(end0) + '</b></label>' +
       '<label class="ce-sw"><input type="checkbox" id="ceMute"' + (ed.mute ? ' checked' : '') + '><i></i><span>음소거 <small class="muted">(기본 켜짐)</small></span></label>'
-      : '') +
+      : '') + (isVid ? capBgmHtml(ed) : '') + (isVid ? capBgmHtml(ed) : '') + (isVid ? capBgmHtml(ed) : '') + (isVid ? capBgmHtml(ed) : '') + (isVid ? capBgmHtml(ed) : '') +
     '<div class="ce-sec">크롭 비율</div>' +
     '<div class="ce-seg" id="ceCropBtns">' +
     ['9:16', '4:5', '1:1', '16:9', '원본'].map(function (r) {
@@ -9211,10 +9291,22 @@ function capEdit(id) {
       if (bd) bd.textContent = (isVid ? '영상 ' + Math.round(dur) + '초' : '사진') + ' · ' + r;
     };
   });
+  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
+  capBgmBind(isVid);
+  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
+  capBgmBind(isVid);
+  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
+  capBgmBind(isVid);
+  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
+  capBgmBind(isVid);
+  /* v1.7.0 — 공식 BGM 선택·미리듣기 */
+  capBgmBind(isVid);
   function readEdit() {
     return {
       start: st ? Number(st.value) : 0, end: en ? Number(en.value) : 0,
       mute: document.querySelector('#ceMute') ? document.querySelector('#ceMute').checked : true,
+      bgmOn: !!(document.querySelector('#ceBgm') && document.querySelector('#ceBgm').checked),
+      bgm: capBgmPick(),
       crop: document.querySelector('#ceCrop').value, bright: Number(document.querySelector('#ceBright').value)
     };
   }
@@ -9286,16 +9378,13 @@ function capExport(d, cb) {
       var stream = cv.captureStream ? cv.captureStream(30) : null;
       if (!stream) { resolve(d.blob); return; }
       var out = new MediaStream(stream.getVideoTracks());
+      var bgmGraph = null;
       try {
-        if (!d.edit.mute) {
-          /* 원본 오디오 트랙을 그대로 붙인다(음소거 OFF). */
-          var AC = window.AudioContext || window.webkitAudioContext;
-          if (AC) {
-            var ac = new AC();
-            var srcNode = ac.createMediaElementSource(vid);
-            var dest = ac.createMediaStreamDestination();
-            srcNode.connect(dest);
-            var at = dest.stream.getAudioTracks()[0];
+        /* v1.7.0 — BGM 포함이면 원본 소리(음소거 OFF)와 함께 한 스트림으로 믹싱한다. */
+        if (d.edit.bgmOn || !d.edit.mute) {
+          bgmGraph = capBgmExportGraph(vid, d.edit);
+          if (bgmGraph && bgmGraph.stream) {
+            var at = bgmGraph.stream.getAudioTracks()[0];
             if (at) out.addTrack(at);
           }
         }
@@ -9305,7 +9394,10 @@ function capExport(d, cb) {
       catch (e2) { try { rec = new MediaRecorder(out); } catch (e3) { resolve(d.blob); return; } }
       var chunks = [];
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
-      rec.onstop = function () { resolve(new Blob(chunks, { type: 'video/webm' })); };
+      rec.onstop = function () {
+        try { if (bgmGraph && bgmGraph.close) bgmGraph.close(); } catch (eB) { }
+        resolve(new Blob(chunks, { type: 'video/webm' }));
+      };
       vid.currentTime = start;
       vid.onseeked = function () {
         vid.play();
@@ -11013,6 +11105,7 @@ function schPaint() {
       return '<span class="chk"><b>' + esc(k) + '</b> ' + esc(byRole[k].join('·')) + '</span>';
     }).join('');
     html += '<div class="sch-chalk-day' + (day === todayStr() ? ' today' : '') + '"><div class="d">' + esc(label) + '</div>' +
+      v170SchThemeHtml(day) +
       (body || '<span class="muted small">칠판 미배정</span>') + '</div>';
   });
   html += '</div>';
@@ -11049,6 +11142,7 @@ function schPaint() {
   }
   $('#schBody').outerHTML = '<div id="schBody">' + html + '</div>';
   schBind();
+  v170SchThemeBind();
   schDirtyCount();
 }
 
@@ -11538,3 +11632,2031 @@ routes.push([/^#\/pickdrop\?/, function () {
     : t === 'spacepet' || t === 'wooro' ? '#/pickdrop/spacepet' : '#/pickdrop');
 }, 'pickdrop']);
 
+
+
+
+
+
+
+
+
+
+/* ===== v1.7.0 BEGIN ===== */
+/* ============================================================================
+ * v1.7.0 — 오늘의 훈련 지정 · 등원견 소지품 인수인계 (공용 저장소)
+ * 저장 위치: 케어일지(kind=handover) 를 날짜·탭으로 나눠 쓰는 인수인계 기록.
+ *   탭 '훈련'   : PK17|{"kind":"train_theme"|"train", ...}
+ *   탭 '소지품' : PK17B|{"kind":"belong","stage":"픽업"|"드랍", ...}
+ * 팀장·경영지원이 쓰고 크루·메디컬이 같은 날짜를 읽는다(서버 변경 없이 동작).
+ * ========================================================================== */
+
+var V170_PRE = 'PK17|';
+var V170_PRE_B = 'PK17B|';
+/* 서버 apiHandover 는 병원/케어/이월 3탭만 배열을 만든다 — 그 안에 접두어로 구분해 담는다.
+ * (훈련·테마·가이드 → '이월', 소지품 → '케어') 인수인계 화면은 접두어 행을 숨긴다. */
+var V170_TRAIN_TAB = '이월';
+var V170_BELONG_TAB = '케어';
+
+var V170_TRAIN_ITEMS = ['하우스 적응', '리드줄 산책', '사회화·인사', '앉아/기다려', '매너/짖음 완화', '노즈워크', '집중력·기다려', '놀이·터그'];
+var V170_TRAIN_THEMES = ['기초예절', '리드줄 산책', '하우스 적응', '사회화·인사', '집중력/기다려', '놀이·터그'];
+
+var V170_HANDOVER = {};
+
+function v170Num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+
+/** 날짜 1일치 인수인계 묶음(훈련·소지품 포함) — 한 번 받아 두고 재사용. */
+function v170Handover(date, cb) {
+  var key = date || state.date;
+  if (V170_HANDOVER[key]) { if (cb) cb(V170_HANDOVER[key]); return Promise.resolve(V170_HANDOVER[key]); }
+  return apiOnce('handover', { date: key }).then(function (d) {
+    if (!d) return null;
+    V170_HANDOVER[key] = d;
+    if (cb) cb(d);
+    return d;
+  }).catch(function () { return null; });
+}
+function v170BustHandover(date) {
+  try { delete V170_HANDOVER[date || state.date]; } catch (e) { }
+  try { cacheBustAction('handover'); } catch (e2) { }
+}
+function v170RowsOf(d, tab) { return (d && d.tabs && d.tabs[tab]) || []; }
+
+function v170ParseMemo(memo, pre) {
+  var s = String(memo || '');
+  if (s.indexOf(pre) !== 0) return null;
+  try { return JSON.parse(s.substring(pre.length)); } catch (e) { return null; }
+}
+
+/** 오늘의 훈련 — 경영지원 주간 테마(theme) + 팀장 지정(plan). */
+function v170TrainOf(d) {
+  var rows = v170RowsOf(d, V170_TRAIN_TAB), plan = null, theme = null;
+  var planAt = '', themeAt = '';
+  rows.forEach(function (r) {
+    var o = v170ParseMemo(r.메모, V170_PRE);
+    if (!o) return;
+    var at = String(r.시각 || o.at || '');
+    if (o.kind === 'train_theme') { if (!theme || at >= themeAt) { theme = o; themeAt = at; } }
+    if (o.kind === 'train') { if (!plan || at >= planAt) { plan = o; planAt = at; } }
+  });
+  return { plan: plan, theme: theme };
+}
+
+/** 아이 1마리의 오늘 훈련 항목 — 개별 지정이 있으면 그것, 없으면 공통. */
+function v170TrainFor(plan, dogId, dogName) {
+  if (!plan) return [];
+  var per = plan.perDog || {};
+  var hit = per[dogId] || (dogName ? per[dogName] : null);
+  if (hit && hit.length) return hit;
+  return (plan.items || []).slice();
+}
+function v170TrainNames(plan, theme) {
+  if (!plan) return theme ? [theme.theme] : [];
+  var out = (plan.items || []).slice();
+  if ((plan.theme || '') && out.indexOf(plan.theme) < 0) out.unshift(plan.theme);
+  return out;
+}
+
+/** 오늘의 훈련 저장 — 팀장·경영지원. */
+function v170TrainSave(plan, date) {
+  var day = date || state.date;
+  var payload = {
+    kind: 'train', at: new Date().toISOString(),
+    items: plan.items || [], theme: plan.theme || '',
+    trainer: plan.trainer || '', memo: plan.memo || '', perDog: plan.perDog || {},
+    작성: (state.user && state.user.이름) || ''
+  };
+  return api('handover_save', { date: day, tab: V170_TRAIN_TAB, memo: V170_PRE + JSON.stringify(payload) })
+    .then(function (r) { v170BustHandover(day); return payload; });
+}
+
+/** 경영지원 주간 훈련 테마 저장(#/schedule 날짜별). */
+function v170ThemeSave(date, theme) {
+  var payload = { kind: 'train_theme', theme: theme || '', at: new Date().toISOString(), 작성: (state.user && state.user.이름) || '' };
+  return api('handover_save', { date: date, tab: V170_TRAIN_TAB, memo: V170_PRE + JSON.stringify(payload) })
+    .then(function (r) { v170BustHandover(date); return payload; });
+}
+
+/** 아이 목록 — 오늘 등원견(admit) 우선, 없으면 보드 블록에서 만든다. */
+function v170TodayDogs(admit, board) {
+  var out = [], seen = {};
+  ((admit && admit.dogs) || []).forEach(function (x) {
+    if (x.등원 !== 'Y') return;
+    if (seen[x.dog_id]) return;
+    seen[x.dog_id] = 1;
+    out.push({ dog_id: x.dog_id, 이름: x.이름, 견종: x.견종, 사진URL: x.사진URL, 사업부: x.사업부,
+      담당: x.담당, 담당staff_id: x.담당staff_id, 담당팀: x.담당팀, 예정등원: x.예정등원, 투약: !!x.투약,
+      등하원방법: x.등하원방법 || x.등원방법 || '', 상태: x.상태값 || '' });
+  });
+  ((board && board.blocks) || []).forEach(function (b) {
+    if (!b.dog_id || seen[b.dog_id]) return;
+    seen[b.dog_id] = 1;
+    out.push({ dog_id: b.dog_id, 이름: b.dog || b.dog_id, 견종: b.견종, 사진URL: b.사진URL,
+      사업부: '', 담당: '', staff_id: b.staff_id, 투약: !!b.투약, 예정등원: b.start || '' });
+  });
+  return out;
+}
+
+/* ---------------- 훈련 지정 UI (팀장 홈 · 브리핑 카드 공용) ---------------- */
+
+function v170TrainState(date) {
+  if (!V170_TRAIN_ST || V170_TRAIN_ST.date !== date) {
+    V170_TRAIN_ST = { date: date, plan: null, theme: null, data: null, dogs: [] };
+  }
+  return V170_TRAIN_ST;
+}
+var V170_TRAIN_ST = null;
+
+function v170TrainLoad(date) {
+  var st = v170TrainState(date);
+  return v170Handover(date).then(function (d) {
+    var t = v170TrainOf(d);
+    st.data = d;
+    st.theme = t.theme;
+    st.plan = t.plan || { kind: 'train', items: [], theme: (t.theme && t.theme.theme) || '', trainer: '', perDog: {}, memo: '' };
+    if (!st.plan.theme && t.theme) st.plan.theme = t.theme.theme;
+    return st;
+  });
+}
+
+function v170TrainCardHtml(st, opts) {
+  opts = opts || {};
+  var plan = st.plan || {};
+  var theme = (st.theme && st.theme.theme) || '';
+  var items = plan.items || [];
+  var h = '<div class="card v170-train" data-train="' + esc(opts.key || 'main') + '">' +
+    '<div class="card-t"><span class="dot" style="background:#E51B54"></span>오늘의 훈련 지정' +
+    '<span class="chip ' + (items.length || theme ? 'ok' : 'warn') + '" style="margin-left:auto">' +
+    (items.length ? items.length + '개 항목' : (theme ? '테마만' : '미지정')) + '</span></div>' +
+    (theme ? '<div class="v170-theme">🎯 주간 테마 <b>' + esc(theme) + '</b>' +
+      (plan.theme && plan.theme !== theme ? ' · 오늘 <b>' + esc(plan.theme) + '</b>' : '') + '</div>'
+           : '<div class="muted small">경영지원이 주간 훈련 테마를 지정하면 기본값으로 자동 로드됩니다.</div>') +
+    '<div class="v170-chips" data-train-items="1">' +
+    V170_TRAIN_ITEMS.map(function (x) {
+      var on = items.indexOf(x) >= 0;
+      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-ti="' + esc(x) + '">' + esc(x) + '</button>';
+    }).join('') + '</div>' +
+    '<div class="row v170-train-row">' +
+    '<label class="f" style="flex:1;margin:0"><span class="l">담당 훈련사</span>' +
+    '<input type="text" data-train-trainer="1" value="' + esc(plan.trainer || '') + '" placeholder="예: 진인후 · 미지정이면 비워 두세요"></label>' +
+    '<label class="f" style="flex:1;margin:0"><span class="l">오늘 테마</span>' +
+    '<input type="text" data-train-theme="1" value="' + esc(plan.theme || '') + '" placeholder="주간 테마 그대로"></label></div>' +
+    '<label class="f"><span class="l">브리핑 메모(선택)</span>' +
+    '<input type="text" data-train-memo="1" value="' + esc(plan.memo || '') + '" placeholder="예: 1시 이후 실내 훈련, 간식 사용"></label>';
+
+  var dogs = st.dogs || [];
+  if (opts.dogs !== false && dogs.length) {
+    h += '<div class="v170-train-dogs"><div class="v170-sub">아이별 지정 <span class="muted small">(비우면 공통 항목 적용)</span></div>' +
+      dogs.map(function (d) {
+        var mine = v170TrainFor(plan, d.dog_id, d.이름);
+        var custom = (plan.perDog || {})[d.dog_id];
+        return '<div class="v170-train-dog"><b>' + esc(d.이름) + '</b>' +
+          '<div class="v170-chips sm">' + (custom && custom.length
+            ? custom.map(function (x) { return '<span class="chip mini pink">' + esc(x) + '</span>'; }).join('')
+            : '<span class="muted small">공통 ' + esc(mine.join('·') || '없음') + '</span>') + '</div>' +
+          '<button type="button" class="btn sm" data-train-dog="' + esc(d.dog_id) + '">지정</button></div>';
+      }).join('') + '</div>';
+  }
+  h += '<div class="row" style="justify-content:flex-end;margin-top:8px">' +
+    '<button class="btn sm primary" data-train-save="1">오늘의 훈련 저장</button></div></div>';
+  return h;
+}
+
+function v170TrainBind(root, st, rerender) {
+  if (!root || !st) return;
+  var plan = st.plan || (st.plan = { items: [], perDog: {} });
+  plan.perDog = plan.perDog || {};
+  function repaint() {
+    if (typeof rerender === 'function') rerender();
+    else {
+      var box = root;
+      if (box) box.innerHTML = v170TrainCardHtml(st, { key: box.getAttribute('data-train') || 'main' }) +
+        v170GuideHtml((st.plan.items || []).concat(st.plan.theme ? [st.plan.theme] : []), 'repaint');
+      v170TrainBind(box, st, rerender);
+      v170GuideBind(box);
+    }
+  }
+  $$('[data-ti]', root).forEach(function (b) {
+    b.onclick = function () {
+      var v = b.getAttribute('data-ti');
+      var i = plan.items.indexOf(v);
+      if (i >= 0) plan.items.splice(i, 1); else plan.items.push(v);
+      b.classList.toggle('on', i < 0);
+      b.classList.add('dirty');
+    };
+  });
+  var tr = $('[data-train-trainer]', root); if (tr) tr.onchange = function () { plan.trainer = this.value.trim(); };
+  var th = $('[data-train-theme]', root); if (th) th.onchange = function () { plan.theme = this.value.trim(); };
+  var mm = $('[data-train-memo]', root); if (mm) mm.onchange = function () { plan.memo = this.value.trim(); };
+  $$('[data-train-dog]', root).forEach(function (b) {
+    b.onclick = function () { v170TrainDogModal(st, b.getAttribute('data-train-dog'), repaint); };
+  });
+  var sv = $('[data-train-save]', root);
+  if (sv) sv.onclick = function () {
+    sv.disabled = true; sv.textContent = '저장 중…';
+    v170TrainSave(plan, st.date).then(function () {
+      toast('오늘의 훈련을 저장했습니다 · 크루 홈·촬영 가이드에 바로 반영');
+      if (typeof rerender === 'function') rerender();
+      else { sv.disabled = false; sv.textContent = '오늘의 훈련 저장'; }
+    }).catch(function (e) {
+      sv.disabled = false; sv.textContent = '오늘의 훈련 저장';
+      toast((e && e.message) || '저장 실패');
+    });
+  };
+}
+
+function v170TrainDogModal(st, dogId, done) {
+  var plan = st.plan || {};
+  plan.perDog = plan.perDog || {};
+  var dog = null;
+  (st.dogs || []).forEach(function (x) { if (x.dog_id === dogId) dog = x; });
+  var cur = (plan.perDog[dogId] || []).slice();
+  var h = '<h3>' + esc((dog && dog.이름) || dogId) + ' · 오늘의 훈련</h3>' +
+    '<div class="muted small">아이에게 맞는 항목만 고르세요. 비우면 공통 항목이 적용됩니다.</div>' +
+    '<div class="v170-chips" id="tdChips">' +
+    V170_TRAIN_ITEMS.concat(cur.filter(function (x) { return V170_TRAIN_ITEMS.indexOf(x) < 0; })).map(function (x) {
+      return '<button type="button" class="chip' + (cur.indexOf(x) >= 0 ? ' on' : '') + '" data-td="' + esc(x) + '">' + esc(x) + '</button>';
+    }).join('') + '</div>' +
+    '<label class="f"><span class="l">직접 입력</span><input type="text" id="tdFree" placeholder="예: 계단 오르내리기"></label>' +
+    '<div class="foot"><button class="btn" id="tdClear">공통으로</button><button class="btn primary" id="tdOk">저장</button></div>';
+  modal(h);
+  var sel = cur.slice();
+  $$('#tdChips [data-td]').forEach(function (b) {
+    b.onclick = function () {
+      var v = b.getAttribute('data-td'), i = sel.indexOf(v);
+      if (i >= 0) sel.splice(i, 1); else sel.push(v);
+      b.classList.toggle('on', i < 0);
+    };
+  });
+  $('#tdClear').onclick = function () { delete plan.perDog[dogId]; closeModal(); if (done) done(); };
+  $('#tdOk').onclick = function () {
+    var free = ($('#tdFree').value || '').trim();
+    if (free) sel.push(free);
+    if (sel.length) plan.perDog[dogId] = sel; else delete plan.perDog[dogId];
+    closeModal(); if (done) done();
+  };
+}
+
+/** 브리핑 본문에 붙일 훈련 한 줄. */
+function v170TrainBriefLine(st) {
+  var plan = st && st.plan;
+  if (!plan) return '';
+  var nm = v170TrainNames(plan, st.theme);
+  if (!nm.length && !plan.trainer) return '';
+  var out = '■ 오늘의 훈련';
+  if (nm.length) out += ': ' + nm.join(' · ');
+  if (plan.trainer) out += ' (담당 ' + plan.trainer + ')';
+  var per = plan.perDog || {}, extra = [];
+  for (var k in per) {
+    if (!per.hasOwnProperty(k) || !per[k].length) continue;
+    var dog = null;
+    (st.dogs || []).forEach(function (x) { if (x.dog_id === k || x.이름 === k) dog = x; });
+    extra.push((dog ? dog.이름 : k) + ' ' + per[k].join('·'));
+  }
+  if (extra.length) out += '\n  ' + extra.join(', ');
+  if (plan.memo) out += '\n  ' + plan.memo;
+  return out;
+}
+
+/* ---------------- 등원견 소지품 ---------------- */
+
+var V170_BELONG_ITEMS = [
+  { k: '약', icon: '💊' },
+  { k: '용품/사료', icon: '🎒' },
+  { k: '멍바디노트', icon: '📒' }
+];
+
+/** 날짜·아이별 소지품 기록(픽업/드랍). */
+function v170BelongOf(d, dogId, dogName) {
+  var rows = v170RowsOf(d, V170_BELONG_TAB), out = { 픽업: null, 드랍: null };
+  rows.forEach(function (r) {
+    var o = v170ParseMemo(r.메모, V170_PRE_B);
+    if (!o || o.kind !== 'belong') return;
+    if (o.dog_id !== dogId && (!dogName || o.dog !== dogName)) return;
+    if (!out[o.stage]) out[o.stage] = o;
+  });
+  return out;
+}
+
+function v170BelongSave(date, stage, dog, rec) {
+  var payload = {
+    kind: 'belong', stage: stage, at: new Date().toISOString(),
+    dog_id: dog.dog_id || '', dog: dog.이름 || dog.dog || '', items: rec.items || [],
+    memo: rec.memo || '', stop: rec.stop || '', 작성: (state.user && state.user.이름) || ''
+  };
+  return api('handover_save', { date: date, tab: V170_BELONG_TAB, memo: V170_PRE_B + JSON.stringify(payload) })
+    .then(function () { v170BustHandover(date); return payload; });
+}
+
+/** 소지품 칩 묶음(읽기 전용 표시용). */
+function v170BelongChips(rec, cls) {
+  if (!rec || !(rec.items || []).length) return '';
+  return (rec.items || []).map(function (x) {
+    var it = null;
+    V170_BELONG_ITEMS.forEach(function (b) { if (b.k === x) it = b; });
+    return '<span class="chip mini ' + (cls || '') + '">' + (it ? it.icon + ' ' : '') + esc(x) + '</span>';
+  }).join('');
+}
+
+/* 소지품 체크 상자 — 픽업/드랍 모달에서 쓴다. */
+var V170_BEL = { stage: '', dog: null, items: [], memo: '', pick: null };
+
+function v170BelongBox(stage, dog, opt) {
+  opt = opt || {};
+  V170_BEL.stage = stage;
+  V170_BEL.dog = dog;
+  V170_BEL.memo = '';
+  V170_BEL.pick = opt.pick || null;
+  var base = [];
+  if (stage === '드랍') base = (opt.pick && opt.pick.items) || [];
+  else if (dog && dog.투약) base = ['약'];
+  V170_BEL.items = base.slice();
+  var title = stage === '드랍' ? '🎒 소지품 인계 확인' : '🎒 소지품 수령';
+  var hint = stage === '드랍'
+    ? (base.length ? '픽업 때 받은 소지품입니다. 보호자에게 모두 인계하고 체크하세요.' : '픽업 기록이 없습니다. 실제 인계한 소지품을 체크하세요.')
+    : '아이에게서 받은 소지품을 체크하세요. (약·용품·멍바디노트)';
+  var h = '<div class="v170-bel" id="pdBelong">' +
+    '<div class="v170-bel-h">' + title + '<span class="muted small" data-bel-count="1"></span></div>' +
+    '<div class="muted small" style="margin-bottom:6px">' + esc(hint) + '</div>' +
+    '<div class="v170-chips" data-bel-chips="1">' +
+    V170_BELONG_ITEMS.map(function (b) {
+      return '<button type="button" class="chip' + (base.indexOf(b.k) >= 0 ? ' on' : '') + '" data-bel="' + esc(b.k) + '">' +
+        b.icon + ' ' + esc(b.k) + '</button>';
+    }).join('') + '</div>' +
+    '<div class="row" style="gap:6px;margin-top:6px">' +
+    '<input type="text" data-bel-memo="1" placeholder="기타 (하네스, 여벌패드 등)" style="flex:1">' +
+    '<button type="button" class="btn sm" data-bel-add="1">추가</button></div>' +
+    '<div class="v170-bel-warn" data-bel-warn="1" hidden>픽업 때 받은 소지품을 모두 인계 체크해야 완료할 수 있습니다.</div>' +
+    '</div>';
+  return h;
+}
+
+function v170BelongBind(root, stage, dog, opt) {
+  if (!root) return;
+  opt = opt || {};
+  var items = V170_BEL.items;
+  var base = (stage === '드랍' ? ((opt.pick && opt.pick.items) || []) : []).slice();
+  function refresh() {
+    var cnt = $('[data-bel-count]', root);
+    if (cnt) cnt.textContent = items.length ? ' · ' + items.length + '개' : ' · 없음';
+    var warn = $('[data-bel-warn]', root);
+    var missing = stage === '드랍' ? base.filter(function (x) { return items.indexOf(x) < 0; }) : [];
+    if (warn) warn.hidden = !missing.length;
+    var hint = $('[data-bel-hint]', root);
+    if (hint) hint.textContent = missing.length ? '미확인: ' + missing.join(', ') : '';
+    if (typeof opt.onChange === 'function') opt.onChange(v170BelongOk(stage, base));
+  }
+  $$('[data-bel]', root).forEach(function (b) {
+    b.onclick = function () {
+      var v = b.getAttribute('data-bel'), i = items.indexOf(v);
+      if (i >= 0) items.splice(i, 1); else items.push(v);
+      b.classList.toggle('on', i < 0);
+      refresh();
+    };
+  });
+  var add = $('[data-bel-add]', root);
+  if (add) add.onclick = function () {
+    var inp = $('[data-bel-memo]', root), v = (inp && inp.value || '').trim();
+    if (!v) return;
+    if (items.indexOf(v) < 0) items.push(v);
+    V170_BEL.memo = (V170_BEL.memo ? V170_BEL.memo + ', ' : '') + v;
+    var chips = $('[data-bel-chips]', root);
+    if (chips) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip on'; b.setAttribute('data-bel', v);
+      b.textContent = v;
+      b.onclick = function () {
+        var i = items.indexOf(v); if (i >= 0) items.splice(i, 1);
+        b.classList.toggle('on', i >= 0); refresh();
+      };
+      chips.appendChild(b);
+    }
+    if (inp) inp.value = '';
+    refresh();
+  };
+  refresh();
+}
+
+function v170BelongOk(stage, base) {
+  if (!V170_BEL || !V170_BEL.items) return true;
+  if (stage !== '드랍') return true;
+  if (!base || !base.length) return true;
+  for (var i = 0; i < base.length; i++) if (V170_BEL.items.indexOf(base[i]) < 0) return false;
+  return true;
+}
+
+/* ---------------- 훈련 시뮬레이션 학습 카드 ----------------
+ * 항목마다 ① 준비 → ② 유도/보상 → ③ 주의(스트레스 신호) → ④ 15초 촬영 팁 + 확인 퀴즈.
+ * 눌러서 단계를 체크하며 익히고, 크루는 촬영 전에 한 번 훑는다. */
+var V170_TRAIN_GUIDE = {
+  '하우스 적응': {
+    emoji: '🏠', goal: '켄넬·하우스를 스스로 들어가 편안히 쉬는 습관',
+    steps: ['하우스 문을 열고 간식을 안쪽에 던져 넣어 스스로 들어오게 한다', '들어가면 3초 뒤 칭찬 + 간식, 나오면 조용히 무반응', '문을 5초만 닫고 바로 열어 준다 — 울면 시간을 줄인다', '마지막엔 하우스 안에서 껌·노즈워크로 5분 조용히 쉬게 한다'],
+    tip: '문 닫힌 화면보다 들어가서 기다리는 모습을 찍어 주세요',
+    watch: '침 흘림·하품·핥기 반복은 긴장 신호입니다. 시간을 줄이세요.',
+    quiz: { q: '하우스 문을 닫았더니 5초 만에 낑낑거립니다. 어떻게 할까요?', a: ['바로 문을 열고 3초로 시간을 줄인다', '울음을 멈출 때까지 기다린다', '문을 더 오래 닫아 적응시킨다'], ok: 0,
+      why: '낑낑거림은 불편 신호입니다. 성공 경험을 짧게 만들어 다시 늘립니다.' }
+  },
+  '리드줄 산책': {
+    emoji: '🦮', goal: '당기지 않고 사람 옆에서 걷기',
+    steps: ['하네스·리드줄을 긍정적으로 채워 준다(입에 대면 간식)', '한 걸음 걷고 멈춤 — 줄이 팽팽해지면 멈추고 느슨해지면 칭찬', '5걸음·10걸음 성공마다 간식, 방향을 자주 바꿔 나를 본다', '마지막 1분은 노즈워크로 냄새 맡게 해 마무리'],
+    tip: '줄이 느슨하게 처진 순간의 옆모습과 걷는 앞모습 3초',
+    watch: '목줄을 당겨 기침하거나 뒷걸음치면 코스·속도를 줄이세요.',
+    quiz: { q: '산책 중 줄을 세게 당기며 앞으로 달립니다.', a: ['줄이 느슨해질 때까지 제자리에서 멈춘다', '같이 빨리 걸어 준다', '줄을 짧게 당겨 통제한다'], ok: 0,
+      why: '당기면 멈춤이 가장 일관된 학습입니다. 당김=정지, 느슨함=진행.' }
+  },
+  '사회화·인사': {
+    emoji: '🤝', goal: '사람·소리·환경에 과하게 놀라지 않기',
+    steps: ['조용한 공간에서 시작 — 새 소리(문·청소기)를 아주 작게 들려준다', '소리와 간식을 페어링, 반응이 없으면 조금씩 키운다', '낯선 사람은 눈을 피하고 옆으로 접근, 간식을 바닥에 던져 준다', '성공하면 1~2분 쉬고 끝낸다 — 몰아서 하지 않는다'],
+    tip: '새 환경을 살짝 경계하지만 간식을 먹는 장면이 좋은 증거입니다',
+    watch: '움찔·몸 낮춤·짖음이 나오면 거리와 소리를 절반으로.',
+    quiz: { q: '낯선 사람이 다가오자 몸을 낮추고 짖습니다.', a: ['거리를 넓히고 간식을 바닥에 던져 준다', '안아서 달랜다', '인사를 마저 시킨다'], ok: 0,
+      why: '거리 확보가 먼저입니다. 간식을 바닥에 던지면 시선이 내려가 진정됩니다.' }
+  },
+  '앉아/기다려': {
+    emoji: '🖐️', goal: '한 번의 신호로 앉고 5초 기다리기',
+    steps: ['간식을 코끝에 대고 위로 올려 엉덩이가 내려가면 즉시 칭찬', '손바닥 신호를 붙이고 간격을 1초 → 3초 → 5초로 늘린다', '한 발 물러나 같은 신호, 성공하면 시야에서 살짝 벗어난다', '놀이 중간에도 한 번씩 — 앉아 · 기다려 · 풀려'],
+    tip: '기다려 유지 3초와 풀려 신호에 달려오는 장면',
+    watch: '3초를 못 버티면 1초로 되돌리세요. 실패가 반복되면 학습이 흐려집니다.',
+    quiz: { q: '기다려 5초 중 3초에 일어납니다.', a: ['4초 성공으로 기준을 낮춰 다시 성공시킨다', '다시 처음부터 5초를 요구한다', '일어나도 그냥 넘어간다'], ok: 0,
+      why: '성공률 80%를 유지하며 시간을 늘리는 것이 핵심입니다.' }
+  },
+  '매너/짖음 완화': {
+    emoji: '🤫', goal: '자극에 짖지 않고 다른 행동으로 돌리기',
+    steps: ['짖음이 시작되기 전 거리에서 간식 찾기(노즈터치)를 시킨다', '자극이 지나가는 동안 눈 마주치기에 간식 — 조용함을 보상', '짖으면 무반응으로 시선을 거두고 3초 뒤 다시 시도', '성공을 3번 채우면 그 자리를 떠나 쉬게 한다'],
+    tip: '자극이 지나가도 사람에게 시선을 두는 5초가 핵심 장면',
+    watch: '몸이 굳고 시선이 고정되면 이미 한계 근처입니다. 더 멀리 이동하세요.',
+    quiz: { q: '복도 소리에 짖기 시작했습니다.', a: ['말없이 자리에서 멀어져 진정시킨 뒤 다시 연습', '크게 안돼! 라고 제지한다', '간식을 줘서 달랜다'], ok: 0,
+      why: '짖는 순간의 간식은 짖음을 보상합니다. 거리 조절이 먼저입니다.' }
+  },
+  '노즈워크': {
+    emoji: '👃', goal: '냄새 찾기로 두뇌 에너지 풀기',
+    steps: ['간식 3개를 발밑에 흩뿌려 찾게 한다(코 사용 확인)', '여러 개를 상자·수건에 숨겨 난이도를 올린다', '찾으면 칭찬만, 도와주지 않는다 — 스스로 성공하게', '마지막은 쉬운 한 개로 끝내 성공감을 남긴다'],
+    tip: '코를 땅에 대고 집중하는 모습, 찾은 순간의 표정',
+    watch: '포기하고 쳐다보면 난이도를 한 단계 낮춰 성공시켜 주세요.',
+    quiz: { q: '수건에 숨긴 간식을 못 찾고 사람을 봅니다.', a: ['조금 보이게 다시 숨겨 성공 경험을 준다', '대신 꺼내 준다', '더 어렵게 숨긴다'], ok: 0,
+      why: '스스로 찾은 경험이 노즈워크의 핵심입니다. 난이도를 낮춰 성공을 만드세요.' }
+  },
+  '집중력·기다려': {
+    emoji: '🎯', goal: '산만한 환경에서도 5초 집중 유지',
+    steps: ['조용한 방에서 이름 부르기 → 눈 마주치면 간식', '간식을 손에 쥐고 기다려 — 3초 뒤 손을 열어 준다', '옆에서 소리·장난감 자극을 주고도 시선 유지에 보상', '마지막엔 놀이로 마무리 — 집중 후 보상이 놀이라는 걸 알려 준다'],
+    tip: '간식을 손에 쥐고도 아이가 손이 아니라 눈을 보는 3초',
+    watch: '자극에 계속 반응하면 환경을 단순하게(방 하나, 장난감 치우기) 먼저.',
+    quiz: { q: '간식을 쥔 손만 계속 봅니다.', a: ['간식을 손등에 숨기고 눈을 볼 때만 손을 연다', '바로 간식을 준다', '소리를 크게 낸다'], ok: 0,
+      why: '손을 여는 것이 보상이 되면 눈 마주치기가 학습됩니다.' }
+  },
+  '놀이·터그': {
+    emoji: '🪢', goal: '놀이 규칙(시작·중단) 지키기',
+    steps: ['터그를 살짝 흔들어 흥미를 확인하고 시작 신호를 정한다', '30초 놀고 풀려 — 손을 멈추고 간식으로 교환', '교환이 되면 다시 시작 — 물고 버티기 대신 내려놓기 학습', '마지막은 조용한 놀이(노즈워크)로 진정시킨다'],
+    tip: '놀이 중 환한 표정과 풀려에 물건을 내려놓는 장면',
+    watch: '이빨이 살짝 스치면 바로 중단 — 흥분이 과하면 쉬는 시간을 먼저.',
+    quiz: { q: '풀려 신호에도 터그를 놓지 않습니다.', a: ['다른 간식을 코앞에 제시해 교환하고 칭찬', '힘으로 빼앗는다', '그냥 놓아둔다'], ok: 0,
+      why: '교환 학습이 우선입니다. 빼앗으면 물고 버티는 습관이 강해집니다.' }
+  }
+};
+
+function v170GuideOf(item) {
+  if (!item) return null;
+  if (V170_TRAIN_GUIDE[item]) return V170_TRAIN_GUIDE[item];
+  var keys = Object.keys(V170_TRAIN_GUIDE);
+  for (var i = 0; i < keys.length; i++) {
+    if (item.indexOf(keys[i]) >= 0 || keys[i].indexOf(item) >= 0) return V170_TRAIN_GUIDE[keys[i]];
+  }
+  return null;
+}
+
+/** 시뮬레이션 학습 카드 — 접었다 펴고, 단계를 눌러 체크하며 익힌다. */
+function v170GuideHtml(items, key) {
+  var list = [], seen = {};
+  (items || []).forEach(function (x) {
+    var g = v170GuideOf(x);
+    if (!g || seen[x]) return;
+    seen[x] = 1;
+    list.push({ name: x, g: g });
+  });
+  if (!list.length) return '';
+  var h = '<div class="v170-guide" data-guide="' + esc(key || 'g') + '">' +
+    '<details><summary>🎓 오늘 훈련 시뮬레이션 <span class="muted small">' + esc(list.map(function (x) { return x.name; }).join(' · ')) + '</span></summary>';
+  list.forEach(function (x, gi) {
+    var g = x.g;
+    h += '<div class="v170-g-card" data-gi="' + gi + '">' +
+      '<div class="v170-g-h">' + g.emoji + ' <b>' + esc(x.name) + '</b><span class="muted small">' + esc(g.goal) + '</span></div>' +
+      '<div class="v170-g-steps">' + g.steps.map(function (s, si) {
+        return '<button type="button" class="v170-g-step" data-gs="' + gi + '|' + si + '"><i>' + (si + 1) + '</i>' + esc(s) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="v170-g-watch">⚠ ' + esc(g.watch) + '</div>' +
+      '<div class="v170-g-tip">🎬 15초 촬영 팁 · ' + esc(g.tip) + '</div>' +
+      '<div class="v170-g-quiz" data-gq="' + gi + '" data-gok="' + (gi % g.quiz.a.length) + '"><div class="v170-g-q">❓ ' + esc(g.quiz.q) + '</div>' +
+      g.quiz.a.map(function (a, ai) { return ai; }).sort(function (a, b) {
+        return ((a + gi) % g.quiz.a.length) - ((b + gi) % g.quiz.a.length);
+      }).map(function (ai) {
+        return '<button type="button" class="v170-g-a" data-ga="' + gi + '|' + ai + '">' + esc(g.quiz.a[ai]) + '</button>';
+      }).join('') + '<div class="v170-g-why" hidden>💡 ' + esc(g.quiz.why) + '</div></div></div>';
+  });
+  h += '</details></div>';
+  return h;
+}
+
+function v170GuideBind(root) {
+  if (!root) return;
+  var guide = root.getAttribute && root.getAttribute('data-guide') ? root : $('[data-guide]', root);
+  if (!guide) return;
+  $$('[data-gs]', guide).forEach(function (b) {
+    b.onclick = function () { b.classList.toggle('on'); };
+  });
+  $$('[data-ga]', guide).forEach(function (b) {
+    b.onclick = function () {
+      var p = b.getAttribute('data-ga').split('|'), gi = +p[0], ai = +p[1];
+      var card = $('[data-gi="' + gi + '"]', guide);
+      if (!card) return;
+      var q = $('[data-gq]', card);
+      var okIdx = q ? Number(q.getAttribute('data-gok')) : 0;
+      $$('[data-ga]', card).forEach(function (x) { x.classList.remove('on', 'bad'); });
+      var right = ai === okIdx;
+      b.classList.add(right ? 'on' : 'bad');
+      var why = $('.v170-g-why', card);
+      if (why) { why.hidden = false; why.classList.toggle('bad', !right); }
+    };
+  });
+}
+
+/* ============================================================================
+ * v1.7.0 — 직군·역할별 첫 화면 (크루 / 팀장 / 수의테크니션)
+ *  · 로그인 직후 기본 진입: 경영지원 #/exec · 메디컬 #/medical-home · 팀장 #/lead · 크루 #/home
+ *  · 오늘 칠판 임무 → 자동 섹터 내비게이터(최상단)
+ * ========================================================================== */
+
+function v170Role(u) {
+  u = u || state.user || {};
+  if (u.canExec) return 'exec';
+  var sig = [u.파트, u.팀, u.직위, u.역할, u.호칭].join('|');
+  if (/메디컬|수의/.test(sig)) return 'medical';
+  if (u.canLead) return 'lead';
+  return 'crew';
+}
+function v170RoleLabel(k) {
+  return ({ exec: '경영지원', medical: '메디컬', lead: '팀장', crew: '크루' })[k] || '크루';
+}
+function v170HomeHash(u) {
+  var k = v170Role(u);
+  return k === 'exec' ? '#/exec' : k === 'medical' ? '#/medical-home' : k === 'lead' ? '#/lead' : '#/home';
+}
+
+/** 오늘 내 칠판 역할 — staff_id 로 찾는다(이름 중복 방지). */
+function v170MyChalk(board) {
+  var me = state.user || {}, out = [];
+  var roles = (board && board.칠판 && board.칠판.roles) || [];
+  roles.forEach(function (r) {
+    (r.items || []).forEach(function (i) {
+      if (i.staff_id && i.staff_id === me.staff_id) out.push({ 역할: r.역할, 구분: i.구분 || '' });
+    });
+  });
+  return out;
+}
+
+var V170_ROLE_NAV = {
+  '오픈': { icon: '🌅', label: '오픈 체크리스트', href: '#/report-form/close', tone: 'primary' },
+  '오픈픽업': { icon: '🚐', label: '오픈픽업 · 현장 운행', href: '#/pickdrop/driver', tone: 'primary' },
+  '전체근무': { icon: '◧', label: '타임라인 보드', href: '#/board', tone: '' },
+  '마감': { icon: '🌙', label: '마감 체크리스트', href: '#/report-form/close', tone: 'primary' },
+  '마감픽업': { icon: '🚐', label: '마감픽업 · 현장 운행', href: '#/pickdrop/driver', tone: 'primary' },
+  '병원': { icon: '🏥', label: '병원 · 메디컬 인수인계', href: '#/medical-home', tone: 'primary' }
+};
+
+/** 자동 섹터 내비게이터 — 당일 칠판 임무 + 촬영·내 업무. */
+function v170NavHtml(board) {
+  var roles = v170MyChalk(board);
+  var h = '<div class="v170-nav card">' +
+    '<div class="v170-nav-h"><span class="v170-nav-k">오늘 내 임무</span>' +
+    (roles.length ? roles.map(function (r) {
+      return '<span class="v170-badge">' + esc((V170_ROLE_NAV[r.역할] || {}).icon || '•') + ' ' + esc(r.역할) +
+        (r.구분 ? ' <i>' + esc(r.구분) + '</i>' : '') + '</span>';
+    }).join('') : '<span class="v170-badge none">칠판 임무 없음</span>') +
+    '<span class="spacer"></span><a class="muted small" href="#/board">칠판 전체</a></div>' +
+    '<div class="v170-nav-b">';
+  var seen = {};
+  roles.forEach(function (r) {
+    var m = V170_ROLE_NAV[r.역할];
+    if (!m || seen[r.역할]) return;
+    seen[r.역할] = 1;
+    h += '<a class="btn sm ' + m.tone + ' v170-nav-btn" href="' + m.href + '">' + m.icon + ' ' + esc(m.label) + '</a>';
+  });
+  h += '<a class="btn sm v170-nav-btn" href="#/capture">📹 인앱 촬영</a>' +
+    '<a class="btn sm v170-nav-btn" href="#/me">✅ 내 업무</a>' +
+    '<a class="btn sm v170-nav-btn" href="#/media/board">▤ 4슬롯</a>';
+  h += '</div></div>';
+  return h;
+}
+
+/* ---------------- 일반 크루 홈 ---------------- */
+
+function viewHome() {
+  var u = state.user || {};
+  var v = $('#view');
+  v.innerHTML = pageHead('오늘의 홈', (u.호칭 || u.이름 || '') + ' · ' + dateKo(state.date) + ' · 내 하루를 한 화면에',
+    dateNav('hmDate', state.date)) +
+    '<div id="hmNav"></div><div id="hmBrief"></div><div id="hmNoti"></div>' +
+    '<div id="hmDogs"></div><div id="hmMine"></div><div id="hmAll"></div>';
+  bindDateNav('hmDate', viewHome);
+  v170LoadHome();
+}
+
+function v170LoadHome() {
+  var day = state.date;
+  swr('board', { date: day }, function (d) {
+    if (!d) return;
+    V170_BOARD = d;
+    var nb = $('#hmNav'); if (nb) nb.innerHTML = v170NavHtml(d);
+    v170HomeBrief(d);
+    v170HomeMine(d);
+    v170HomeAll(d);
+    v170HomeNoti();
+  });
+  swr('admit', { date: day }, function (d) {
+    if (!d) return;
+    V170_ADMIT = d;
+    v170HomeDogs();
+    v170HomeNoti();
+  });
+  swr('dogs', { q: '' }, function (d) {
+    if (!d) return;
+    V170_DOGS = {};
+    (d.dogs || []).forEach(function (x) { V170_DOGS[x.dog_id] = x; });
+    v170HomeNoti();
+  });
+  v170Handover(day, function () { if (V170_BOARD) v170HomeBrief(V170_BOARD); v170HomeNoti(); v170HomeDogs(); });
+}
+var V170_BOARD = null, V170_ADMIT = null, V170_DOGS = null;
+
+function v170HomeBrief(d) {
+  var box = $('#hmBrief');
+  if (!box) return;
+  var br = d.briefing || {}, a = br.auto || {}, b = br.briefing || null;
+  var done = !!br.완료;
+  var chips = [];
+  if (a.등원) {
+    chips.push('<span class="chip">등원 ' + (a.등원.입실 + a.등원.예정) + ' · 유치원 ' + a.등원.유치원 + ' / 호텔 ' + a.등원.호텔 + '</span>');
+    if (a.등원.예정) chips.push('<span class="chip warn">미입실 ' + a.등원.예정 + '</span>');
+  }
+  (a.투약 || []).forEach(function (m) { chips.push('<span class="chip bad">💊 ' + esc(m.이름) + ' ' + esc(m.시간 || '') + '</span>'); });
+  if (a.휴무 && a.휴무.length) chips.push('<span class="chip">휴무 ' + a.휴무.length + '</span>');
+  if (a.미배정 && a.미배정.length) chips.push('<span class="chip warn">미배정 ' + a.미배정.length + '</span>');
+  var mine = v170MyChalk(d);
+  var h = '<div class="card v170-brief" style="border-color:' + (done ? '#BFE3C8' : '#F3D9A4') + '">' +
+    '<div class="card-t"><span class="dot" style="background:' + (done ? '#2E7D32' : '#B26A00') + '"></span>오늘의 하루 일과 브리핑' +
+    '<span class="chip ' + (done ? 'ok' : 'warn') + '" style="margin-left:auto">' +
+    (done ? '팀장 브리핑 완료 · ' + esc(tsLabel(b && b.완료시각)) : '기준 ' + esc(br.기준시각 || '07:40')) + '</span></div>' +
+    (mine.length ? '<div class="v170-myr">내 임무 ' + mine.map(function (r) {
+      return '<span class="chip mini pink">' + esc(r.역할) + '</span>';
+    }).join('') + '</div>' : '') +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' + chips.join('') + '</div>' +
+    '<div class="v170-brief-body">' + (b && b.본문 ? esc(b.본문) : '<span class="muted">아직 오늘 팀장 브리핑이 등록되지 않았습니다. 시간표와 내 담당 아이부터 확인하세요.</span>') + '</div>';
+  var tr = v170TrainOf(V170_HANDOVER[state.date] || {});
+  var trItems = v170TrainNames(tr.plan, tr.theme);
+  try {
+    var mineDogs = v170MyDogs();
+    mineDogs.forEach(function (dd) {
+      v170TrainFor(tr.plan, dd.dog_id, dd.이름).forEach(function (x) { if (trItems.indexOf(x) < 0) trItems.push(x); });
+    });
+  } catch (e) { }
+  var tline = (tr.plan || tr.theme) ? v170TrainBriefLine({ plan: tr.plan || { theme: tr.theme ? tr.theme.theme : '', items: [], perDog: {} }, theme: tr.theme, dogs: v170TodayDogs(V170_ADMIT, d) }) : '';
+  if (tline) h += '<div class="v170-brief-train">' + esc(tline).replace(/\n/g, '<br>') + '</div>';
+  h += v170GuideHtml(trItems, 'crew');
+  h += '</div>';
+  box.innerHTML = h;
+  v170GuideBind($('#hmBrief'));
+}
+
+function v170MyDogs() {
+  var me = state.user || {};
+  var dogs = v170TodayDogs(V170_ADMIT, V170_BOARD);
+  return dogs.filter(function (d) { return d.담당staff_id && d.담당staff_id === me.staff_id; });
+}
+
+function v170HomeDogs() {
+  var box = $('#hmDogs');
+  if (!box) return;
+  var all = v170TodayDogs(V170_ADMIT, V170_BOARD);
+  var mine = v170MyDogs();
+  var team = (state.user && state.user.팀) ? all.filter(function (d) { return d.담당팀 && d.담당팀 === state.user.팀; }) : [];
+  var tr = v170TrainOf(V170_HANDOVER[state.date] || {});
+  var hs = V170_HANDOVER[state.date] || {};
+  function card(d, owner) {
+    var info = (V170_DOGS && V170_DOGS[d.dog_id]) || {};
+    var bl = v170BelongOf(hs, d.dog_id, d.이름);
+    var tn = v170TrainFor(tr.plan, d.dog_id, d.이름);
+    if (!tn.length && tr.theme) tn = [tr.theme.theme];
+    var med = d.투약 || info.투약여부 === '있음';
+    return '<a class="v170-dog" href="#/dogs/' + esc(d.dog_id) + '">' +
+      dogAva({ 사진URL: d.사진URL, 이름: d.이름 }) +
+      '<div class="v170-dog-b"><b>' + esc(d.이름) + '</b>' +
+      '<span class="muted small">' + esc(d.견종 || info.견종 || '') + ' · ' + esc(d.사업부 || info.사업부 || '') + '</span>' +
+      '<div class="v170-chips sm">' +
+      (d.예정등원 ? '<span class="chip mini">🕒 ' + esc(d.예정등원) + '</span>' : '') +
+      (d.등하원방법 ? '<span class="chip mini">' + esc(d.등하원방법) + '</span>' : '') +
+      (med ? '<span class="chip bad mini">💊 ' + esc(info.약물명 || '투약') + '</span>' : '') +
+      (info.이슈 ? '<span class="chip warn mini">⚠ 이슈 ' + info.이슈 + '</span>' : '') +
+      (tn.length ? '<span class="chip pink mini" data-guide-jump="1">🎯 ' + esc(tn.join('·')) + '</span>' : '') +
+      v170BelongChips(bl.픽업, 'ok') + v170BelongChips(bl.드랍, '') +
+      '</div></div></a>';
+  }
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>나한테 할당된 아이들' +
+    '<span class="chip ' + (mine.length ? 'ok' : '') + '" style="margin-left:auto">' + mine.length + '마리</span></div>';
+  if (!all.length) {
+    h += '<div class="empty">오늘 등원 예정 아이가 아직 없습니다. <a href="#/admit">등원견 배치</a>에서 확인하세요.</div>';
+  } else if (!mine.length) {
+    h += '<div class="empty">오늘 내 담당으로 지정된 아이가 없습니다. <a href="#/admit">등원견 배치</a>에서 담당을 확인하세요.' +
+      (team.length ? '<div class="v170-muted-line">' + esc(state.user.팀) + ' 아이 ' + team.length + '마리</div>' : '') + '</div>';
+    h += team.length ? '<div class="v170-dogs">' + team.map(function (d) { return card(d); }).join('') + '</div>' : '';
+  } else {
+    h += '<div class="v170-dogs">' + mine.map(function (d) { return card(d); }).join('') + '</div>';
+    if (team.length > mine.length) {
+      var rest = team.filter(function (d) { return mine.indexOf(d) < 0; });
+      h += '<details style="margin-top:8px"><summary class="muted small">' + esc(state.user.팀) + ' 다른 아이 ' + rest.length + '마리</summary>' +
+        '<div class="v170-dogs" style="margin-top:8px">' + rest.map(function (d) { return card(d); }).join('') + '</div></details>';
+    }
+  }
+  h += '</div>';
+  box.innerHTML = h;
+  $$('[data-guide-jump]', box).forEach(function (el) {
+    el.onclick = function (e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      location.hash = '#/training/guide';
+    };
+  });
+}
+
+/** 내 업무 타임테이블 — 내가 담당인 시간 블록만. */
+function v170HomeMine(d) {
+  var box = $('#hmMine');
+  if (!box) return;
+  var me = state.user || {};
+  var blocks = (d.blocks || []).filter(function (b) { return b.staff_id && b.staff_id === me.staff_id; });
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>내 업무 타임테이블' +
+    '<span class="chip" style="margin-left:auto">' + blocks.length + '블록</span></div>';
+  if (!blocks.length) {
+    h += '<div class="empty">오늘 내게 배정된 시간 블록이 없습니다.<br><span class="muted">담당 아이가 정해지면 훈련·케어 블록이 여기 모입니다.</span></div>';
+  } else {
+    h += '<div class="v170-tt">' + blocks.map(function (b) {
+      return '<div class="v170-tt-row mine"><span class="v170-tt-t">' + esc(b.start || '') + '<i>' + esc(b.end || '') + '</i></span>' +
+        '<span class="v170-tt-d">' + esc(b.dog || b.유형 || '') + '</span>' +
+        '<span class="chip mini">' + esc(b.유형 || '') + '</span>' +
+        '<span class="chip mini ' + (b.상태 === '미배정' ? 'warn' : '') + '">' + esc(b.상태 || '') + '</span></div>';
+    }).join('') + '</div>';
+  }
+  h += '</div>';
+  box.innerHTML = h;
+}
+
+/** 전체 타임테이블 — 오늘 현장 흐름 전체(내 것 강조). */
+function v170HomeAll(d) {
+  var box = $('#hmAll');
+  if (!box) return;
+  var me = state.user || {};
+  var blocks = (d.blocks || []).slice().sort(function (a, b) { return (v170Num(String(a.start).replace(':', '')) - v170Num(String(b.start).replace(':', ''))); });
+  var staff = {};
+  (d.staff || []).forEach(function (s) { staff[s.staff_id] = s; });
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>전체 타임테이블' +
+    '<span class="chip" style="margin-left:auto">' + blocks.length + '블록 · ' + ((d.summary || {}).등원예정 || 0) + '마리</span></div>';
+  if (!blocks.length) {
+    h += '<div class="empty">오늘 시간 블록이 아직 없습니다. <a href="#/training-plan">훈련·휴게 배정</a>에서 만들 수 있습니다.</div>';
+  } else {
+    h += '<div class="v170-tt">' + blocks.slice(0, 200).map(function (b) {
+      var mine = b.staff_id && b.staff_id === me.staff_id;
+      var st = staff[b.staff_id];
+      return '<div class="v170-tt-row' + (mine ? ' mine' : '') + '">' +
+        '<span class="v170-tt-t">' + esc(b.start || '') + '<i>' + esc(b.end || '') + '</i></span>' +
+        '<span class="v170-tt-d">' + esc(b.dog || b.유형 || '') + '</span>' +
+        '<span class="v170-tt-s">' + esc(st ? (st.호칭 || st.이름) : (b.staff_id ? b.staff_id : '미배정')) + '</span>' +
+        '<span class="chip mini">' + esc(b.유형 || '') + '</span></div>';
+    }).join('') + '</div>';
+  }
+  h += '</div>';
+  box.innerHTML = h;
+}
+
+/** 특이사항 노티 — 투약·이슈·소지품·알러지(담당견 상세). */
+function v170HomeNoti() {
+  var box = $('#hmNoti');
+  if (!box) return;
+  var d = V170_BOARD || {};
+  var hs = V170_HANDOVER[state.date] || {};
+  var dogs = v170TodayDogs(V170_ADMIT, d);
+  var mine = v170MyDogs();
+  var myIds = {};
+  mine.forEach(function (x) { myIds[x.dog_id] = 1; });
+  var info = V170_DOGS || {};
+  var alerts = [], seen = {};
+  function push(dogId, name, tone, label, sub) {
+    var k = dogId + '|' + label;
+    if (seen[k]) return;
+    seen[k] = 1;
+    alerts.push({ dog_id: dogId, name: name, tone: tone, label: label, sub: sub || '', mine: !!myIds[dogId] });
+  }
+  (d.투약 || []).forEach(function (m) {
+    push(m.dog_id, m.이름, 'bad', '💊 ' + (m.약물명 || '투약') + (m.투약시간 ? ' ' + m.투약시간 : ''),
+      (m.투약방법 || '') + (m.투약주의 ? ' · ' + m.투약주의 : ''));
+  });
+  dogs.forEach(function (x) {
+    var i = info[x.dog_id];
+    if (i && i.이슈) push(x.dog_id, x.이름, 'warn', '⚠ 이슈 ' + i.이슈, i.이슈최근 || '');
+    var bl = v170BelongOf(hs, x.dog_id, x.이름);
+    if (bl.픽업 && (bl.픽업.items || []).length) push(x.dog_id, x.이름, 'info', '🎒 지참 ' + bl.픽업.items.join('·'), bl.픽업.memo || '');
+    if (bl.픽업 && bl.픽업.memo) push(x.dog_id, x.이름, 'info', '🎒 ' + bl.픽업.memo, '');
+  });
+  /* 알러지·질병은 담당견만 상세 조회(최대 6마리, 순차). */
+  var want = mine.filter(function (x) { return !V170_DOGDETAIL[x.dog_id]; }).slice(0, 6);
+  if (want.length) {
+    var i = 0;
+    (function next() {
+      if (i >= want.length) return;
+      var w = want[i++];
+      api('dog', { id: w.dog_id }).then(function (r) {
+        if (r && r.dog) {
+          V170_DOGDETAIL[w.dog_id] = r.dog;
+          if (r.dog.알러지) push(w.dog_id, w.이름, 'bad', '🚫 알러지 ' + r.dog.알러지, r.dog.주요질병 || '');
+          else if (r.dog.주요질병) push(w.dog_id, w.이름, 'warn', '🏥 ' + r.dog.주요질병, '');
+          if (r.dog.급수주의) push(w.dog_id, w.이름, 'warn', '💧 ' + r.dog.급수주의, '');
+          if (r.dog.금기음식) push(w.dog_id, w.이름, 'warn', '🍖 금기 ' + r.dog.금기음식, '');
+          v170HomeNoti();
+        }
+      }).catch(function () { }).then(function () { setTimeout(next, 120); });
+    })();
+  }
+  var myAlerts = alerts.filter(function (a) { return a.mine; });
+  var otherAlerts = alerts.filter(function (a) { return !a.mine; });
+  var h = '<div class="card v170-noti"><div class="card-t"><span class="dot" style="background:#C80808"></span>특이사항 노티' +
+    '<span class="chip ' + (myAlerts.length ? 'bad' : 'ok') + '" style="margin-left:auto">내 담당 ' + myAlerts.length + '건</span></div>';
+  function list(arr) {
+    return arr.map(function (a) {
+      return '<a class="v170-noti-row ' + a.tone + '" href="#/dogs/' + esc(a.dog_id) + '">' +
+        '<b>' + esc(a.name) + '</b><span>' + esc(a.label) + '</span>' +
+        (a.sub ? '<i>' + esc(a.sub) + '</i>' : '') + '</a>';
+    }).join('');
+  }
+  if (!alerts.length) h += '<div class="muted small">투약·이슈·지참 소지품 특이사항이 없습니다.</div>';
+  else {
+    if (myAlerts.length) h += '<div class="v170-noti-g">내 담당</div>' + list(myAlerts);
+    if (otherAlerts.length) h += '<div class="v170-noti-g">오늘 전체</div>' + list(otherAlerts.slice(0, 24));
+  }
+  h += '</div>';
+  box.innerHTML = h;
+}
+var V170_DOGDETAIL = {};
+
+/* ---------------- 브리핑 모달 · 리포트 · 촬영 화면 연결 ---------------- */
+
+/** 팀장 일일업무 브리핑 모달 안의 '오늘의 훈련 지정' */
+function v170BriefTrainBind() {
+  var box = document.querySelector('#brTrain');
+  if (!box) return;
+  var st = v170TrainState(state.date);
+  var finish = function () {
+    st.dogs = v170TodayDogs(V170_ADMIT, V170_BOARD || window._board);
+    box.innerHTML = v170TrainCardHtml(st, { key: 'brief' }) +
+      v170GuideHtml((st.plan.items || []).concat(st.plan.theme ? [st.plan.theme] : []), 'brief');
+    v170TrainBind(box, st, finish);
+    v170GuideBind(box);
+  };
+  if (st.plan && st.plan.items) { finish(); return; }
+  v170TrainLoad(state.date).then(function () {
+    if (!(st.plan.items || []).length && st.theme && st.theme.theme) {
+      st.plan.items = [st.theme.theme];
+      st.plan.theme = st.theme.theme;
+    }
+    finish();
+  });
+}
+
+/** 보호자 리포트 초안에 "오늘의 훈련" 카드 + 본문 삽입 */
+function v170ReportTrain(r) {
+  var ph = document.querySelector('#view .page-h');
+  if (!ph || !r) return;
+  v170Handover(state.date).then(function (d) {
+    var tr = v170TrainOf(d);
+    var tn = v170TrainFor(tr.plan, r.dog_id, r.dog);
+    if (!tn.length && tr.theme) tn = [tr.theme.theme];
+    if (!tn.length) return;
+    var trainer = tr.plan && tr.plan.trainer ? tr.plan.trainer : '';
+    var html = '<div class="card v170-brief-train" style="margin-bottom:12px">🎯 오늘의 훈련 · <b>' + esc(tn.join(' · ')) + '</b>' +
+      (trainer ? ' <span class="muted small">담당 ' + esc(trainer) + '</span>' : '') +
+      '<div class="row" style="margin-top:6px;gap:6px">' +
+      '<button class="btn sm" id="rpTrainAdd">본문에 추가</button>' +
+      '<a class="btn sm ghost" href="#/training/guide">가이드 보기</a></div></div>';
+    ph.insertAdjacentHTML('afterend', html);
+    var b = document.querySelector('#rpTrainAdd');
+    if (b) b.onclick = function () {
+      var ta = document.querySelector('#rpBody');
+      if (!ta) return;
+      var line = '오늘의 훈련: ' + tn.join(', ') + (trainer ? ' (' + trainer + ')' : '');
+      if (ta.value.indexOf('오늘의 훈련') < 0) ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + line;
+      toast('본문에 오늘의 훈련을 넣었습니다 · 저장을 눌러 주세요');
+    };
+  });
+}
+
+/** 인앱 촬영 화면의 오늘의 훈련 · 훈련 슬롯 가이드 */
+function v170CapTrainBind() {
+  var box = document.querySelector('#capTrainTip');
+  if (!box) return;
+  function paint() {
+    var d = V170_HANDOVER[state.date] || {};
+    var tr = v170TrainOf(d);
+    var dogId = (typeof CAP !== 'undefined' && CAP.dog) || '';
+    var dogName = '';
+    try {
+      var sel = document.querySelector('#capDog');
+      if (sel && sel.selectedIndex >= 0) dogName = sel.options[sel.selectedIndex].text;
+    } catch (e) { }
+    var tn = v170TrainFor(tr.plan, dogId, dogName);
+    if (!tn.length && tr.theme) tn = [tr.theme.theme];
+    var slot = (typeof CAP !== 'undefined' && CAP.slot) || 'V1';
+    var isTR = slot === 'TR';
+    var g = tn.length ? v170GuideOf(tn[0]) : null;
+    var html = '<div class="card v170-brief-train" style="margin-top:10px">' +
+      (tn.length ? '🎯 오늘의 훈련 · <b>' + esc(tn.join(' · ')) + '</b>' + (tr.plan && tr.plan.trainer ? ' <span class="muted small">담당 ' + esc(tr.plan.trainer) + '</span>' : '')
+                 : '🎯 오늘의 훈련이 아직 지정되지 않았습니다.') +
+      (isTR && g ? '<div class="small" style="margin-top:4px">🎬 ' + esc(g.tip) + '</div>' : '') +
+      (tn.length ? '<div class="row" style="margin-top:6px"><a class="btn sm ghost" href="#/training/guide">' + (isTR ? '훈련 가이드 · 시범 영상' : '가이드 보기') + '</a></div>' : '') +
+      '</div>';
+    if (box.getAttribute('data-sig') === html) return;
+    box.setAttribute('data-sig', html);
+    box.innerHTML = html;
+  }
+  v170Handover(state.date, paint);
+  paint();
+  try {
+    $$('#capSlots [data-slot]').forEach(function (b) { b.addEventListener('click', function () { setTimeout(paint, 0); }); });
+    var sel2 = document.querySelector('#capDog');
+    if (sel2) sel2.addEventListener('change', function () { setTimeout(paint, 0); });
+  } catch (e) { }
+}
+
+/* ---------------- 팀장 홈 ---------------- */
+
+function viewLead() {
+  var u = state.user || {};
+  var v = $('#view');
+  v.innerHTML = pageHead('팀장 홈', (u.호칭 || u.이름 || '') + ' · 미처리 업무부터 처리하세요 · ' + dateKo(state.date),
+    dateNav('ldDate', state.date) + '<a class="btn sm" href="#/board">타임라인 보드</a>') +
+    '<div id="ldNav"></div><div id="ldQueue"></div><div id="ldTrain"></div>' +
+    '<div id="ldBrief"></div><div id="ldTeam"></div><div id="ldReport"></div><div id="ldChalk"></div>';
+  bindDateNav('ldDate', viewLead);
+  v170LoadLead();
+}
+
+function v170LoadLead() {
+  var day = state.date;
+  swr('board', { date: day }, function (d) {
+    if (!d) return;
+    V170_BOARD = d;
+    var nb = $('#ldNav'); if (nb) nb.innerHTML = v170NavHtml(d);
+    v170LeadQueue();
+    var bb = $('#ldBrief');
+    if (bb) { bb.innerHTML = briefCardHtml(d); bindBrief(d); }
+    v170LeadTeam(d);
+    var cb = $('#ldChalk');
+    if (cb) { cb.innerHTML = chalkStripHtml(d); bindChalk(d); }
+  });
+  swr('admit', { date: day }, function (d) { if (d) { V170_ADMIT = d; v170LeadQueue(); v170TrainPanel(); } });
+  swr('pickdrop_map', { date: day }, function (d) { if (d) { V170_PDSUM = d.stats || {}; v170LeadQueue(); } });
+  swr('form_status', { date: day }, function (d) { if (d) { V170_FS = d; v170LeadQueue(); v170LeadReport(d); } });
+  v170Handover(day, function () { v170TrainPanel(); });
+  v170TrainPanel();
+}
+var V170_PDSUM = null, V170_FS = null;
+
+function v170LeadQueue() {
+  var box = $('#ldQueue');
+  if (!box) return;
+  var d = V170_BOARD || {}, sum = d.summary || {}, ch = d.칠판 || {};
+  var c = (V170_ADMIT && V170_ADMIT.count) || {};
+  var empty = 0;
+  (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
+  var unconfirmed = ch.확정 !== '확정';
+  var fs = V170_FS && V170_FS.counts;
+  var items = [
+    { k: 'chalk', label: '① 크루 세부 롤 배정', sub: (unconfirmed ? '칠판 미확정' : '칠판 확정') + (empty ? ' · 빈 역할 ' + empty + '개' : ''), n: empty + (unconfirmed ? 1 : 0), href: '#/board' },
+    { k: 'admit', label: '② 등원견 정리 · 픽드랍 배차', sub: '등원 ' + (c.등원 || 0) + '마리 · 담당 미지정 ' + (c.미배정 || 0) + ' · 픽드랍 미배차 ' + ((V170_PDSUM && V170_PDSUM.미배정) || 0), n: (c.미배정 || 0) + ((V170_PDSUM && V170_PDSUM.미배정) || 0), href: '#/admit' },
+    { k: 'train', label: '③ 오늘의 훈련 지정', sub: v170TrainState(state.date).plan && (v170TrainState(state.date).plan.items || []).length ? '지정 완료' : '아직 지정 전', n: (v170TrainState(state.date).plan && (v170TrainState(state.date).plan.items || []).length) ? 0 : 1, href: '#/lead' },
+    { k: 'video', label: '④ 영상 승인 · 리포트 검수', sub: '영상 미승인 ' + (sum.승인대기 || 0) + ' · 보고 미제출 ' + (sum.보고미제출 || 0) + '/' + (sum.보고대상 || 0), n: (sum.승인대기 || 0) + (fs ? fs.미제출 + fs.반려 : 0), href: '#/media/review' },
+    { k: 'body', label: '⑤ 멍바디 체크', sub: '미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0), n: sum.멍바디미체크 || 0, href: '#/bodycheck' },
+    { k: 'slot', label: '⑥ 4슬롯 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board' }
+  ];
+  var open = items.filter(function (x) { return x.n > 0; });
+  var h = '<div class="card v170-queue' + (open.length ? ' alert' : '') + '">' +
+    '<div class="card-t"><span class="dot" style="background:' + (open.length ? '#C80808' : '#0E7C66') + '"></span>오늘 안 끝낸 일' +
+    '<span class="chip ' + (open.length ? 'bad' : 'ok') + '" style="margin-left:auto">' + (open.length ? open.length + '건 남음' : '모두 완료') + '</span></div>';
+  h += items.map(function (x) {
+    return '<a class="v170-q-row' + (x.n > 0 ? ' on' : ' done') + '" href="' + x.href + '">' +
+      '<span class="v170-q-l">' + esc(x.label) + '<i>' + esc(x.sub) + '</i></span>' +
+      '<span class="chip ' + (x.n > 0 ? 'bad' : 'ok') + '">' + (x.n > 0 ? x.n + '건' : '완료') + '</span></a>';
+  }).join('');
+  h += '</div>';
+  box.innerHTML = h;
+}
+
+function v170TrainPanel() {
+  var box = $('#ldTrain');
+  if (!box) return;
+  v170TrainLoad(state.date).then(function (st) {
+    st.dogs = v170TodayDogs(V170_ADMIT, V170_BOARD);
+    if (!(st.plan.items || []).length && st.theme && st.theme.theme) {
+      st.plan.items = [st.theme.theme];
+      st.plan.theme = st.theme.theme;
+    }
+    box.innerHTML = v170TrainCardHtml(st, { key: 'lead' }) + v170GuideHtml((st.plan.items || []).concat(st.plan.theme ? [st.plan.theme] : []), 'lead');
+    v170TrainBind(box, st);
+    v170GuideBind(box);
+    v170LeadQueue();
+  });
+}
+
+function v170LeadTeam(d) {
+  var box = $('#ldTeam');
+  if (!box) return;
+  var u = state.user || {};
+  var team = u.팀 || '';
+  var on = (d.staff || []).filter(function (s) { return !team || s.팀 === team || s.기본팀 === team; });
+  var off = (d.offDuty || []).filter(function (s) { return !team || s.팀 === team || s.기본팀 === team; });
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>' + esc(team || '내 팀') + ' 오늘 근무' +
+    '<span class="chip" style="margin-left:auto">출근 ' + on.length + ' · 휴무 ' + off.length + '</span></div>' +
+    '<div class="v170-team">' + on.map(function (s) {
+      var late = s.출근상태 === '지각' || (s.기준 && s.출근 && s.출근 > s.기준);
+      return '<span class="chip ' + (s.출근 ? (late ? 'warn' : 'ok') : '') + '">' + esc(s.호칭 || s.이름) +
+        ' ' + esc(s.코드 || '') + ' ' + esc((s.시작 || '') + '~' + (s.종료 || '')) +
+        (s.출근 ? ' · ' + esc(s.출근) : '') + '</span>';
+    }).join('') + off.map(function (s) {
+      return '<span class="chip mini">' + esc(s.호칭 || s.이름) + ' ' + esc(s.코드 || '') + '</span>';
+    }).join('') + '</div></div>';
+  box.innerHTML = h;
+}
+
+function v170LeadReport(d) {
+  var box = $('#ldReport');
+  if (!box) return;
+  var c = d.counts || {};
+  var rows = (d.rows || []).filter(function (r) { return r.이름 && !(typeof FIELD_OUT_IDS !== 'undefined' && FIELD_OUT_IDS[r.staff_id]); });
+  var missing = rows.filter(function (r) { return r.상태 === '미제출' || r.상태 === '초안'; });
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>업무 보고서' +
+    '<span class="chip ' + (c.미제출 ? 'warn' : 'ok') + '" style="margin-left:auto">제출 ' + c.제출 + '/' + rows.length + '</span></div>' +
+    '<div class="muted small" style="margin-bottom:6px">미제출 ' + (c.미제출 || 0) + ' · 초안 ' + (c.초안 || 0) + ' · 반려 ' + (c.반려 || 0) + '</div>' +
+    (missing.length ? '<div class="v170-team">' + missing.map(function (r) {
+      return '<span class="chip warn">' + esc(r.이름) + ' ' + esc(r.파트 || '') + '</span>';
+    }).join('') + '</div>' : '<div class="muted small">모두 제출했습니다.</div>') +
+    '<div class="row" style="justify-content:flex-end;margin-top:8px">' +
+    '<a class="btn sm" href="#/report-form">내 보고 작성</a>' +
+    '<a class="btn sm primary" href="#/report-form/status">제출 현황 · 검토</a></div></div>';
+  box.innerHTML = h;
+}
+
+/* ---------------- 수의 테크니션 홈 ---------------- */
+
+function viewMedicalHome() {
+  var u = state.user || {};
+  var v = $('#view');
+  v.innerHTML = pageHead('메디컬 홈', (u.호칭 || u.이름 || '') + ' · 당일 업무 브리핑 · 교대 인수인계 · ' + dateKo(state.date),
+    dateNav('mdDate', state.date) + '<a class="btn sm" href="#/handover">인수인계 전체</a>') +
+    '<div id="mdNav"></div><div id="mdShift"></div><div id="mdBrief"></div><div id="mdMeds"></div><div id="mdHand"></div>';
+  bindDateNav('mdDate', viewMedicalHome);
+  v170LoadMedical();
+}
+
+function v170LoadMedical() {
+  var day = state.date;
+  swr('board', { date: day }, function (d) {
+    if (!d) return;
+    V170_BOARD = d;
+    var nb = $('#mdNav'); if (nb) nb.innerHTML = v170NavHtml(d);
+    v170MedShift(d);
+    v170MedBrief(d);
+    v170MedMeds(d);
+  });
+  v170Handover(day, function (d) { v170MedHand(d); });
+  swr('dogs', { q: '' }, function (d) {
+    if (!d) return;
+    V170_DOGS = {};
+    (d.dogs || []).forEach(function (x) { V170_DOGS[x.dog_id] = x; });
+  });
+}
+
+function v170MedShift(d) {
+  var box = $('#mdShift');
+  if (!box) return;
+  var med = (d.staff || []).filter(function (s) { return s.파트 === '메디컬' || s.팀 === '메디컬'; });
+  var off = (d.offDuty || []).filter(function (s) { return s.파트 === '메디컬' || s.팀 === '메디컬'; });
+  var now = nowHM();
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>메디컬 근무 · 교대' +
+    '<span class="chip" style="margin-left:auto">' + esc(now) + ' 기준</span></div>' +
+    '<div class="v170-team">' + med.map(function (s) {
+      var cur = s.시작 && s.종료 && now >= s.시작 && now <= s.종료;
+      return '<span class="chip ' + (cur ? 'ok' : '') + '">' + esc(s.호칭 || s.이름) + ' ' + esc(s.코드 || '') +
+        ' ' + esc((s.시작 || '') + '~' + (s.종료 || '')) + (s.출근 ? ' · 출근 ' + esc(s.출근) : ' · 미출근') + '</span>';
+    }).join('') + off.map(function (s) {
+      return '<span class="chip mini">' + esc(s.호칭 || s.이름) + ' ' + esc(s.코드 || '') + '</span>';
+    }).join('') + '</div></div>';
+  box.innerHTML = h;
+}
+
+function v170MedBrief(d) {
+  var box = $('#mdBrief');
+  if (!box) return;
+  var br = d.briefing || {}, a = br.auto || {}, b = br.briefing || null;
+  var sum = d.summary || {};
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>당일 메디컬 업무 브리핑' +
+    '<span class="chip ' + (br.완료 ? 'ok' : 'warn') + '" style="margin-left:auto">' + (br.완료 ? '팀장 브리핑 완료' : '브리핑 전') + '</span></div>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
+    '<span class="chip">등원 ' + ((a.등원 && (a.등원.입실 + a.등원.예정)) || 0) + '</span>' +
+    '<span class="chip ' + (sum.멍바디미체크 ? 'warn' : 'ok') + '">멍바디 미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0) + '</span>' +
+    '<span class="chip ' + ((d.투약 || []).length ? 'bad' : 'ok') + '">투약 대상 ' + (d.투약 || []).length + '</span>' +
+    (a.휴무 && a.휴무.length ? '<span class="chip">휴무 ' + a.휴무.length + '</span>' : '') + '</div>' +
+    '<div class="v170-brief-body">' + (b && b.본문 ? esc(b.본문) : '<span class="muted">팀장 브리핑이 아직 없습니다. 아래 투약·인수인계로 오늘 업무를 확인하세요.</span>') + '</div></div>';
+  box.innerHTML = h;
+}
+
+function v170MedMeds(d) {
+  var box = $('#mdMeds');
+  if (!box) return;
+  var meds = (d.투약 || []).slice().sort(function (a, b) { return String(a.투약시간 || '').localeCompare(String(b.투약시간 || '')); });
+  var h = '<div class="card"><div class="card-t"><span class="dot" style="background:#C80808"></span>오늘 투약 · 관찰 대상' +
+    '<span class="chip ' + (meds.length ? 'bad' : 'ok') + '" style="margin-left:auto">' + meds.length + '마리</span></div>';
+  if (!meds.length) h += '<div class="empty">재원 중 투약 개체가 없습니다.</div>';
+  else {
+    h += '<div class="v170-meds">' + meds.map(function (m) {
+      return '<a class="v170-med" href="#/dogs/' + esc(m.dog_id) + '">' + dogAva({ 사진URL: m.사진URL, 이름: m.이름 }) +
+        '<div><b>' + esc(m.이름) + '</b> <span class="muted small">' + esc(m.사업부 || '') + '</span>' +
+        '<div class="small">💊 ' + esc(m.약물명 || '약물') + (m.투약용량 ? ' ' + esc(m.투약용량) : '') +
+        (m.투약시간 ? ' · ' + esc(m.투약시간) : '') + '</div>' +
+        (m.투약주의 ? '<div class="small" style="color:#C80808">주의: ' + esc(m.투약주의) + '</div>' : '') + '</div></a>';
+    }).join('') + '</div>';
+  }
+  h += '</div>';
+  box.innerHTML = h;
+}
+
+function v170MedHand(d) {
+  var box = $('#mdHand');
+  if (!box) return;
+  var tabs = (d && d.tabs) || {};
+  var rows = (tabs['병원'] || []).concat(tabs['이월'] || []);
+  var h = '<div class="card v170-hand"><div class="card-t"><span class="dot" style="background:#2B4C7E"></span>수의 테크니션 인수인계서' +
+    '<span class="chip" style="margin-left:auto">' + rows.length + '건 · ' + dateKo(state.date) + '</span></div>';
+  if (!rows.length) h += '<div class="empty">오늘 작성된 인수인계가 없습니다. 교대 전 아래에서 남겨 주세요.</div>';
+  else h += rows.map(function (r) {
+    return '<div class="v170-hand-row"><span class="chip mini">' + esc((r.시각 || '').substring(11, 16)) + '</span>' +
+      '<div><b>' + esc(r.dog || '공통') + '</b> ' + esc(r.메모) + '<div class="muted small">' + esc(r.작성 || '') + '</div></div></div>';
+  }).join('');
+  h += '<div class="v170-hand-w">' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">' +
+    ['오픈 점검', '입원견 상태', '투약 인계', '다음 근무 전달'].map(function (t) {
+      return '<button type="button" class="chip" data-mh-tpl="' + esc(t) + '">' + esc(t) + '</button>';
+    }).join('') + '</div>' +
+    '<label class="f"><span class="l">구분</span><select id="mhTab"><option>병원</option><option>이월</option><option>케어</option></select></label>' +
+    '<label class="f"><span class="l">아이 (선택)</span><input type="text" id="mhDog" placeholder="예: 말론"></label>' +
+    '<label class="f"><span class="l">인수인계 내용</span><textarea id="mhMemo" rows="3" placeholder="예: 15시 이후 귀 상태 재확인, 야간 보조에게 전달"></textarea></label>' +
+    '<button class="btn primary block" id="mhGo">인수인계서 저장</button></div></div>';
+  box.innerHTML = h;
+  $$('[data-mh-tpl]').forEach(function (b) {
+    b.onclick = function () {
+      var ta = $('#mhMemo');
+      if (!ta) return;
+      ta.value = (ta.value ? ta.value + '\n' : '') + '[' + b.getAttribute('data-mh-tpl') + '] ';
+      ta.focus();
+    };
+  });
+  var go = $('#mhGo');
+  if (go) go.onclick = function () {
+    var memo = ($('#mhMemo').value || '').trim();
+    if (!memo) { toast('인수인계 내용을 입력해 주세요.'); return; }
+    go.disabled = true; go.textContent = '저장 중…';
+    api('handover_save', { date: state.date, tab: $('#mhTab').value, memo: memo, dog_id: '' })
+      .then(function () {
+        toast('인수인계서를 저장했습니다');
+        v170BustHandover(state.date);
+        v170Handover(state.date, function (dd) { v170MedHand(dd); });
+      }).catch(function (e) {
+        go.disabled = false; go.textContent = '인수인계서 저장';
+        toast((e && e.message) || '저장 실패');
+      });
+  };
+}
+
+/* ============================================================================
+ * v1.7.0 — 경영지원·경영총괄 #/exec 첫 화면 개편
+ *  ① 팀장 미처리 항목 점검 ② 당일 크루 출퇴근 현황
+ *  ③ 업무 보고서 제출 여부(+내용 열람) ④ 대표님 보고용 일일 브리핑 자동 생성
+ * exec_home 응답은 그대로 먼저 그리고, 아래 패널은 보드·등원·보고현황을 SWR 로 붙인다.
+ * ========================================================================== */
+
+function viewExecV170() { }
+
+function v170ExecLoad() {
+  var day = state.date;
+  swr('board', { date: day }, function (d) { if (d) { V170_BOARD = d; v170ExecQueue(); v170ExecAtt(d); v170ExecBrief(); } });
+  swr('admit', { date: day }, function (d) { if (d) { V170_ADMIT = d; v170ExecQueue(); v170ExecBrief(); } });
+  swr('form_status', { date: day }, function (d) { if (d) { V170_FS = d; v170ExecQueue(); v170ExecReport(d); v170ExecBrief(); } });
+  v170Handover(day, function () { v170ExecBrief(); });
+}
+
+/* ① 팀장 미처리 — 팀장 홈과 같은 기준(칠판·등원·픽드랍·영상·보고). */
+function v170ExecQueue() {
+  var box = $('#exQueue');
+  if (!box) return;
+  var d = V170_BOARD || {}, sum = d.summary || {}, ch = d.칠판 || {};
+  var c = (V170_ADMIT && V170_ADMIT.count) || {};
+  var empty = 0;
+  (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
+  var unconfirmed = ch.확정 !== '확정';
+  var fs = V170_FS && V170_FS.counts;
+  var rows = [
+    { label: '칠판 6역할 배정·확정', sub: (unconfirmed ? '미확정' : '확정') + (empty ? ' · 빈 역할 ' + empty : ''), n: empty + (unconfirmed ? 1 : 0), href: '#/board', who: '팀장' },
+    { label: '등원견 담당 배정', sub: '등원 ' + (c.등원 || 0) + '마리 · 미지정 ' + (c.미배정 || 0), n: c.미배정 || 0, href: '#/admit', who: '팀장' },
+    { label: '영상 승인 대기', sub: '미승인 ' + ((d.summary || {}).승인대기 || 0), n: sum.승인대기 || 0, href: '#/media/review', who: '팀장' },
+    { label: '업무보고 미제출·반려', sub: fs ? '미제출 ' + fs.미제출 + ' · 반려 ' + fs.반려 : '현황 불러오는 중', n: fs ? fs.미제출 + fs.반려 : 0, href: '#/report-form/status', who: '팀장' },
+    { label: '멍바디 미체크', sub: '미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0), n: sum.멍바디미체크 || 0, href: '#/bodycheck', who: '팀장' },
+    { label: '4슬롯 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board', who: '크루' }
+  ];
+  var warn = rows.filter(function (x) { return x.n > 0; });
+  var h = '<div class="card v170-queue' + (warn.length ? ' alert' : '') + '">' +
+    '<div class="card-t"><span class="dot" style="background:' + (warn.length ? '#C80808' : '#0E7C66') + '"></span>① 팀장 미처리 항목 점검' +
+    '<span class="chip ' + (warn.length ? 'bad' : 'ok') + '" style="margin-left:auto">' + (warn.length ? warn.length + '건 미처리' : '이상 없음') + '</span></div>' +
+    rows.map(function (x) {
+      return '<a class="v170-q-row' + (x.n > 0 ? ' on' : ' done') + '" href="' + x.href + '">' +
+        '<span class="v170-q-l">' + esc(x.label) + '<i>' + esc(x.sub) + ' · ' + esc(x.who) + '</i></span>' +
+        '<span class="chip ' + (x.n > 0 ? 'bad' : 'ok') + '">' + (x.n > 0 ? x.n + '건' : '완료') + '</span></a>';
+    }).join('') + '</div>';
+  box.innerHTML = h;
+}
+
+/* ② 당일 출퇴근 현황 */
+function v170AttStats(d) {
+  var now = nowHM();
+  var staff = (d && d.staff) || [];
+  var out = { 전체: staff.length, 출근: 0, 지각: 0, 미출근: 0, 퇴근: 0, rows: [] };
+  staff.forEach(function (s) {
+    var inT = s.출근 || '';
+    var late = s.출근상태 === '지각' || (!!inT && s.기준 && inT > s.기준);
+    var state0 = inT ? (late ? '지각' : '정상') : (s.기준 && now > s.기준 ? '미출근' : '출근 전');
+    if (inT) { out.출근++; if (late) out.지각++; } else if (state0 === '미출근') out.미출근++;
+    if (s.퇴근) out.퇴근++;
+    out.rows.push({ 이름: s.호칭 || s.이름, 팀: s.팀 || s.파트 || '', 코드: s.코드 || '', 기준: s.기준 || '',
+      출근: inT, 퇴근: s.퇴근 || '', 상태: state0, 지각분: (late && inT && s.기준) ? Math.max(0, v170Min(inT) - v170Min(s.기준)) : 0 });
+  });
+  out.rows.sort(function (a, b) {
+    var rank = { '지각': 0, '미출근': 1, '출근 전': 2, '정상': 3 };
+    return (rank[a.상태] === undefined ? 9 : rank[a.상태]) - (rank[b.상태] === undefined ? 9 : rank[b.상태]);
+  });
+  return out;
+}
+function v170Min(t) { var p = String(t || '').split(':'); return p.length < 2 ? -1 : (+p[0]) * 60 + (+p[1] || 0); }
+
+function v170ExecAtt(d) {
+  var box = $('#exAtt');
+  if (!box) return;
+  var a = v170AttStats(d);
+  var h = '<div class="card"><div class="card-t"><span class="dot" style="background:#2B4C7E"></span>② 당일 크루 출퇴근 현황' +
+    '<span class="chip ' + (a.지각 || a.미출근 ? 'warn' : 'ok') + '" style="margin-left:auto">출근 ' + a.출근 + '/' + a.전체 + '</span></div>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
+    '<span class="chip ok">출근 ' + a.출근 + '</span>' +
+    '<span class="chip ' + (a.지각 ? 'warn' : '') + '">지각 ' + a.지각 + '</span>' +
+    '<span class="chip ' + (a.미출근 ? 'bad' : '') + '">미출근 ' + a.미출근 + '</span>' +
+    '<span class="chip">퇴근 ' + a.퇴근 + '</span></div>' +
+    '<div class="v170-att">' + a.rows.filter(function (r) { return r.상태 !== '정상'; }).slice(0, 30).map(function (r) {
+      return '<div class="v170-att-row"><b>' + esc(r.이름) + '</b><span class="muted small">' + esc(r.팀) + ' ' + esc(r.코드) + '</span>' +
+        '<span class="spacer"></span>' +
+        (r.출근 ? '<span class="muted small">' + esc(r.출근) + '</span>' : '<span class="muted small">기준 ' + esc(r.기준) + '</span>') +
+        '<span class="chip mini ' + (r.상태 === '지각' ? 'warn' : (r.상태 === '미출근' ? 'bad' : '')) + '">' + esc(r.상태) + (r.지각분 ? ' ' + r.지각분 + '분' : '') + '</span></div>';
+    }).join('') + '</div>' +
+    '<details style="margin-top:6px"><summary class="muted small">전체 ' + a.전체 + '명 보기</summary><div class="v170-att">' +
+    a.rows.map(function (r) {
+      return '<div class="v170-att-row"><b>' + esc(r.이름) + '</b><span class="muted small">' + esc(r.팀) + ' ' + esc(r.코드) + '</span>' +
+        '<span class="spacer"></span><span class="muted small">' + esc(r.출근 || '-') + ' ~ ' + esc(r.퇴근 || '-') + '</span>' +
+        '<span class="chip mini">' + esc(r.상태) + '</span></div>';
+    }).join('') + '</div></details></div>';
+  box.innerHTML = h;
+}
+
+/* ③ 업무 보고서 제출 + 내용 열람 */
+function v170ExecReport(d) {
+  var box = $('#exReport');
+  if (!box) return;
+  var c = d.counts || {};
+  var rows = (d.rows || []).filter(function (r) { return r.이름; });
+  var h = '<div class="card"><div class="card-t"><span class="dot" style="background:#B26A00"></span>③ 업무 보고서 제출' +
+    '<span class="chip ' + (c.미제출 || c.반려 ? 'warn' : 'ok') + '" style="margin-left:auto">제출 ' + (c.제출 || 0) + '/' + rows.length + '</span></div>' +
+    '<div class="v170-tbl">' + rows.map(function (r) {
+      var st = r.상태 || '미제출';
+      var tone = (st === '제출' || st === '승인' || st === '검토중') ? 'ok' : st === '반려' ? 'bad' : st === '초안' ? 'warn' : '';
+      var nmParen = String(r.호칭 || '').match(/\(([^)]+)\)/);
+      return '<div class="v170-tbl-row"><b>' + esc(r.이름) + (nmParen ? ' <span class="muted small">(' + esc(nmParen[1]) + ')</span>' : '') + '</b>' +
+        '<span class="muted small">' + esc(r.파트 || '') + '</span><span class="spacer"></span>' +
+        '<span class="chip mini ' + tone + '">' + esc(st) + '</span>' +
+        (r.report_id ? '<button class="btn sm ghost" data-fv="' + esc(r.report_id) + '" data-fs="' + esc(r.staff_id) + '">열람</button>' : '') +
+        '</div>';
+    }).join('') + '</div>' +
+    '<div class="muted small" style="margin-top:6px">검토 4원칙 — ' + esc((d.principles || []).join(' · ')) + '</div>' +
+    '<div class="row" style="justify-content:flex-end;margin-top:8px"><a class="btn sm primary" href="#/report-form/status">제출 현황 · 검토</a></div></div>';
+  box.innerHTML = h;
+  $$('[data-fv]', box).forEach(function (b) {
+    b.onclick = function () { v170ReportView(b.getAttribute('data-fv'), b.getAttribute('data-fs')); };
+  });
+}
+
+/** 업무보고 내용 열람 — v1.7.0 서버(form_view) 배포 전이면 안내만. */
+function v170ReportView(reportId, staffId) {
+  modal('<h3>업무 보고서</h3><div class="empty">불러오는 중…</div>');
+  api('form_view', { report_id: reportId, staff_id: staffId || '', date: state.date }).then(function (d) {
+    if (!d) return;
+    var f = d.form || {};
+    var h = '<h3>' + esc(f.작성자 || '업무 보고서') + ' · ' + esc(dateKo(f.날짜 || state.date)) + '</h3>' +
+      '<div class="row" style="margin-bottom:8px"><span class="chip">' + esc(f.상태 || '') + '</span>' +
+      (f.제출시각 ? '<span class="chip mini">' + esc(f.제출시각) + '</span>' : '') + '</div>' +
+      (f.sections || []).map(function (s) {
+        return '<div class="v170-fsec"><div class="v170-fsec-t">' + esc(s.title) + '</div>' +
+          '<div class="v170-fsec-b">' + (s.value ? esc(s.value).replace(/\n/g, '<br>') : '<span class="muted">(작성 없음)</span>') + '</div></div>';
+      }).join('') +
+      (f.반려사유 ? '<div class="v170-bel-warn">반려 사유: ' + esc(f.반려사유) + '</div>' : '') +
+      '<div class="foot"><button class="btn" id="fvClose2">닫기</button></div>';
+    modal(h);
+    var c = $('#fvClose2'); if (c) c.onclick = closeModal;
+  }).catch(function (e) {
+    modal('<h3>업무 보고서</h3><div class="empty">' + esc((e && e.message) || '내용을 불러오지 못했습니다.') +
+      '<br><span class="muted">서버 v1.7.0 배포 후 열람할 수 있습니다.</span></div>' +
+      '<div class="foot"><button class="btn" id="fvClose2">닫기</button></div>');
+    var c2 = $('#fvClose2'); if (c2) c2.onclick = closeModal;
+  });
+}
+
+/* ④ 대표님 보고용 일일 브리핑 — 자동 종합 + 복사/전달 */
+function v170BriefText() {
+  var d = window._exec || {}, o = d.운영 || {}, s = d.매출 || {}, u = d.미결제 || {};
+  var de = o.등원 || {}, is = o.이슈 || {}, md = o.영상 || {}, rp = o.보고 || {};
+  var br = d.브래핑 || d.브리핑 || {};
+  var lines = [];
+  lines.push('[펫코도니아 일일 보고] ' + (d.date || state.date) + ' (' + (d.weekday || weekdayKo(state.date)) + ')');
+  lines.push('');
+  lines.push('■ 운영');
+  lines.push('- 등원 ' + (de.입실 || 0) + '/' + (de.예정 || 0) + ' (유치원 ' + (de.유치원 || 0) + ' · 호텔 ' + (de.호텔 || 0) + ')' +
+    (de.미등원 ? ' · 미등원 ' + de.미등원 : '') + (de.지연 ? ' · 지연 ' + de.지연 : ''));
+  lines.push('- 4슬롯 영상 미승인 ' + (md.미승인 || 0) + ' · 미촬영 ' + (md.미촬영 || 0));
+  lines.push('- 멍바디 ' + ((o.멍바디 && o.멍바디.미체크) || 0) + '건 미체크 · 이슈 열림/확인 ' + ((is.열림 || 0) + (is.확인 || 0)) + ' (높음 ' + (is.높음 || 0) + ')');
+  lines.push('- 펫살롱 ' + ((o.펫살롱 && o.펫살롱.완료) || 0) + '/' + ((o.펫살롱 && o.펫살롱.건수) || 0) + '건');
+  lines.push('');
+  lines.push('■ 매출 · 미수');
+  lines.push('- 실결제 ' + money(s.실결제 || 0) + '원 (정가 ' + money(s.정가 || 0) + ' · 할인 ' + money(s.할인 || 0) + ') · ' + (s.건수 || 0) + '건');
+  lines.push('- 미결제 ' + money(u.합계 || 0) + '원 · ' + (u.건수 || 0) + '건' + (u.가장오래된 ? ' (최고 오래 ' + u.가장오래된 + ')' : ''));
+  lines.push('');
+  lines.push('■ 팀장 미처리');
+  var board = V170_BOARD || {}, sum = board.summary || {}, ch = board.칠판 || {};
+  var empty = 0;
+  (ch.roles || []).forEach(function (r) { if (!(r.items || []).length) empty++; });
+  var fs = (V170_FS && V170_FS.counts) || null;
+  lines.push('- 칠판 ' + (ch.확정 === '확정' ? '확정' : '미확정') + (empty ? ' · 빈 역할 ' + empty : '') +
+    ' · 영상 미승인 ' + (sum.승인대기 || 0) + ' · 보고 미제출 ' + ((fs && fs.미제출) || sum.보고미제출 || 0) + '/' + ((fs ? (V170_FS.rows || []).length : sum.보고대상) || 0));
+  lines.push('');
+  lines.push('■ 출퇴근');
+  var a = v170AttStats(board);
+  lines.push('- 출근 ' + a.출근 + '/' + a.전체 + ' · 지각 ' + a.지각 + ' · 미출근 ' + a.미출근);
+  var lateNames = a.rows.filter(function (r) { return r.상태 === '지각' || r.상태 === '미출근'; })
+    .map(function (r) { return r.이름 + '(' + r.상태 + ')'; });
+  if (lateNames.length) lines.push('  ' + lateNames.join(', '));
+  lines.push('');
+  lines.push('■ 픽드랍');
+  var pd = d.픽드랍 || {};
+  lines.push('- 대상 ' + (pd.전체 || 0) + '건 · 완료 ' + (pd.완료 || 0) + ' · 지연 ' + (pd.지연 || 0) + ' · 특이 ' + (pd.특이 || 0) + ' · 미배차 ' + (pd.미배정 || 0));
+  var tr = v170TrainOf(V170_HANDOVER[state.date] || {});
+  if ((tr.plan && (tr.plan.items || []).length) || tr.theme) {
+    lines.push('');
+    lines.push('■ 오늘의 훈련');
+    lines.push('- ' + v170TrainNames(tr.plan, tr.theme).join(' · ') + (tr.plan && tr.plan.trainer ? ' (담당 ' + tr.plan.trainer + ')' : ''));
+  }
+  if (br && br.본문) {
+    lines.push('');
+    lines.push('■ 팀장 브리핑');
+    lines.push(br.본문);
+  }
+  return lines.join('\n');
+}
+
+function v170ExecBrief() {
+  var box = $('#exBrief');
+  if (!box) return;
+  var txt = v170BriefText();
+  var h = '<div class="card v170-exec-brief"><div class="card-t"><span class="dot" style="background:#0E7C66"></span>④ 대표님 보고용 일일 브리핑' +
+    '<span class="chip ok" style="margin-left:auto">자동 종합</span></div>' +
+    '<div class="muted small" style="margin-bottom:6px">①~③과 당일 등원·이슈·매출·픽드랍을 한 번에 정리했습니다. 복사해서 그대로 보내세요.</div>' +
+    '<textarea id="exBriefTx" rows="14" class="v170-exec-tx">' + esc(txt) + '</textarea>' +
+    '<div class="row" style="justify-content:flex-end;gap:6px;margin-top:8px">' +
+    '<button class="btn sm" id="exBriefRe">다시 생성</button>' +
+    '<button class="btn sm primary" id="exBriefCopy">📋 복사</button>' +
+    '<a class="btn sm" href="https://sharer.kakao.com/talk/friends/picker/link" target="_blank" rel="noopener">카톡으로 보내기</a>' +
+    '</div></div>';
+  box.innerHTML = h;
+  var cp = $('#exBriefCopy');
+  if (cp) cp.onclick = function () {
+    var tx = $('#exBriefTx');
+    copyText(tx ? tx.value : txt).then(function () { toast('대표님 보고용 브리핑을 복사했습니다'); })
+      .catch(function () { toast('복사 권한이 없습니다. 본문을 길게 눌러 복사하세요.'); });
+  };
+  var re = $('#exBriefRe');
+  if (re) re.onclick = function () { v170ExecBrief(); toast('다시 생성했습니다'); };
+}
+
+/* ---------------- #/schedule 주간 훈련 테마 ---------------- */
+var V170_THEMES = {};
+
+function v170SchThemeHtml(day) {
+  var v = V170_THEMES[day];
+  return '<div class="sch-theme" data-theme-day="' + esc(day) + '">🎯 훈련 <input type="text" data-theme-in="' + esc(day) + '" value="' + esc(v || '') +
+    '" placeholder="' + (v === undefined ? '테마 지정' : '테마 없음') + '" list="v170ThemeList"></div>';
+}
+
+function v170SchThemeBind() {
+  var box = $('#schBody');
+  if (!box) return;
+  $$('[data-theme-in]', box).forEach(function (inp) {
+    var day = inp.getAttribute('data-theme-in');
+    inp.onfocus = function () {
+      if (V170_THEMES[day] !== undefined) return;
+      v170Handover(day).then(function (d) {
+        var t = v170TrainOf(d);
+        V170_THEMES[day] = (t.theme && t.theme.theme) || '';
+        if (!inp.value) inp.value = V170_THEMES[day];
+        inp.placeholder = V170_THEMES[day] ? '' : '테마 없음';
+      });
+    };
+    inp.onchange = function () {
+      var val = inp.value.trim();
+      V170_THEMES[day] = val;
+      v170ThemeSave(day, val).then(function () { toast(dateKo(day) + ' 훈련 테마 · ' + (val || '없음')); })
+        .catch(function (e) { toast((e && e.message) || '테마 저장 실패'); });
+    };
+  });
+  if (!$('#v170ThemeList')) {
+    var dl = document.createElement('datalist');
+    dl.id = 'v170ThemeList';
+    dl.innerHTML = V170_TRAIN_THEMES.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    (box.parentNode || document.body).appendChild(dl);
+  }
+}
+
+/* ============================================================================
+ * v1.7.0 — 🎓 훈련 가이드 (#/training/guide)
+ *  테마별 카드: ① 시범 영상(URL 등록 · AI 시범 영상) ② 단계 설명·주의·15초 팁
+ *  ③ 미니 시뮬레이션 체크. 영상 URL 은 인수인계 저장소(탭 '훈련가이드')에 보관.
+ * ========================================================================== */
+
+var V170_GUIDE_TAB = '이월';
+var V170_GUIDE_VID = {};   // item -> {url, kind, by, at}
+var V170_GUIDE_LOADED = false;
+
+function v170GuideItems() {
+  return Object.keys(V170_TRAIN_GUIDE);
+}
+
+function v170GuideVideoLoad() {
+  return v170Handover(state.date).then(function () {
+    /* 날짜와 무관한 자료라 오늘 것만으로는 부족 — 최근 날짜 키를 훑는다. */
+    return null;
+  });
+}
+
+/** 영상 등록값은 날짜와 무관하게 쓰도록 '훈련가이드' 탭의 오늘 기록 + 로컬 캐시를 함께 본다. */
+function v170GuideLoad(done) {
+  var cacheKey = 'pk_v170_guide_v1';
+  try {
+    var raw = localStorage.getItem(cacheKey);
+    if (raw) V170_GUIDE_VID = JSON.parse(raw) || {};
+  } catch (e) { }
+  v170Handover(state.date, function (d) {
+    var rows = v170RowsOf(d, V170_GUIDE_TAB);
+    rows.forEach(function (r) {
+      var o = v170ParseMemo(r.메모, V170_PRE);
+      if (!o || o.kind !== 'guide' || !o.item) return;
+      if (!V170_GUIDE_VID[o.item]) V170_GUIDE_VID[o.item] = { url: o.url || '', by: o.작성 || '', at: r.시각 || '' };
+    });
+    V170_GUIDE_LOADED = true;
+    try { localStorage.setItem(cacheKey, JSON.stringify(V170_GUIDE_VID)); } catch (e2) { }
+    if (done) done();
+  });
+}
+
+function v170GuideVideoSave(item, url) {
+  V170_GUIDE_VID[item] = { url: url, by: (state.user && state.user.이름) || '', at: nowHM() };
+  try { localStorage.setItem('pk_v170_guide_v1', JSON.stringify(V170_GUIDE_VID)); } catch (e) { }
+  return api('handover_save', { date: state.date, tab: V170_GUIDE_TAB,
+    memo: V170_PRE + JSON.stringify({ kind: 'guide', item: item, url: url, 작성: (state.user && state.user.이름) || '', at: new Date().toISOString() }) })
+    .then(function () { v170BustHandover(state.date); return true; });
+}
+
+function v170VideoEmbed(url) {
+  var u = String(url || '').trim();
+  if (!u) return '';
+  var yt = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/);
+  if (yt) return '<iframe class="v170-vid" src="https://www.youtube.com/embed/' + esc(yt[1]) + '" title="훈련 시범 영상" allowfullscreen loading="lazy"></iframe>';
+  var drv = u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/);
+  if (drv) return '<iframe class="v170-vid" src="https://drive.google.com/file/d/' + esc(drv[1]) + '/preview" title="훈련 시범 영상" allowfullscreen loading="lazy"></iframe>';
+  if (/\.(mp4|webm|mov)(\?|$)/i.test(u)) return '<video class="v170-vid" src="' + esc(u) + '" controls playsinline preload="metadata"></video>';
+  return '<a class="btn sm" href="' + esc(u) + '" target="_blank" rel="noopener">영상 열기 ↗</a>';
+}
+
+function viewTrainingGuide() {
+  var v = $('#view');
+  var todayItems = v170TrainNames((v170TrainOf(V170_HANDOVER[state.date] || {}).plan), v170TrainOf(V170_HANDOVER[state.date] || {}).theme);
+  v.innerHTML = pageHead('🎓 훈련 가이드', '테마별 시범 영상 · 단계 설명 · 15초 촬영 팁 · 미니 시뮬레이션',
+    '<a class="btn sm" href="#/lead">팀장 홈</a><a class="btn sm" href="#/capture">📹 촬영</a>') +
+    (todayItems.length ? '<div class="card v170-g-today"><span class="chip pink">오늘의 훈련</span> ' +
+      todayItems.map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('') + '</div>' : '') +
+    '<div id="tgList" class="v170-g-list"><div class="empty">불러오는 중…</div></div>';
+  v170Handover(state.date, function () { v170GuideLoad(v170GuidePaint); });
+  if (V170_GUIDE_LOADED) v170GuidePaint();
+}
+
+function v170GuidePaint() {
+  var box = $('#tgList');
+  if (!box) return;
+  var canEdit = !!(state.user && (state.user.canLead || state.user.canExec));
+  var items = v170GuideItems();
+  var h = '';
+  items.forEach(function (item, i) {
+    var g = V170_TRAIN_GUIDE[item];
+    var vid = V170_GUIDE_VID[item] || {};
+    h += '<div class="v170-g-full" data-item="' + esc(item) + '">' +
+      '<div class="v170-g-fh"><span class="v170-g-emoji">' + g.emoji + '</span>' +
+      '<div><b>' + esc(item) + '</b><div class="muted small">' + esc(g.goal) + '</div></div>' +
+      '<span class="spacer"></span><span class="chip ' + (vid.url ? 'ok' : '') + '">' + (vid.url ? '영상 등록' : '영상 없음') + '</span></div>' +
+      '<div class="v170-g-vwrap">' + (vid.url ? v170VideoEmbed(vid.url)
+        : '<div class="v170-g-vempty">' + (canEdit ? '시범 영상을 등록하면 크루가 촬영 전에 바로 봅니다.' : '아직 시범 영상이 없습니다.') + '</div>') + '</div>' +
+      (canEdit ? '<div class="row v170-g-vform" style="gap:6px">' +
+        '<select data-gkind="' + esc(item) + '" class="v170-g-kind"><option value="촬영">촬영 영상</option><option value="AI">AI 시범 영상</option></select>' +
+        '<input type="text" data-gurl="' + esc(item) + '" placeholder="YouTube · Drive · mp4 주소" value="' + esc(vid.url || '') + '" style="flex:1">' +
+        '<button class="btn sm primary" data-gsave="' + esc(item) + '">등록</button>' +
+        '<a class="btn sm ghost" href="https://labs.google/flow" target="_blank" rel="noopener" title="Google Flow 에서 AI 시범 영상을 만듭니다">AI 영상 만들기 ↗</a>' +
+        '</div>' : '') +
+      '<div class="v170-g-steps full">' + g.steps.map(function (s, si) {
+        return '<div class="v170-g-step" data-gs2="' + i + '|' + si + '"><i>' + (si + 1) + '</i>' + esc(s) + '</div>';
+      }).join('') + '</div>' +
+      '<div class="v170-g-watch">⚠ ' + esc(g.watch) + '</div>' +
+      '<div class="v170-g-tip">🎬 15초 촬영 팁 · ' + esc(g.tip) + '</div>' +
+      '<div class="v170-g-quiz" data-gok2="' + (i % g.quiz.a.length) + '"><div class="v170-g-q">❓ ' + esc(g.quiz.q) + '</div>' +
+      g.quiz.a.map(function (a, ai) { return ai; }).sort(function (a, b) { return ((a + i) % g.quiz.a.length) - ((b + i) % g.quiz.a.length); })
+        .map(function (ai) { return '<button type="button" class="v170-g-a" data-ga2="' + i + '|' + ai + '">' + esc(g.quiz.a[ai]) + '</button>'; }).join('') +
+      '<div class="v170-g-why" hidden>💡 ' + esc(g.quiz.why) + '</div></div>' +
+      '</div>';
+  });
+  box.innerHTML = h;
+  $$('.v170-g-step[data-gs2]', box).forEach(function (b) {
+    b.onclick = function () { b.classList.toggle('on'); v170GuideProgress(); };
+  });
+  $$('[data-ga2]', box).forEach(function (b) {
+    b.onclick = function () {
+      var p = b.getAttribute('data-ga2').split('|');
+      var card = b.closest('.v170-g-full');
+      $$('.v170-g-a', card).forEach(function (x) { x.classList.remove('on', 'bad'); });
+      var q = $('.v170-g-quiz', card);
+      var ok = Number(q.getAttribute('data-gok2')) === Number(p[1]);
+      b.classList.add(ok ? 'on' : 'bad');
+      var why = $('.v170-g-why', card);
+      if (why) { why.hidden = false; why.classList.toggle('bad', !ok); }
+    };
+  });
+  $$('[data-gsave]', box).forEach(function (b) {
+    b.onclick = function () {
+      var item = b.getAttribute('data-gsave');
+      var url = ($('[data-gurl="' + item + '"]', box) || {}).value || '';
+      b.disabled = true; b.textContent = '등록 중…';
+      v170GuideVideoSave(item, url.trim()).then(function () {
+        toast(url.trim() ? '시범 영상을 등록했습니다' : '시범 영상을 지웠습니다');
+        v170GuidePaint();
+      }).catch(function (e) {
+        b.disabled = false; b.textContent = '등록';
+        toast((e && e.message) || '등록 실패');
+      });
+    };
+  });
+  v170GuideProgress();
+}
+
+function v170GuideProgress() {
+  var box = $('#tgList');
+  if (!box) return;
+  var top = $('.v170-g-today');
+  if (!top) return;
+  var done = $$('.v170-g-step.on', box).length;
+  var all = $$('.v170-g-step[data-gs2]', box).length;
+  var chip = $('#tgProg');
+  if (!chip) {
+    chip = document.createElement('span');
+    chip.id = 'tgProg'; chip.className = 'chip';
+    top.appendChild(chip);
+  }
+  chip.textContent = '학습 체크 ' + done + '/' + all;
+}
+
+/* ============================================================================
+ * v1.7.0 — 등원견 소지품 체크 (픽드랍 현장 모드 · 등원·퇴원 체크)
+ *  픽업 완료 시 받은 소지품을 남기고, 드랍 완료 시 그 목록이 자동으로 떠서
+ *  모두 인계 체크해야 완료된다. 기록은 인수인계 저장소(탭 '소지품')에 쌓인다.
+ * ========================================================================== */
+
+function v170DateRecords() { return V170_HANDOVER[state.date] || null; }
+
+/** 픽드랍 스톱 → 소지품 기록(오늘). */
+function v170StopBelong(s) {
+  var d = v170DateRecords();
+  return v170BelongOf(d, s.dog_id, s.개체);
+}
+
+/** 현장 모드 스톱 카드에 붙는 소지품 줄. */
+function v170StopBelongLine(s) {
+  var b = v170StopBelong(s);
+  var bits = [];
+  if (b.픽업) bits.push(v170BelongChips(b.픽업, 'ok'));
+  if (b.드랍) bits.push(v170BelongChips(b.드랍, 'pink'));
+  if (!b.픽업 && !b.드랍) return '';
+  return '<div class="v170-stop-bel">🎒 ' + bits.join(' ') + '</div>';
+}
+
+/* ---------------- 픽드랍 인증샷 모달 (소지품 포함) ---------------- */
+function v161ShotOpen(stopId) {
+  var d = PD.data, s = pdStopById(d, stopId);
+  if (!s) return;
+  PDSHOT = { stop: s, stream: null, blob: null, url: '' };
+  var stage = s.구분 === '드랍' ? '드랍' : '픽업';
+  var bel = v170StopBelong(s);
+  var dogInfo = null;
+  try { dogInfo = (V170_DOGS || {})[s.dog_id] || null; } catch (e) { }
+  var dogForBel = { dog_id: s.dog_id, 이름: s.개체, 투약: !!(dogInfo && dogInfo.투약여부 === '있음') };
+  modal('<h3>' + esc(v161StopLabel(s)) + ' · ' + esc(s.개체) + '</h3>' +
+    '<div class="muted">' + esc(s.회차) + ' ' + esc(s.구분) + ' · ' + esc(s.주소 || '') + '</div>' +
+    '<div class="muted" style="margin-bottom:6px">' + (s.구분 === '드랍' ? '전달·대문 인증' : '차량 켄넬 탑승 인증') + ' 사진을 남겨 주세요.</div>' +
+    '<div class="cap-stage pd-shot-stage"><video id="pdShotV" autoplay muted playsinline></video>' +
+    '<img id="pdShotImg" alt="" hidden><div class="cap-hint" id="pdShotHint">[카메라 열기] 또는 [파일 선택]</div></div>' +
+    '<div class="row" style="margin-top:8px">' +
+    '<button class="btn" id="pdShotCam">📷 카메라 열기</button>' +
+    '<button class="btn" id="pdShotTake" disabled>📸 촬영</button>' +
+    '<label class="btn" style="display:inline-block">파일 선택<input type="file" id="pdShotFile" accept="image/*" hidden></label></div>' +
+    v170BelongBox(stage, dogForBel, { pick: bel.픽업 }) +
+    '<label class="f"><span class="l">특이사항(선택)</span><input type="text" id="pdShotNote" placeholder="예: 대문 앞 전달, 보호자 확인"></label>' +
+    '<div class="foot"><button class="btn" data-pd-close="1">닫기</button>' +
+    '<button class="btn primary" id="pdShotGo" disabled>' + esc(v161StopLabel(s)) + ' 저장</button></div>');
+  $$('[data-pd-close]').forEach(function (b) { b.onclick = v161ShotClose; });
+  var cam = document.querySelector('#pdShotCam'); if (cam) cam.onclick = v161ShotCamera;
+  var take = document.querySelector('#pdShotTake'); if (take) take.onclick = v161ShotCapture;
+  var file = document.querySelector('#pdShotFile'); if (file) file.onchange = v161ShotFile;
+  var go = document.querySelector('#pdShotGo'); if (go) go.onclick = v161ShotSubmit;
+  var warn = document.createElement('div');
+  v170BelongBind($('#pdBelong'), stage, dogForBel, {
+    pick: bel.픽업,
+    onChange: function (ok) {
+      var btn = document.querySelector('#pdShotGo');
+      if (!btn) return;
+      if (!PDSHOT.blob) return;
+      btn.disabled = !ok;
+    }
+  });
+}
+
+function v161ShotSubmit() {
+  var s = PDSHOT.stop;
+  if (!s) return;
+  if (!PDSHOT.blob) { toast('인증 사진을 먼저 촬영해 주세요'); return; }
+  var stage = s.구분 === '드랍' ? '드랍' : '픽업';
+  var bel = v170StopBelong(s);
+  var base = (stage === '드랍' && bel.픽업) ? (bel.픽업.items || []) : [];
+  if (!v170BelongOk(stage, base)) { toast('픽업 때 받은 소지품을 모두 인계 체크해 주세요'); return; }
+  var go = document.querySelector('#pdShotGo');
+  if (go) { go.disabled = true; go.textContent = '업로드 중…'; }
+  var note = (document.querySelector('#pdShotNote') || {}).value || '';
+  capUpload(PDSHOT.blob, { dog_id: s.dog_id, slot: s.구분 === '드랍' ? 'DR' : 'PU', kind: 'photo' })
+    .then(function (r) {
+      return api('pickdrop_complete', { stop_id: s.stop_id, note: note, photo_url: r.url, 호차: s.호차 });
+    }).then(function (r) {
+      return v170BelongSave(state.date, stage, { dog_id: s.dog_id, 이름: s.개체 },
+        { items: (V170_BEL.items || []).slice(), memo: V170_BEL.memo || '', stop: s.stop_id }).then(function () { return r; });
+    }).then(function (r) {
+      v161ShotClose();
+      toast(v161StopLabel(s) + ' · 인증 저장' + ((V170_BEL.items || []).length ? ' · 소지품 ' + V170_BEL.items.length + '개' : ''));
+      var roundKey = s.회차, veh = s.호차;
+      pdLoad(false, true);
+      setTimeout(function () { v161NextStopModal(roundKey, veh, s.stop_id); }, 600);
+    }).catch(function (e) {
+      if (go) { go.disabled = false; go.textContent = v161StopLabel(s) + ' 저장'; }
+      toast(e.message || '완료 저장에 실패했습니다');
+    });
+}
+
+/* ---------------- 지도 목록의 완료 체크 모달(소지품 포함) ---------------- */
+function pdCompleteModal(stopId) {
+  var d = PD.data, s = pdStopById(d, stopId);
+  if (!s) return;
+  var stage = s.구분 === '드랍' ? '드랍' : '픽업';
+  var bel = v170StopBelong(s);
+  var dogInfo = (V170_DOGS || {})[s.dog_id] || null;
+  var dogForBel = { dog_id: s.dog_id, 이름: s.개체, 투약: !!(dogInfo && dogInfo.투약여부 === '있음') };
+  modal('<h3>' + esc(s.개체) + ' · ' + esc(s.회차) + ' ' + esc(s.구분) + ' 완료 체크</h3>' +
+    '<div class="kv"><div class="k">보호자</div><div>' + esc(s.보호자 || '') + ' ' + esc(s.연락처 || '') + '</div>' +
+    '<div class="k">주소</div><div>' + esc(s.주소 || '') + '</div>' +
+    '<div class="k">예정 / 예상</div><div>' + esc(pdTime(s.예정시각) || '-') + ' / ' + esc(pdTime(s.도착예상) || '-') + '</div></div>' +
+    '<label class="f"><span class="l">실제 완료 시각</span><input type="time" id="pdDoneTime" value="' + esc(nowHM()) + '"></label>' +
+    v170BelongBox(stage, dogForBel, { pick: bel.픽업 }) +
+    '<label class="f"><span class="l">특이사항 (기재하면 팀장에게 즉시 알림)</span><textarea id="pdDoneNote" rows="3" placeholder="예: 집 앞 공사로 진입 지연, 보호자에게 안내함"></textarea></label>' +
+    '<div class="muted">완료하면 다음 목적지 예상 도착시간을 다시 계산해 알려 드립니다.</div>' +
+    '<div class="foot"><button class="btn" data-pd-close="1">닫기</button><button class="btn primary" id="pdDoneGo">완료 기록</button></div>');
+  $$('[data-pd-close]').forEach(function (b) { b.onclick = closeModal; });
+  v170BelongBind($('#pdBelong'), stage, dogForBel, { pick: bel.픽업 });
+  $('#pdDoneGo').onclick = function () {
+    var base = (stage === '드랍' && bel.픽업) ? (bel.픽업.items || []) : [];
+    if (!v170BelongOk(stage, base)) { toast('픽업 때 받은 소지품을 모두 인계 체크해 주세요'); return; }
+    var t = $('#pdDoneTime').value || nowHM();
+    var note = ($('#pdDoneNote').value || '').trim();
+    var btn = $('#pdDoneGo');
+    btn.disabled = true; btn.textContent = '기록 중…';
+    api('pickdrop_complete', { stop_id: stopId, time: t, note: note }).then(function (r) {
+      return v170BelongSave(state.date, stage, { dog_id: s.dog_id, 이름: s.개체 },
+        { items: (V170_BEL.items || []).slice(), memo: V170_BEL.memo || '', stop: stopId }).then(function () { return r; });
+    }).then(function (r) {
+      closeModal();
+      pdResultToast(r);
+      pdLoad(false, true);
+    }).catch(function (e) {
+      btn.disabled = false; btn.textContent = '완료 기록';
+      if (e) toast(e.message || '완료 기록 실패');
+    });
+  };
+}
+
+/* ---------------- 등원·퇴원 체크 (소지품 포함) ---------------- */
+function v170SessionBelong(s) {
+  var d = v170DateRecords();
+  return v170BelongOf(d, s.dog_id, s.이름);
+}
+
+function viewCheckin() {
+  var v = $('#view');
+  v.innerHTML = pageHead('등원·퇴원 체크', '입실·퇴원 기록 · 🎒 소지품 수령/인계까지 한 번에',
+    '<a class="btn sm" href="#/admit" style="margin-right:6px">🐶 등원견 배치</a>' + dateNav('ckDate', state.date)) +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
+    '<span class="chip">오늘 예정 <b id="ckN">-</b>마리</span>' +
+    '<a class="chip" href="#/admit">등원 견을 아직 안 정했으면 → 등원견 배치</a></div>' +
+    '<div id="ckBody" class="empty">불러오는 중…</div>';
+  bindDateNav('ckDate', viewCheckin);
+  v170Handover(state.date, function () {
+    api('sessions', { date: state.date }).then(function (d) {
+      if (!d) return;
+      if ($('#ckN')) $('#ckN').textContent = d.sessions.filter(function (x) { return x.상태 !== '취소'; }).length;
+      var html = '<div class="card"><div class="card-t"><span class="dot"></span>오늘 세션 ' + d.sessions.length + '건</div>';
+      d.sessions.forEach(function (s) {
+        var badge = s.상태 === '입실' ? 'ok' : s.상태 === '퇴원' ? '' : s.상태 === '미등원' ? 'bad' : 'warn';
+        var bl = v170SessionBelong(s);
+        var dogInfo = (V170_DOGS || {})[s.dog_id] || {};
+        var chips = [];
+        if (dogInfo.투약여부 === '있음') chips.push('<span class="chip bad mini">💊 ' + esc(dogInfo.약물명 || '투약') + '</span>');
+        if (bl.픽업) chips.push(v170BelongChips(bl.픽업, 'ok'));
+        else chips.push('<span class="chip mini">🎒 미수령</span>');
+        if (bl.드랍) chips.push(v170BelongChips(bl.드랍, 'pink'));
+        html += '<div class="list-item">' + dogAva(s) +
+          '<div style="flex:1"><div><b>' + esc(s.이름) + '</b> <span class="muted">' + esc(s.견종) + ' · ' + esc(s.사업부) + '</span></div>' +
+          '<div class="muted">예정 ' + esc(s.예정등원 || '-') + ' / 입실 ' + esc(s.실제입실 || '-') +
+          ' · 하원 ' + esc(s.예정하원 || '-') + ' / 퇴원 ' + esc(s.실제퇴원 || '-') + '</div>' +
+          (s.지연사유 ? '<div class="small" style="color:#C80808">지연: ' + esc(s.지연사유) + '</div>' : '') +
+          '<div class="v170-chips sm" style="margin-top:4px">' + chips.join('') + '</div></div>' +
+          '<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' +
+          '<span class="chip ' + badge + '">' + esc(s.상태) + '</span>' +
+          '<div class="row" style="gap:4px">' +
+          '<button class="btn sm" data-in="' + esc(s.session_id) + '">입실</button>' +
+          '<button class="btn sm" data-out="' + esc(s.session_id) + '">퇴원</button></div></div></div>';
+      });
+      html += '</div>';
+      $('#ckBody').outerHTML = html;
+      $('#view').addEventListener('click', function (e) {
+        var i = e.target.closest('[data-in]'), o = e.target.closest('[data-out]');
+        if (!i && !o) return;
+        var id = (i || o).getAttribute(i ? 'data-in' : 'data-out');
+        var kind = i ? 'in' : 'out';
+        var se = null;
+        d.sessions.forEach(function (x) { if (x.session_id === id) se = x; });
+        if (!se) return;
+        var dogInfo = (V170_DOGS || {})[se.dog_id] || {};
+        var dogForBel = { dog_id: se.dog_id, 이름: se.이름, 투약: dogInfo.투약여부 === '있음' };
+        var bl = v170SessionBelong(se);
+        if (kind === 'in') {
+          var m = modal('<h3>' + esc(se.이름) + ' · 입실 체크</h3>' +
+            '<label class="f"><span class="l">지연 사유 (선택)</span>' +
+            '<select id="dly"><option value="">없음</option><option>보호자 사정</option><option>교통</option><option>픽업 지연</option><option>기타</option></select></label>' +
+            v170BelongBox('픽업', dogForBel, {}) +
+            '<button class="btn primary block" id="dlyGo">입실 기록</button>');
+          v170BelongBind($('#pdBelong'), '픽업', dogForBel, {});
+          m.querySelector('#dlyGo').onclick = function () {
+            api('session_check', { session_id: id, kind: 'in', delay_reason: m.querySelector('#dly').value })
+              .then(function (r) {
+                if (!r) return;
+                return v170BelongSave(state.date, '픽업', dogForBel,
+                  { items: (V170_BEL.items || []).slice(), memo: V170_BEL.memo || '' })
+                  .then(function () { return r; });
+              }).then(function (r) {
+                if (!r) return;
+                toast('입실 ' + r.patch['실제입실'] + ((V170_BEL.items || []).length ? ' · 소지품 ' + V170_BEL.items.length + '개' : ''));
+                closeModal(); viewCheckin();
+              }).catch(function (e2) { if (e2) toast(e2.message || '실패'); });
+          };
+        } else {
+          var m2 = modal('<h3>' + esc(se.이름) + ' · 퇴원 체크</h3>' +
+            '<div class="muted small">보호자에게 돌려줄 소지품을 모두 인계 체크해야 완료됩니다.</div>' +
+            v170BelongBox('드랍', dogForBel, { pick: bl.픽업 }) +
+            '<button class="btn primary block" id="outGo">퇴원 기록</button>');
+          v170BelongBind($('#pdBelong'), '드랍', dogForBel, { pick: bl.픽업 });
+          m2.querySelector('#outGo').onclick = function () {
+            var base = bl.픽업 ? (bl.픽업.items || []) : [];
+            if (!v170BelongOk('드랍', base)) { toast('픽업 때 받은 소지품을 모두 인계 체크해 주세요'); return; }
+            api('session_check', { session_id: id, kind: 'out' })
+              .then(function (r) {
+                if (!r) return;
+                return v170BelongSave(state.date, '드랍', dogForBel,
+                  { items: (V170_BEL.items || []).slice(), memo: V170_BEL.memo || '' }).then(function () { return r; });
+              }).then(function (r) {
+                if (!r) return;
+                toast('퇴원 ' + r.patch['실제퇴원']);
+                closeModal(); viewCheckin();
+              }).catch(function (e2) { if (e2) toast(e2.message || '실패'); });
+          };
+        }
+      }, { once: true });
+    });
+  });
+}
+
+/* ============================================================================
+ * v1.7.0 — 펫코 공식 BGM 4가지 (외부 파일 없이 Web Audio 합성)
+ *  · 편집 모달의 '🎵 펫코 공식 BGM 포함' → 4곡 선택 · 미리듣기
+ *  · capExport 에서 영상 트랙 + (원본 소리) + BGM 을 한 스트림으로 믹싱
+ * ========================================================================== */
+
+var CAP_BGM = [
+  { id: 'sunny', name: '☀️ 햇살 산책', desc: '밝고 경쾌한', bpm: 112, key: 0, wave: 'triangle', perc: true,
+    prog: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]],
+    mel: [12, 16, 19, 16, 12, 14, 16, 19, 16, 14, 12, 11, 12, 16, 19, 24] },
+  { id: 'nap', name: '☁️ 포근한 낮잠', desc: '잔잔한 피아노', bpm: 68, key: 5, wave: 'sine', perc: false,
+    prog: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]],
+    mel: [12, null, 16, null, 19, null, 16, null, 14, null, 12, null, 9, null, 11, null] },
+  { id: 'play', name: '🐾 신나는 놀이터', desc: '통통 튀는', bpm: 132, key: 2, wave: 'square', perc: true,
+    prog: [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7]],
+    mel: [12, 12, 16, 12, 19, 16, 12, 16, 14, 14, 17, 14, 19, 17, 14, 12] },
+  { id: 'home', name: '🌙 따뜻한 귀가', desc: '어쿠스틱', bpm: 84, key: -5, wave: 'triangle', perc: false,
+    prog: [[0, 4, 7], [4, 7, 11], [5, 9, 12], [7, 11, 14]],
+    mel: [12, 16, 19, 16, 14, 12, 11, 12, 9, 12, 14, 16, 14, 12, 11, null] }
+];
+
+function capBgmOf(id) {
+  for (var i = 0; i < CAP_BGM.length; i++) if (CAP_BGM[i].id === id) return CAP_BGM[i];
+  return null;
+}
+
+function capBgmFreq(root, semi) { return root * Math.pow(2, semi / 12); }
+
+/** 한 음 — 짧은 어택/릴리즈 엔벨로프로 부드럽게. */
+function capBgmNote(ac, dest, freq, at, dur, type, gain) {
+  if (!freq || dur <= 0) return;
+  try {
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, at);
+    var peak = Math.max(0.0001, gain || 0.08);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(peak, at + Math.min(0.06, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g); g.connect(dest);
+    o.start(at); o.stop(at + dur + 0.02);
+  } catch (e) { }
+}
+
+/** 곡 하나를 dur 초만큼 예약 재생한다(미리듣기·내보내기 공용). */
+function capBgmSchedule(ac, dest, id, startAt, dur) {
+  var t = capBgmOf(id);
+  if (!t) return;
+  var beat = 60 / t.bpm, bar = beat * 4;
+  var root = 261.63 * Math.pow(2, (t.key || 0) / 12);
+  var end = startAt + Math.max(1, dur);
+  for (var b = 0; startAt + b * bar < end; b++) {
+    var bt = startAt + b * bar;
+    var ch = t.prog[b % t.prog.length];
+    /* 패드(화음) — 마디 전체, 낮은 음량 */
+    for (var c = 0; c < ch.length; c++) {
+      capBgmNote(ac, dest, capBgmFreq(root, ch[c]), bt, bar * 0.96, 'sine', 0.035);
+    }
+    /* 베이스 — 1·3박 */
+    capBgmNote(ac, dest, capBgmFreq(root, ch[0] - 12), bt, beat * 1.6, 'sine', 0.075);
+    capBgmNote(ac, dest, capBgmFreq(root, ch[0] - 12), bt + beat * 2, beat * 1.6, 'sine', 0.06);
+    /* 멜로디 — 8분음표 8개 */
+    for (var i = 0; i < 8; i++) {
+      var semi = t.mel[(b * 8 + i) % t.mel.length];
+      if (semi === null || semi === undefined) continue;
+      var at = bt + i * (beat / 2);
+      if (at >= end) break;
+      capBgmNote(ac, dest, capBgmFreq(root, semi), at, beat * 0.42, t.wave, i % 2 === 0 ? 0.085 : 0.06);
+      if (t.perc && i % 2 === 0) capBgmNote(ac, dest, capBgmFreq(root, semi + 12), at, beat * 0.12, 'sine', 0.03);
+    }
+  }
+}
+
+/* ---------------- 미리듣기 ---------------- */
+var CAP_BGM_PV = { ac: null, id: '', timer: null };
+
+function capBgmPreview(id) {
+  capBgmPreviewStop();
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { toast('이 브라우저에서는 미리듣기를 지원하지 않습니다.'); return; }
+  var ac = new AC();
+  CAP_BGM_PV.ac = ac; CAP_BGM_PV.id = id;
+  var master = ac.createGain();
+  master.gain.value = 0.9;
+  master.connect(ac.destination);
+  capBgmSchedule(ac, master, id, ac.currentTime + 0.08, 6.4);
+  var btn = $('[data-bgm-pv="' + id + '"]');
+  if (btn) { btn.classList.add('on'); btn.textContent = '■'; }
+  CAP_BGM_PV.timer = setTimeout(function () { capBgmPreviewStop(); }, 6600);
+}
+
+function capBgmPreviewStop() {
+  if (CAP_BGM_PV.timer) { clearTimeout(CAP_BGM_PV.timer); CAP_BGM_PV.timer = null; }
+  var ac = CAP_BGM_PV.ac;
+  CAP_BGM_PV.ac = null;
+  if (ac) { try { ac.close(); } catch (e) { } }
+  $$('[data-bgm-pv]').forEach(function (b) { b.classList.remove('on'); b.textContent = '▶'; });
+}
+
+/* ---------------- 편집 모달 UI ---------------- */
+function capBgmHtml(ed) {
+  var on = !!ed.bgmOn;
+  var pick = ed.bgm || 'sunny';
+  var h = '<div class="ce-sec" style="display:flex;align-items:center;gap:8px">공식 BGM' +
+    '<span class="muted small">(저작권 걱정 없는 펫코 자체 음원)</span></div>' +
+    '<label class="ce-sw"><input type="checkbox" id="ceBgm"' + (on ? ' checked' : '') + '><i></i>' +
+    '<span>🎵 펫코 공식 BGM 포함</span></label>' +
+    '<div class="v170-bgm" id="ceBgmList"' + (on ? '' : ' hidden') + '>' +
+    CAP_BGM.map(function (t) {
+      return '<div class="v170-bgm-row' + (t.id === pick ? ' on' : '') + '" data-bgm="' + t.id + '">' +
+        '<button type="button" class="v170-bgm-pv" data-bgm-pv="' + t.id + '" aria-label="미리듣기">▶</button>' +
+        '<span class="v170-bgm-n"><b>' + esc(t.name) + '</b><i>' + esc(t.desc) + '</i></span>' +
+        '<span class="v170-bgm-c">' + (t.id === pick ? '선택됨' : '선택') + '</span></div>';
+    }).join('') +
+    '<div class="muted small" style="margin-top:4px">원본 소리(음소거 끔)와 함께 깔립니다. 음소거를 켜면 BGM만 남습니다.</div></div>';
+  return h;
+}
+
+function capBgmBind(isVid) {
+  if (!isVid) return;
+  var on = $('#ceBgm'), list = $('#ceBgmList');
+  if (on) on.onchange = function () {
+    if (list) list.hidden = !this.checked;
+    if (!this.checked) capBgmPreviewStop();
+  };
+  $$('[data-bgm-pv]').forEach(function (b) {
+    b.onclick = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var id = b.getAttribute('data-bgm-pv');
+      if (b.classList.contains('on')) capBgmPreviewStop();
+      else capBgmPreview(id);
+    };
+  });
+  $$('[data-bgm]').forEach(function (row) {
+    row.onclick = function () {
+      $$('[data-bgm]').forEach(function (x) { x.classList.remove('on'); });
+      row.classList.add('on');
+      $$('[data-bgm] .v170-bgm-c').forEach(function (c) { c.textContent = '선택'; });
+      var c = $('.v170-bgm-c', row); if (c) c.textContent = '선택됨';
+      V170_BGM_PICK = row.getAttribute('data-bgm');
+    };
+  });
+}
+var V170_BGM_PICK = 'sunny';
+
+function capBgmPick(id) { V170_BGM_PICK = id || V170_BGM_PICK || 'sunny'; return V170_BGM_PICK; }
+
+/** 내보내기용 오디오 그래프 — BGM (＋원본 소리) 를 한 스트림으로. */
+function capBgmExportGraph(vid, edit) {
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return { stream: null, close: function () { } };
+  var ac; try { ac = new AC(); } catch (e) { return { stream: null, close: function () { } }; }
+  var dest = ac.createMediaStreamDestination();
+  var master = ac.createGain(); master.gain.value = 0.9; master.connect(dest);
+  var used = false;
+  if (edit && edit.bgmOn) {
+    capBgmSchedule(ac, master, capBgmPick(edit.bgm), ac.currentTime + 0.05, 16);
+    used = true;
+  }
+  if (edit && !edit.mute && vid) {
+    try {
+      var src = ac.createMediaElementSource(vid);
+      var g = ac.createGain(); g.gain.value = 1.0;
+      src.connect(g); g.connect(dest);
+      used = true;
+    } catch (e2) { }
+  }
+  if (!used) { try { ac.close(); } catch (e3) { } return { stream: null, close: function () { } }; }
+  return {
+    stream: dest.stream,
+    close: function () { try { ac.close(); } catch (e) { } }
+  };
+}
+
+/* ===== v1.7.0 END ===== */
