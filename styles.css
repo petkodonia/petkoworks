@@ -900,7 +900,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 
 /* 전체화면(라이브) 모드 — 헤더·탭·사이드바를 숨기고 카메라만 */
 body.cap-live{overflow:hidden;background:#000}
-body.cap-live .hdr,body.cap-live .side,body.cap-live .tabs,body.cap-live .page-h{display:none!important}
+body.cap-live .hdr,body.cap-live .side,body.cap-live .tabs,body.cap-live .page-h,body.cap-live .att-bar{display:none!important}
 body.cap-live .view{padding:0!important;max-width:none}
 body.cap-live .cap-card{position:fixed;inset:0;z-index:200;max-width:none;border-radius:0;box-shadow:none;display:flex;flex-direction:column}
 body.cap-live .capv-studio{flex:1;height:auto;min-height:0}
