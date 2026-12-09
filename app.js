@@ -854,7 +854,7 @@ function chalkStripHtml(d) {
     '<span class="chip ' + (done ? 'ok' : 'warn') + '" style="margin-left:auto">' + esc(c.확정) + '</span>' +
     (c.canEdit ? '<button class="btn sm" id="chalkConfirm">' + (done ? '확정 해제' : '확정') + '</button>' : '') +
     '</div><div class="chalk-grid">';
-  (c.roles || []).forEach(function (r) {
+  chalkRoleList(d).forEach(function (r) {
     var items = chalkItemsFor(d, r.역할);
     var lst = CHALK_STATE[chalkKeyOf(d, r.역할)];
     var local = !!lst;
@@ -869,7 +869,7 @@ function chalkStripHtml(d) {
         var out = shown.map(function (i) {
           var cls = /보조|동행/.test(i.구분) ? ' sub' : (/당번/.test(i.구분) ? ' duty' : '');
           return '<span class="chalk-chip' + cls + '"' + (i.코드 ? ' title="' + esc(i.코드 + ' ' + (i.시작 || '') + '~' + (i.종료 || '')) + '"' : '') + '>' +
-            esc(i.이름) + (i.구분 ? '<i>' + esc(i.구분) + '</i>' : '') + '</span>';
+            esc(i.이름) + ((i.구분 && !isSplitRole(r.역할)) ? '<i>' + esc(i.구분) + '</i>' : '') + '</span>';
         }).join('');
         if (all.length > shown.length) out += '<span class="chalk-chip more">+' + (all.length - shown.length) + '</span>';
         return out;
@@ -921,7 +921,26 @@ function chalkKeyOf(d, role) { return ((d && d.date) || '') + '|' + role; }
 
 function chalkRoleOf(d, role) {
   var list = ((d.칠판 || {}).roles) || [];
-  for (var i = 0; i < list.length; i++) if (list[i].역할 === role) return list[i];
+  if (CHALK_SPLIT[role]) {
+    var def = CHALK_SPLIT[role], br = null;
+    for (var j = 0; j < list.length; j++) if (list[j].역할 === def.base) br = list[j];
+    if (!br) return { 역할: role, items: [], 안내: def.안내, 아이콘: def.아이콘 };
+    var filt = [];
+    (br.items || []).forEach(function (x) {
+      if (chalkSkipStaff(x)) return;
+      if (x.자동 ? def.구분 !== '오픈' : (x.구분 || '') !== def.구분) return;
+      filt.push(x.자동 ? { staff_id: x.staff_id, 이름: staffDisp(x, d), 구분: x.구분, 코드: x.코드, 시작: x.시작, 종료: x.종료, 자동: true } : x);
+    });
+    return { 역할: role, 아이콘: def.아이콘, 안내: def.안내, items: filt, 저장: !!filt.length, 비움: br.비움 };
+  }
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].역할 !== role) continue;
+    if (role === '병원') {
+      return { 역할: role, 아이콘: list[i].아이콘, 안내: list[i].안내, 저장: list[i].저장, 비움: list[i].비움,
+        items: (list[i].items || []).filter(function (x) { return !chalkSkipStaff(x); }) };
+    }
+    return list[i];
+  }
   return { 역할: role, items: [], 안내: '' };
 }
 
@@ -943,7 +962,7 @@ function chalkCrew(d) {
   if (on.length) {
     on.forEach(function (s) {
       onIds[s.staff_id] = 1;
-      list.push({ staff_id: s.staff_id, 이름: s.이름, 파트: s.파트, 팀: s.팀, 직급군: s.직급군,
+      list.push({ staff_id: s.staff_id, 이름: s.이름, 호칭: s.호칭, 표시: staffDisp(s, d), 파트: s.파트, 팀: s.팀, 직급군: s.직급군,
         코드: s.코드, 시작: s.시작, 종료: s.종료, 추정: false });
     });
   } else {
@@ -952,7 +971,7 @@ function chalkCrew(d) {
     all.forEach(function (s) {
       var wd = String(s.근무요일 || '').replace(/[\s,·]/g, '');
       if (wd && wd.indexOf(dow) < 0) return;
-      list.push({ staff_id: s.staff_id, 이름: s.이름, 파트: s.파트, 팀: s.팀, 직급군: s.직급군,
+      list.push({ staff_id: s.staff_id, 이름: s.이름, 호칭: s.호칭, 표시: staffDisp(s, d), 파트: s.파트, 팀: s.팀, 직급군: s.직급군,
         코드: '', 시작: '', 종료: '', 기본근무: s.기본근무, 추정: true });
     });
   }
@@ -993,7 +1012,7 @@ function chalkItemsFor(d, role) {
   var crew = chalkCrew(d), out = [];
   Object.keys(st.items).forEach(function (sid) {
     var it = st.items[sid], c = crew.byId[sid] || {};
-    out.push({ staff_id: sid, 이름: it.이름 || c.이름, 구분: it.구분 || '', 자동: false,
+    out.push({ staff_id: sid, 이름: c.표시 || it.이름 || c.이름, 구분: it.구분 || '', 자동: false,
       코드: c.코드 || '', 시작: c.시작 || '', 종료: c.종료 || '' });
   });
   return chalkCrewSort(out);
@@ -1002,7 +1021,7 @@ function chalkItemsFor(d, role) {
 /** 그 사람이 그 날 이미 맡은 다른 역할 목록. */
 function chalkOtherRoles(d, role, sid) {
   var out = [];
-  ((d.칠판 || {}).roles || []).forEach(function (r) {
+  chalkRoleList(d).forEach(function (r) {
     if (r.역할 === role) return;
     var items = chalkItemsFor(d, r.역할);
     for (var i = 0; i < items.length; i++) if (items[i].staff_id === sid) { out.push(r.역할); break; }
@@ -1040,7 +1059,9 @@ function chalkFlush(d, role) {
     if (i >= ops.length) return finish();
     var op = ops[i][0], sid = ops[i][1];
     i++;
-    api('board_role', { date: d.date, '역할': role, staff_id: sid, op: op }).then(function (res) {
+    var p = { date: d.date, '역할': saveRoleOf(role), staff_id: sid, op: op };
+    if (saveGuOf(role)) p['구분'] = saveGuOf(role);
+    api('board_role', p).then(function (res) {
       if (op === 'add') st.saved[sid] = true; else delete st.saved[sid];
       if (res) st.last = res;
       step();
@@ -1077,7 +1098,7 @@ function cmRow(x, checked, roles) {
   var time = x.코드 ? (x.코드 + ' ' + (x.시작 || '') + (x.종료 ? '~' + x.종료 : '')) : (x.휴무 ? (x.코드 || '휴무') : (x.기본근무 || ''));
   return '<label class="cm-row' + (checked ? ' on' : '') + '" data-sid="' + esc(x.staff_id) + '">' +
     '<input type="checkbox" class="cm-ck" data-sid="' + esc(x.staff_id) + '" data-name="' + esc(x.이름) + '"' + (checked ? ' checked' : '') + '>' +
-    '<span class="cm-name">' + esc(x.이름) + '</span>' +
+    '<span class="cm-name">' + esc(x.표시 || x.이름) + '</span>' +
     '<span class="cm-meta">' + esc(meta) + '</span>' +
     '<span class="cm-time">' + esc(time) + '</span>' +
     (roles && roles.length ? '<span class="cm-roles">' + esc(roles.join('·')) + '</span>' : '') +
@@ -1222,8 +1243,63 @@ function boardBodyRepaint() {
  * 색으로 올린다. 블록/빈 칸을 누르면 바로 그 자리에서 담당을 바꾼다(팝업은 0ms). */
 var TT_START = 450, TT_END = 1290;   // 07:30 ~ 21:30
 var TT_PPM = 1.15;                    // 1분당 픽셀
-var TT_ROLE_ANCHOR = { '오픈': 450, '오픈픽업': 510, '병원': 540, '전체근무': 720, '마감': 1230, '마감픽업': 1275 };
-var TT_ROLE_COLOR = { '병원': '#8E0B2B', '오픈': '#C98A00', '오픈픽업': '#2B4C7E', '전체근무': '#4F4F4F', '마감': '#6A4C93', '마감픽업': '#2B4C7E' };
+var TT_ROLE_ANCHOR = { '병원오픈': 540, '병원마감': 1200, '오픈': 450, '오픈픽업': 510, '병원': 540, '전체근무': 720, '마감': 1230, '마감픽업': 1275 };
+var TT_ROLE_COLOR = { '병원오픈': '#8E0B2B', '병원마감': '#A8163A', '병원': '#8E0B2B', '오픈': '#C98A00', '오픈픽업': '#2B4C7E', '전체근무': '#4F4F4F', '마감': '#6A4C93', '마감픽업': '#2B4C7E' };
+
+/* ---- 칠판 역할 표시 — 병원은 '병원 오픈 · 병원 마감'으로 나눠 보여준다 ----
+ * 저장은 백엔드 규격을 그대로 쓴다: 역할='병원' + 구분='오픈'/'마감'.
+ * (백엔드 CHALK_ROLES 6역할에 '병원오픈/병원마감'을 새로 넣지 않고도 화면에서 분리) */
+var CHALK_SPLIT = {
+  '병원오픈': { base: '병원', 구분: '오픈', 아이콘: '🏥', 안내: '병원 오픈 담당' },
+  '병원마감': { base: '병원', 구분: '마감', 아이콘: '🌡️', 안내: '병원 마감 담당' }
+};
+function isSplitRole(role) { return !!CHALK_SPLIT[role]; }
+function saveRoleOf(role) { return CHALK_SPLIT[role] ? CHALK_SPLIT[role].base : role; }
+function saveGuOf(role) { return CHALK_SPLIT[role] ? CHALK_SPLIT[role].구분 : ''; }
+/* 대표원장(장진희)은 병원 배정에서 뺀다 — 메디컬 수의테크니션·메인만 병원 담당. */
+function chalkSkipStaff(x) { return x && (x.staff_id === 'S012' || x.이름 === '장진희'); }
+
+/** 화면에 그릴 칠판 역할 목록 — 병원 하나를 병원오픈·병원마감 둘로 펼친다. */
+function chalkRoleList(d) {
+  var out = [];
+  (((d || {}).칠판 || {}).roles || []).forEach(function (r) {
+    if (r.역할 !== '병원') { out.push(r); return; }
+    ['병원오픈', '병원마감'].forEach(function (vr) {
+      var def = CHALK_SPLIT[vr];
+      var has = (r.items || []).filter(function (x) { return !chalkSkipStaff(x) && (x.자동 || (x.구분 || '') === def.구분); }).length;
+      out.push({ 역할: vr, 아이콘: def.아이콘, 안내: def.안내, 저장: !!has, 비움: false, items: [] });
+    });
+  });
+  return out;
+}
+
+/* ---- 동명이인 이름 표시 — 호칭의 괄호(예: 은빈(수의))를 붙여 구분한다 ---- */
+var NAME_IDX = null;
+function nameIndex(d) {
+  var board = d || window._board || {};
+  if (NAME_IDX && NAME_IDX._for === board) return NAME_IDX;
+  var byId = {}, count = {};
+  ((board.allStaff || []).concat(board.staff || [])).forEach(function (s) {
+    if (!s || !s.staff_id) return;
+    if (!byId[s.staff_id]) {
+      byId[s.staff_id] = { 이름: s.이름, 호칭: s.호칭 || '' };
+      count[s.이름] = (count[s.이름] || 0) + 1;
+    } else if (s.호칭 && !byId[s.staff_id].호칭) {
+      byId[s.staff_id].호칭 = s.호칭;
+    }
+  });
+  NAME_IDX = { _for: board, byId: byId, count: count };
+  return NAME_IDX;
+}
+function staffDisp(s, d) {
+  s = s || {};
+  var idx = nameIndex(d);
+  var rec = idx.byId[s.staff_id] || {};
+  var n = s.이름 || rec.이름 || '';
+  if (!n || idx.count[n] <= 1) return n;
+  var m = String(s.호칭 || rec.호칭 || '').match(/\(([^)]+)\)/);
+  return m ? n + '(' + m[1] + ')' : n;
+}
 
 function ttX(min) { return Math.max(0, (min - TT_START)) * TT_PPM; }
 function ttW(min) { return Math.max(16, min * TT_PPM); }
@@ -1238,7 +1314,7 @@ function boardTimelineHtml(d) {
   }
   head += '</div>';
   var roleMap = {};
-  ((d.칠판 || {}).roles || []).forEach(function (r) {
+  chalkRoleList(d).forEach(function (r) {
     (chalkItemsFor(d, r.역할) || []).forEach(function (it) {
       (roleMap[it.staff_id] = roleMap[it.staff_id] || []).push({ 역할: r.역할, 아이콘: r.아이콘 || '', 구분: it.구분 || '' });
     });
@@ -1287,7 +1363,7 @@ function ttRowHtml(d, st, roles, totalW) {
     empty += '<div class="tt-slot" data-staff="' + esc(st.staff_id) + '" data-min="' + h + '" style="left:' + ttX(h) + 'px;width:' + ttW(120) + 'px"></div>';
   }
   return '<div class="tt-row" data-staff="' + esc(st.staff_id) + '">' +
-    '<div class="tt-who"><b>' + esc(st.이름) + '</b>' +
+    '<div class="tt-who"><b>' + esc(st.표시 || st.이름) + '</b>' +
     '<span class="tt-dim">' + esc(st.팀 || st.파트 || '') + ' · ' + esc(st.코드 || '-') + (st.시작 ? ' ' + esc(st.시작) + '~' + esc(st.종료) : '') + '</span></div>' +
     '<div class="tt-lane" style="width:' + totalW + 'px" data-staff="' + esc(st.staff_id) + '">' +
     bar + empty + blocks + roleChips + '</div></div>';
@@ -1318,7 +1394,7 @@ function bindTimeline(d) {
 function ttSlotSheet(d, staffId, min) {
   var who = (chalkCrew(d).byId[staffId] || {}).이름 || staffId;
   var hhmm = pad2(Math.floor(min / 60)) + ':' + pad2(min % 60);
-  var roles = ['병원', '오픈', '오픈픽업', '전체근무', '마감', '마감픽업'];
+  var roles = ['병원오픈', '병원마감', '오픈', '오픈픽업', '전체근무', '마감', '마감픽업'];
   var h = '<h3>' + esc(hhmm) + ' · ' + esc(who) + '</h3>' +
     '<div class="muted small" style="margin-bottom:10px">칠판 역할을 골라 담당을 배정합니다.</div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap">' +
@@ -1333,7 +1409,7 @@ function ttSlotSheet(d, staffId, min) {
     b.onclick = function () { closeModal(); chalkRoleModal(d, b.getAttribute('data-role')); };
   });
 }
-var TT_ICON = { '병원': '🏥', '오픈': '🔑', '오픈픽업': '🚐', '전체근무': '👥', '마감': '🔒', '마감픽업': '🌙' };
+var TT_ICON = { '병원오픈': '🏥', '병원마감': '🌡️', '병원': '🏥', '오픈': '🔑', '오픈픽업': '🚐', '전체근무': '👥', '마감': '🔒', '마감픽업': '🌙' };
 
 var dutyEditMode = false;
 var dutyPick = '';
@@ -1376,7 +1452,7 @@ function dutyZone(key, label, list, onIds, offIds) {
     var on = onIds[st.staff_id], off = offIds[st.staff_id];
     var code = on ? on.코드 : (off ? off.코드 : '휴');
     h += '<div class="duty-chip' + (isLeadRole(st.역할) ? ' lead' : '') + '" draggable="true" data-sid="' + esc(st.staff_id) + '">' +
-      '<div class="row" style="gap:6px"><b>' + esc(st.이름) + '</b>' +
+      '<div class="row" style="gap:6px"><b>' + esc(st.표시 || st.이름) + '</b>' +
       '<span class="who-tag">' + esc(st.직급군 || (isLeadRole(st.역할) ? '팀장급' : '일반사원')) + '</span>' +
       '<span class="muted small" style="margin-left:auto">' + esc(st.파트) + '</span></div>' +
       '<select class="duty-code" data-sid="' + esc(st.staff_id) + '">' + optHtml(SHIFT_CODES, code) + '</select></div>';
@@ -1462,7 +1538,7 @@ function boardHtml(d) {
   groupByTeam(d.staff).forEach(function (g) {
     rows += '<div class="board-team">' + esc(g.team) + ' <span style="font-weight:400;color:var(--idle)">· ' + g.members.length + '명</span></div>';
     g.members.forEach(function (st) {
-      rows += '<div class="board-row"><div class="board-who"><b>' + esc(st.이름) +
+      rows += '<div class="board-row"><div class="board-who"><b>' + esc(st.표시 || st.이름) +
         ' <span class="who-tag">' + esc(st.직급군 || (isLeadRole(st.역할) ? '팀장급' : '일반사원')) + '</span></b>' +
         '<span class="muted">' + esc(st.코드) + ' ' + esc(st.시작 || '') + '~' + esc(st.종료 || '') + '</span></div>';
       for (var hh = H0; hh < H1; hh++) {
