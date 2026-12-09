@@ -2697,9 +2697,24 @@ function viewOwnerForm(id) {
 function viewOrg() {
   var v = $('#view');
   var canAdmin = state.user && state.user.canAdmin;
-  v.innerHTML = pageHead('조직도', '대표 → 센터장·경영지원 → 팀·파트 (드래그로 조 이동)',
+  v.innerHTML = pageHead('조직도', '대표원장 · 대표이사 · GECKODONIA → Medical · HQ · Lifestyle · Grooming (드래그로 조 이동)',
     canAdmin ? '<button class="btn sm primary" id="orgNew">+ 직원 등록</button>' : '') + '<div id="orgBody" class="empty">불러오는 중…</div>';
   loadOrg();
+}
+/* 조직도 정본(2026-12-09 펫코도니아 조직도 출력용) — 파트를 사업부(Division)로 묶는다. */
+var ORG_DIVISIONS = [
+  { key: 'medical', name: 'Medical Center', sub: '의료 총괄 · 의학적 적합성 검토 · 의료인력양성 / 임상교육', parts: ['메디컬'] },
+  { key: 'hq', name: 'HQ Division', sub: '운영 · 경영지원 · 콘텐츠기획 · 환경안전/차량', parts: ['경영지원', '운영기획', '마케팅', '시설/총무', '픽드랍', 'HQ'] },
+  { key: 'lifestyle', name: 'Lifestyle Division', sub: 'VIP호텔 / 유치원 · 라이프스타일 프로그램 · 훈련사 운영 / 품질관리', parts: ['케어', '라이프스타일'] },
+  { key: 'grooming', name: 'Grooming', sub: '(공석) 미용실장 · 최은세', parts: ['스타일샵', '미용'] },
+  { key: 'academy', name: 'Academy', sub: '신규 디비전 · 8월 이후 신설 예정' }
+];
+function orgDivOf(s) {
+  var part = String((s && s.파트) || '');
+  for (var i = 0; i < ORG_DIVISIONS.length; i++) {
+    if ((ORG_DIVISIONS[i].parts || []).indexOf(part) >= 0) return ORG_DIVISIONS[i];
+  }
+  return { key: 'etc', name: '기타', sub: '' };
 }
 function loadOrg() {
   var p = (state.user && state.user.canLead) ? api('staff_list', {}) : api('staffs', {});
@@ -2721,18 +2736,36 @@ function renderOrg(list) {
   var canAdmin = state.user && state.user.canAdmin;
   var act = list.filter(function (s) { return !s.상태 || s.상태 === '재직' || s.상태 === '승인'; });
   var gone = list.filter(function (s) { return !!s.상태 && s.상태 !== '재직' && s.상태 !== '승인'; });
-  var top = act.filter(function (s) { return s.역할 === '대표' || s.역할 === '센터장'; });
-  var others = act.filter(function (s) { return s.역할 !== '대표'; });
-  var h = '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>대표 · 센터장</div>' +
+  var TOP_ROLES = ['대표원장', '대표', '센터장'];
+  var top = act.filter(function (s) { return TOP_ROLES.indexOf(s.역할) >= 0 || TOP_ROLES.indexOf(s.직위) >= 0; });
+  var others = act.filter(function (s) { return top.indexOf(s) < 0; });
+  var h = '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>대표원장 · 대표이사 · GECKODONIA 경영혁신TF</div>' +
     '<div class="row" style="gap:10px;flex-wrap:wrap">' + top.map(function (s) {
       return '<div style="flex:1;min-width:200px">' + staffChip(s, canAdmin) + '</div>';
     }).join('') + '</div></div>';
-  h += '<div class="grid g3">';
-  groupByTeam(others).forEach(function (g) {
-    h += '<div class="org-team" data-team="' + esc(g.team) + '"><div class="duty-zone-h">' + esc(g.team) + ' <span class="muted">' + g.members.length + '명</span></div><div class="org-team-b">' +
-      g.members.map(function (s) { return staffChip(s, canAdmin); }).join('') + '</div></div>';
+  ORG_DIVISIONS.forEach(function (dv) {
+    var members = others.filter(function (s) { return orgDivOf(s).key === dv.key; });
+    var extra = '';
+    if (!members.length && dv.key === 'academy') {
+      extra = '<div class="muted small" style="padding:6px 0">훈련사 2명 · 미용사 1명 채용 예정 (8월 이후 신설 및 충원)</div>';
+    }
+    if (!members.length && !extra) return;
+    h += '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>' + esc(dv.name) +
+      ' <span class="muted small">' + esc(dv.sub || '') + ' · ' + members.length + '명</span></div>' + extra;
+    if (members.length) {
+      h += '<div class="grid g3">';
+      groupByTeam(members).forEach(function (g) {
+        h += '<div class="org-team" data-team="' + esc(g.team) + '"><div class="duty-zone-h">' + esc(g.team) + ' <span class="muted">' + g.members.length + '명</span></div><div class="org-team-b">' +
+          g.members.map(function (s) { return staffChip(s, canAdmin); }).join('') + '</div></div>';
+      });
+      if (dv.key === 'grooming' && !members.some(function (s) { return String(s.직위 || '').indexOf('실장') >= 0; })) {
+        h += '<div class="org-team"><div class="duty-zone-h">미용실장 <span class="muted">공석</span></div>' +
+          '<div class="org-team-b"><div class="muted small">채용 예정 · 경력 1명</div></div></div>';
+      }
+      h += '</div>';
+    }
+    h += '</div>';
   });
-  h += '</div>';
   if (gone.length) {
     h += '<div class="card gone-card" style="margin-top:12px"><div class="card-t"><span class="dot" style="background:#9B9B9B"></span>퇴사·중지' +
       ' <span class="chip" style="margin-left:6px">' + gone.length + '명 · 배정·보드에서 제외</span></div>' +
@@ -2740,6 +2773,8 @@ function renderOrg(list) {
         return '<div>' + staffChip(s, canAdmin) + '</div>';
       }).join('') + '</div></div>';
   }
+  h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>신규 채용 <span class="chip" style="margin-left:6px">8월 이후 신설 및 증원 · 총 3명</span></div>' +
+    '<div class="muted small">훈련사 2명 (아카데미) · 미용사 1명 (그루밍) — 채용 진행 중</div></div>';
   if (canAdmin) h += '<div class="muted small" style="margin-top:10px">카드를 다른 조 카드로 끌어다 놓으면 소속 팀이 바뀝니다. 카드를 누르면 직위·역할·등급·승인슬롯·PIN을 수정할 수 있습니다.</div>';
   $('#orgBody').outerHTML = '<div id="orgBody">' + h + '</div>';
   bindOrg();
