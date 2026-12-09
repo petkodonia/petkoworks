@@ -261,11 +261,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 .chalk .card-t{flex-wrap:wrap;row-gap:6px}
 .chalk .card-t .chip{max-width:100%}
 .chalk.chalk-done{border-color:#BFE3C8}
-.chalk-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.chalk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
 .chalk-card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:8px 9px;min-height:86px;
   display:flex;flex-direction:column;gap:4px}
 .chalk-card.saved{border-color:#BFE3C8;background:#FBFFFD}
-.chalk-h{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--ink-strong)}
+.chalk-h{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--ink-strong);white-space:nowrap}
 .chalk-h .chip.tiny{font-size:9px;padding:1px 6px;border-radius:6px;line-height:1.5}
 .chalk-add{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:8px;width:22px;height:22px;
   line-height:1;font-size:14px;color:var(--red);padding:0}

@@ -1356,7 +1356,7 @@ function ttRowHtml(d, st, roles, totalW) {
     if (anchor === undefined) anchor = (s !== null ? s : TT_START);
     if (s !== null && anchor < s) anchor = s;
     return '<span class="tt-role" style="left:' + ttX(anchor) + 'px;top:' + (2 + (i % 3) * 15) + 'px;background:' + (TT_ROLE_COLOR[r.역할] || '#4F4F4F') + '"' +
-      ' title="' + esc('칠판 역할 · ' + r.역할 + (r.구분 ? ' ' + r.구분 : '') + ' (시간 미지정)') + '">' + esc(r.아이콘) + esc(r.역할) + '</span>';
+      ' title="' + esc('칠판 역할 · ' + r.역할 + (r.구분 && !isSplitRole(r.역할) ? ' ' + r.구분 : '') + ' (시간 미지정)') + '">' + esc(r.아이콘) + esc(r.역할) + '</span>';
   }).join('');
   var empty = '';
   for (var h = 480; h < 1260; h += 120) {
