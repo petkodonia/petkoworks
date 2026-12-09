@@ -829,7 +829,7 @@ function briefAutoLines(a) {
 function briefCardHtml(d) {
   var br = d.briefing || {}, a = br.auto || {}, b = br.briefing || null;
   var done = !!br.완료;
-  var stamp = done ? ('완료 · ' + esc(b.작성자 || '') + ' ' + esc(txt2((b.완료시각 || ''), 5, 16))) : (br.지연 ? ('미완료 · 기준 ' + esc(br.기준시각 || '07:40') + ' 지남') : ('기준 ' + esc(br.기준시각 || '07:40')));
+  var stamp = done ? ('완료 · ' + esc(b.작성자 || '') + ' ' + esc(tsLabel(b.완료시각))) : (br.지연 ? ('미완료 · 기준 ' + esc(br.기준시각 || '07:40') + ' 지남') : ('기준 ' + esc(br.기준시각 || '07:40')));
   var chips = [];
   if (a.등원) {
     chips.push('<span class="chip">등원 ' + (a.등원.입실 + a.등원.예정) + ' · 유치원 ' + a.등원.유치원 + ' / 호텔 ' + a.등원.호텔 + '</span>');
@@ -862,6 +862,18 @@ function briefCardHtml(d) {
 }
 
 function txt2(v, a, b) { return String(v || '').substring(a, b); }
+/* 시각 표시 — 구글 시트가 날짜 셀로 바꿔 버린 값(일련번호)까지 'MM-DD HH:MM'으로 읽는다. */
+function tsLabel(v) {
+  var s = String(v || '');
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    var dt = new Date(Math.round((parseFloat(s) - 25569) * 86400000));
+    if (!isNaN(dt.getTime())) {
+      return pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate()) + ' ' +
+        pad2(dt.getUTCHours()) + ':' + pad2(dt.getUTCMinutes());
+    }
+  }
+  return s.substring(5, 16);
+}
 
 function bindBrief(d) {
   var body = $('#brBody');
