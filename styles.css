@@ -698,9 +698,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 }
 /* iOS 전체화면(홈 화면 추가) 안전영역 */
 @supports(padding:max(0px)){
-  .view{padding-bottom:max(16px, env(safe-area-inset-bottom))}
+  /* v1.7.4 — 마지막 카드가 하단 탭바(58px)에 가리지 않도록 탭 높이만큼 더 띄운다. */
+  .view{padding-bottom:calc(var(--tab-h) + max(28px, env(safe-area-inset-bottom)))}
   .tabs{padding-bottom:env(safe-area-inset-bottom)}
   body{min-height:100dvh}
+}
+@media(min-width:820px){
+  @supports(padding:max(0px)){ .view{padding-bottom:48px} }
 }
 @media(display-mode:standalone){
   .att-bar{top:env(safe-area-inset-top)}
@@ -1211,3 +1215,13 @@ body.cap-live .capv-tip{display:none}
 .v174-cnnote{border-left:3px solid #E5E7EB;padding:4px 8px;margin:4px 0;font-size:13px}
 .v174-cnnote.pub{border-left-color:#2E7D32}
 @media (max-width:520px){.v174-cnrow{flex-wrap:wrap}.v174-cnrow .l{width:100%}}
+
+/* ===== v1.7.4 — 등원견 배치 '개체에서 추가' 그룹 헤더 ===== */
+.ad-grp{position:sticky;top:0;z-index:2;background:#fff;font-size:12px;font-weight:700;color:#C80808;
+  padding:6px 2px;border-bottom:1px solid #F0F0F0;margin:2px 0 4px}
+#adPickBody{padding-bottom:6px}
+
+/* ===== v1.7.4 — 펫코노트 내일 등원 요청 · #/admit 보호자 요청 ===== */
+.g-req{border-color:#F3C6C6;background:#FFF9F9}
+.g-reqform{margin-top:8px;border-top:1px dashed #E5E7EB;padding-top:8px}
+.ad-grp.req{color:#2E7D32}

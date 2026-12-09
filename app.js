@@ -742,7 +742,8 @@ function execPaint(d, meta) {
     '<a class="chip ' + (is.높음 ? 'bad' : (is.열림 ? 'warn' : 'ok')) + '" href="#/dogs">이슈 ' + (is.열림 + is.확인) + (is.높음 ? ' (높음 ' + is.높음 + ')' : '') + '</a>' +
     '<a class="chip ' + (md.미승인 ? 'warn' : 'ok') + '" href="#/media/review">영상 미승인 ' + md.미승인 + '</a>' +
     '<a class="chip ' + (md.미촬영 ? 'warn' : '') + '" href="#/media/board">4슬롯 누락 ' + md.미촬영 + '</a>' +
-    '<a class="chip ' + (mb.미체크 ? 'warn' : 'ok') + '" href="#/bodycheck">멍바디 ' + mb.미체크 + '/' + mb.대상 + '</a>' +
+    (mb['오늘'] === false ? '<a class="chip" href="#/bodycheck">멍바디 — 매주 금요일</a>'
+      : '<a class="chip ' + (mb.미체크 ? 'warn' : 'ok') + '" href="#/bodycheck">멍바디 ' + mb.미체크 + '/' + mb.대상 + '</a>') +
     '<a class="chip ' + (rp.미제출 ? 'warn' : 'ok') + '" href="#/report-form/status">보고 미제출 ' + rp.미제출 + '/' + rp.대상 + '</a>' +
     '</div></div>';
 
@@ -883,7 +884,7 @@ function briefAutoLines(a) {
       return m.이름 + ' ' + (m.약물명 || '약물') + (m.용량 ? ' ' + m.용량 : '') + (m.시간 ? ' ' + m.시간 : '');
     }).join(', '));
   }
-  if (a.멍바디) out.push('■ 멍바디 대상 ' + a.멍바디.대상 + ' · 미체크 ' + a.멍바디.미체크);
+  if (a.멍바디 && a.멍바디['오늘'] !== false) out.push('■ 멍바디 대상 ' + a.멍바디.대상 + ' · 미체크 ' + a.멍바디.미체크);
   (a.멍바디 && a.멍바디.주의 || []).forEach(function (w) { out.push('  주의 ' + w.이름 + ' · ' + w.판정); });
   if ((a.휴무 || []).length) out.push('■ 휴무·연차: ' + a.휴무.map(function (o) { return o.이름 + '(' + o.코드 + ')'; }).join(', '));
   if ((a.대체 || []).length) out.push('■ 대체근무: ' + a.대체.map(function (o) { return o.이름 + ' → ' + (o.대체자 || '미정'); }).join(', '));
@@ -902,7 +903,8 @@ function briefCardHtml(d) {
     if (a.등원.예정) chips.push('<span class="chip warn">미입실 ' + a.등원.예정 + '</span>');
   }
   (a.투약 || []).forEach(function (m) { chips.push('<span class="chip bad">💊 ' + esc(m.이름) + ' ' + esc(m.시간 || '') + '</span>'); });
-  if (a.멍바디) chips.push('<span class="chip ' + (a.멍바디.미체크 ? 'warn' : 'ok') + '">멍바디 미체크 ' + a.멍바디.미체크 + '/' + a.멍바디.대상 + '</span>');
+  if (a.멍바디 && a.멍바디['오늘'] !== false) chips.push('<span class="chip ' + (a.멍바디.미체크 ? 'warn' : 'ok') + '">멍바디 미체크 ' + a.멍바디.미체크 + '/' + a.멍바디.대상 + '</span>');
+  else if (a.멍바디) chips.push('<span class="chip">멍바디 — 매주 금요일</span>');
   (a.멍바디 && a.멍바디.주의 || []).forEach(function (w) { chips.push('<span class="chip bad">' + esc(w.이름) + ' ' + esc(w.판정) + '</span>'); });
   (a.휴무 || []).forEach(function (o) { chips.push('<span class="chip">휴무 ' + esc(o.이름) + '(' + esc(o.코드) + ')</span>'); });
   (a.대체 || []).forEach(function (o) { chips.push('<span class="chip">대체 ' + esc(o.이름) + '→' + esc(o.대체자 || '미정') + '</span>'); });
@@ -1430,7 +1432,8 @@ function boardPaint(d) {
   var s = d.summary;
   $('#bStats').innerHTML =
     stat('등원 예정', s.등원예정) + stat('입실', s.입실) + stat('미배정 블록', s.미배정블록, s.미배정블록 > 0) +
-    stat('지연', s.지연, s.지연 > 0) + stat('멍바디 미체크', s.멍바디미체크, s.멍바디미체크 > 0) +
+    stat('지연', s.지연, s.지연 > 0) + (bodyToday(s) ? stat('멍바디 미체크', s.멍바디미체크, s.멍바디미체크 > 0)
+      : stat('멍바디', '매주 금요일', false)) +
     stat('승인대기', s.승인대기, s.승인대기 > 0) + stat('보고 미제출', reportCounts(d).미제출, reportCounts(d).미제출 > 0) + stat('연차', s.연차);
 
   // 오늘 근무 N명 · 휴무/연차 M명 (경영·경영지원·마케팅은 보드에서 뺀다)
@@ -2145,7 +2148,8 @@ function viewCheckin() {
  * 보드·4슬롯 상황판·등원 체크·경영총괄이 같은 데이터를 본다.
  * 누르면 화면이 먼저 바뀌고(낙관적) 서버 저장이 따라간다 — 실패하면 되돌린다.
  */
-var ADMIT = { date: '', data: null, q: '', dept: '', busy: false, route: null };
+var ADMIT = { date: '', data: null, q: '', dept: '', busy: false, route: null, page: 0 };
+var ADMIT_PAGE = 60;   /* v1.7.4 — 한 번에 그리는 마리 수(더 보기·스크롤 자동 로드) */
 /* v1.6.8 — 등하원 방법. 저장값은 세션.등원방법이고 서버(admitMethodKey_)와 같은 키를 쓴다. */
 var ADMIT_METHODS = [
   { key: '직접', label: '직접 등하원' },
@@ -2234,6 +2238,33 @@ function admitOnRow(dog) {
     '</div>';
 }
 
+/** 오늘 요일에 고정 등원하는 아이인가(요일 문자열에 오늘 요일 포함·매일). */
+function admitPickFixedToday(dog) {
+  var wd = ADMIT.data && ADMIT.data.weekday;
+  if (!wd) return false;
+  var raw = String(dog.요일 || '').replace(/\s/g, '');
+  if (!raw) return false;
+  if (raw.indexOf('매일') >= 0 || raw.indexOf('주7') >= 0) return true;
+  if ((raw.indexOf('월~금') >= 0 || raw.indexOf('월-금') >= 0 || raw.indexOf('주중') >= 0) &&
+      '월화수목금'.indexOf(wd) >= 0) return true;
+  return raw.indexOf(wd) >= 0;
+}
+/** 1순위 오늘 고정 요일 → 2순위 나머지, 각 그룹 안은 가나다순. */
+function admitPickGroups(list) {
+  var req = [], fixed = [], rest = [];
+  (list || []).forEach(function (x) {
+    if (x['보호자요청']) req.push(x);
+    else if (admitPickFixedToday(x)) fixed.push(x);
+    else rest.push(x);
+  });
+  var byName = function (a, b) {
+    try { return String(a.이름 || '').localeCompare(String(b.이름 || ''), 'ko'); }
+    catch (e) { return String(a.이름 || '') < String(b.이름 || '') ? -1 : 1; }
+  };
+  req.sort(byName); fixed.sort(byName); rest.sort(byName);
+  return { req: req, fixed: fixed, rest: rest };
+}
+
 function admitPickRow(dog) {
   var on = dog.등원 === 'Y';
   var cand = ADMIT.data.weekday && String(dog.요일 || '').replace(/\s/g, '').indexOf(ADMIT.data.weekday) >= 0;
@@ -2241,7 +2272,13 @@ function admitPickRow(dog) {
     dogAva(dog) +
     '<div style="flex:1;min-width:0"><div><b>' + esc(dog.이름) + '</b> <span class="muted">' +
     esc(dog.견종 || '') + (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + (dog.요일 ? ' · ' + esc(dog.요일) : '') + '</span>' +
-    (cand ? ' <span class="chip mini">오늘 요일</span>' : '') + (dog.투약 ? ' 💊' : '') + '</div></div>' +
+    (dog['보호자요청'] ? ' <span class="chip mini ok">보호자 요청</span>' : '')
+    + (!dog['보호자요청'] && cand ? ' <span class="chip mini">오늘 요일</span>' : '') + (dog.투약 ? ' 💊' : '') +
+    (dog['보호자요청'] && dog['요청'] && dog['요청']['등원']
+      ? '<div class="muted small">등원 ' + esc(dog['요청']['등원']['방법'] || '') + (dog['요청']['등원']['회차'] ? ' ' + esc(dog['요청']['등원']['회차']) : '') +
+        ' / 하원 ' + esc((dog['요청']['하원'] && dog['요청']['하원']['방법']) || '') + ((dog['요청']['하원'] && dog['요청']['하원']['회차']) ? ' ' + esc(dog['요청']['하원']['회차']) : '') +
+        (dog['요청']['메모'] ? ' · ' + esc(dog['요청']['메모']) : '') + '</div>' : '') +
+    '</div></div>' +
     (on ? '<span class="chip ok">등원중</span>'
         : '<button class="btn sm primary" data-adon="' + esc(dog.dog_id) + '">＋ 등원</button>') +
     '</div>';
@@ -2386,12 +2423,44 @@ function admitPaintPick() {
   });
   var tot = $('#adTot');
   if (tot) tot.textContent = '(' + list.length + '/' + ADMIT.data.dogs.length + ')';
-  var LIMIT = 40;   /* v1.6.12 — 모바일 DOM 부하를 줄이려 40마리씩 */
-  var view = list.slice(0, LIMIT);
-  box.innerHTML = view.length ? view.map(admitPickRow).join('') +
-    (list.length > LIMIT ? '<div class="muted small" style="padding:8px 0">검색어를 더 넣으면 나머지 ' +
-      (list.length - LIMIT) + '마리도 보입니다.</div>' : '')
-    : '<div class="empty">조건에 맞는 아이가 없습니다.</div>';
+  if (!list.length) { box.innerHTML = '<div class="empty">조건에 맞는 아이가 없습니다.</div>'; return; }
+  /* v1.7.4 — ① 오늘 고정 요일 아이를 위로 ② 40마리에서 끊기지 않게 더 보기·자동 로드 */
+  var grp = admitPickGroups(list), ordered = grp.req.concat(grp.fixed).concat(grp.rest);
+  var page = ADMIT.page || ADMIT_PAGE;
+  var shown = ordered.slice(0, page);
+  var html = '', cur = '';
+  shown.forEach(function (x) {
+    var g = x['보호자요청'] ? 'req' : (admitPickFixedToday(x) ? 'fixed' : 'rest');
+    if (g !== cur) {
+      cur = g;
+      html += '<div class="ad-grp' + (g === 'req' ? ' req' : '') + '">' + (g === 'req'
+        ? '🔔 보호자 요청 · ' + grp.req.length + '마리'
+        : g === 'fixed' ? '📌 오늘 고정 요일 · ' + grp.fixed.length + '마리'
+        : '그 외 · ' + grp.rest.length + '마리') + '</div>';
+    }
+    html += admitPickRow(x);
+  });
+  if (ordered.length > shown.length) {
+    html += '<div class="row" style="justify-content:center;margin:10px 0">' +
+      '<button class="btn" id="adMore">더 보기 (' + (ordered.length - shown.length) + '마리 남음)</button></div>';
+  } else {
+    html += '<div class="muted small" style="text-align:center;padding:10px 0 4px">전체 ' + ordered.length + '마리 끝</div>';
+  }
+  box.innerHTML = html;
+  var more = $('#adMore');
+  if (more) more.onclick = function () { ADMIT.page = (ADMIT.page || ADMIT_PAGE) + ADMIT_PAGE; admitPaintPick(); };
+  if (!window.__adScroll) {
+    window.__adScroll = true;
+    window.addEventListener('scroll', admitMaybeMore, { passive: true });
+  }
+}
+/** 화면 끝에 가까워지면 다음 묶음을 자동으로 그린다. */
+function admitMaybeMore() {
+  var more = document.querySelector('#adMore');
+  if (!more) return;
+  var doc = document.body;
+  var y = window.innerHeight + (window.scrollY || window.pageYOffset || 0);
+  if (y > (doc.offsetHeight || doc.scrollHeight || 0) - 500) more.click();
 }
 
 function admitLoad(kind) {
@@ -2441,7 +2510,7 @@ function admitClick(e) {
   if (o) { var d2 = admitDog(o.getAttribute('data-adoff')); if (d2) admitSetOn(d2, false); return; }
   var c = e.target.closest('[data-addept]');
   if (c) {
-    ADMIT.dept = c.getAttribute('data-addept') || '';
+    ADMIT.dept = c.getAttribute('data-addept') || ''; ADMIT.page = 0;
     $('#adPick').innerHTML = admitPickHead() + '<div id="adPickBody"></div>';
     admitPaintPick();
   }
@@ -2491,7 +2560,7 @@ function admitChange(e) {
 
 function admitInput(e) {
   if (e.target.id !== 'adQ') return;
-  ADMIT.q = e.target.value;
+  ADMIT.q = e.target.value; ADMIT.page = 0;
   clearTimeout(window._adq);
   window._adq = setTimeout(admitPaintPick, 90);
 }
@@ -2499,7 +2568,7 @@ function admitInput(e) {
 function viewAdmit() {
   var v = $('#view');
   var canLead = state.user && state.user.canLead;
-  ADMIT.date = state.date; ADMIT.q = ''; ADMIT.dept = ''; ADMIT.route = null;
+  ADMIT.date = state.date; ADMIT.q = ''; ADMIT.dept = ''; ADMIT.route = null; ADMIT.page = 0;
   v.innerHTML = pageHead('등원견 배치', dateKo(state.date) + ' · 등원할 아이를 고르고 담당 팀·선생님·등하원 방법을 붙입니다',
     '<button class="btn sm" id="adTomorrow">내일 마감 ▸</button>' +
     '<button class="btn sm" id="adPrev">어제 등원</button>' +
@@ -4192,6 +4261,14 @@ function viewBodyList() {
   bindDateNav('bcDate', viewBodyList);
   api('body_targets', { date: state.date }).then(function (d) {
     if (!d) return;
+    if (d['오늘'] === false) {
+      var vv = $('#view');
+      vv.innerHTML = pageHead('멍바디', '매주 금요일 진행', dateNav('bcDate', state.date)) +
+        '<div class="card"><div class="empty">멍바디 체크는 <b>매주 금요일</b>에 진행합니다.' +
+        '<br><span class="muted">오늘은 경고·할일·분모에 잡히지 않습니다. 개체별 기록은 개체 상세에서 언제든 남길 수 있습니다.</span></div></div>';
+      bindDateNav('bcDate', viewBodyList);
+      return;
+    }
     var html = '<div class="grid g3" style="margin-bottom:12px">' + stat('대상', d.targets_n) +
       stat('완료', d.done_n) + stat('미완료', d.targets_n - d.done_n, d.targets_n - d.done_n > 0) + '</div>';
     html += '<div class="card"><div class="card-t"><span class="dot"></span>' + esc(dateKo(d.date)) + ' 대상</div>';
@@ -5243,6 +5320,16 @@ function viewTraining(id) {
  *   서버(login·me)가 내려주는 user.write 로 본인 것만 보여 준다.
  * ========================================================================== */
 
+/** 멍바디 체크는 매주 금요일 — 다른 요일은 경고·할일 대신 조용한 안내만. */
+function bodyToday(sum) {
+  if (sum && sum['멍바디오늘'] === false) return false;
+  if (typeof weekdayKo === 'function') return weekdayKo(state.date) === '금';
+  return true;
+}
+function bodyChipText(sum) {
+  return bodyToday(sum) ? ('멍바디 미체크 ' + ((sum && sum['멍바디미체크']) || 0) + '/' + ((sum && sum['멍바디대상']) || 0))
+                        : '멍바디 — 매주 금요일';
+}
 function writeDuty() {
   var u = state.user || {};
   var w = u.write || {};
@@ -6866,11 +6953,113 @@ function viewGuardianPublic(tok) {
   v.innerHTML = '<div class="empty">불러오는 중…</div>';
   api('guardian', { g: tok }).then(function (d) {
     v.innerHTML = guardianHtml(d, true);
+    gReqBind(tok);
   }).catch(function (e) {
     v.innerHTML = '<div class="card" style="max-width:520px;margin:40px auto"><div class="card-t"><span class="dot"></span>보호자 화면</div>' +
       '<div class="empty">' + esc(e.message) + '</div></div>';
   });
 }
+/* ---- v1.7.4 — 펫코노트 내일 등원 요청 (2026-12-10 사용자 지시) ---------- */
+var G_PICK_ROUNDS = ['8시', '1차 09:00', '2차 10:00~10:30'];
+var G_DROP_ROUNDS = ['4시', '1차 18:00', '2차 19:30~20:00'];
+
+function gReqCardHtml(dog) {
+  var n = dog['내일등원'] || {};
+  if (!n['날짜']) return '';
+  var st = n['상태'] || '없음';
+  var tone = st === '요청' ? 'ok' : st === '결석' ? 'bad' : st === '예정' ? '' : 'warn';
+  var label = st === '요청' ? '요청 접수' : st === '결석' ? '결석 요청됨'
+    : st === '예정' ? (n['자동'] ? '내일 등원 예정 · 자동' : '내일 등원 예정') : '미신청';
+  var h = '<div class="card g-req" data-greqcard="' + esc(dog.dog_id) + '">' +
+    '<div class="card-t"><span class="dot"></span>📅 내일 등원 요청 <span class="muted small">' +
+    esc(n['날짜']) + ' (' + esc(weekdayKo(n['날짜'])) + ')</span>' +
+    '<span class="chip mini ' + tone + '" style="margin-left:auto">' + esc(label) + '</span></div>';
+  var rq = n['요청'] || null;
+  if (rq && rq['등원']) {
+    h += '<div class="muted small">요청 — 등원 ' + esc(rq['등원']['방법'] || '') + (rq['등원']['회차'] ? ' ' + esc(rq['등원']['회차']) : '') +
+      ' / 하원 ' + esc((rq['하원'] && rq['하원']['방법']) || '') + ((rq['하원'] && rq['하원']['회차']) ? ' ' + esc(rq['하원']['회차']) : '') +
+      (rq['메모'] ? ' · ' + esc(rq['메모']) : '') + '</div>';
+  } else if (st === '예정') {
+    h += '<div class="muted small">' + (n['자동'] ? '평일 매일등원으로 자동 배정되어 있습니다. ' : '') + '필요하면 변경·결석을 요청하세요.</div>';
+  } else if (st === '결석') {
+    h += '<div class="muted small">결석으로 접수되어 있습니다. 등원으로 다시 요청할 수 있습니다.</div>';
+  } else {
+    h += '<div class="muted small">내일 등원을 요청하면 선생님께 바로 전달됩니다.</div>';
+  }
+  /* v1.7.4 — 유효 바우처 컨디션 안에서만 자유롭게 (2026-12-10 지시) */
+  var vb = dog['등원바우처'] || {}, vlist = vb['유효'] || [];
+  if (vlist.length) {
+    h += '<div class="row" style="gap:4px;flex-wrap:wrap;margin-top:6px">' +
+      vlist.slice(0, 3).map(function (v) {
+        return '<span class="chip mini ok">' + esc(v['서비스'] || '이용권') + ' 잔여 ' + esc(v['잔여']) + '회' +
+          (v['만료일'] ? ' · ' + esc(String(v['만료일']).substring(2, 10)) + '까지' : '') + '</span>';
+      }).join('') + '</div>';
+  } else if (!n['자동']) {
+    h += '<div class="muted small" style="margin-top:6px;color:#C80808">유효한 바우처 잔여가 없어 신청할 수 없어요 (바우처 구매/문의)</div>';
+  } else {
+    h += '<div class="muted small" style="margin-top:6px">평일 매일등원이라 바우처 확인 없이 자동 배정됩니다.</div>';
+  }
+  var blocked = !n['자동'] && !vlist.length && st === '없음';
+  h += '<div class="row" style="gap:6px;margin-top:8px">' +
+    '<button class="btn sm primary" data-greq="' + esc(dog.dog_id) + '"' + (blocked ? ' disabled' : '') + '>' +
+    (st === '없음' ? '내일 등원 요청하기' : '변경 · 결석 요청') + '</button></div>';
+  h += '<div class="g-reqform" id="greqf_' + esc(dog.dog_id) + '" hidden>' +
+    '<div class="grid g2">' +
+    '<label class="f"><span class="l">등원 방법</span><select data-gpick>' + optHtml(['직접 등원', '픽업 요청'], '직접 등원') + '</select></label>' +
+    '<label class="f"><span class="l">픽업 회차</span><select data-gpickr>' + optHtml(G_PICK_ROUNDS, '1차 09:00') + '</select></label>' +
+    '<label class="f"><span class="l">하원 방법</span><select data-gdrop>' + optHtml(['직접 하원', '드랍 요청'], '직접 하원') + '</select></label>' +
+    '<label class="f"><span class="l">드랍 회차</span><select data-gdropr>' + optHtml(G_DROP_ROUNDS, '1차 18:00') + '</select></label>' +
+    '</div>' +
+    '<label class="f"><span class="l">전달 메모</span><input type="text" data-gmemo placeholder="예: 내일은 조금 늦게 도착해요"></label>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+    '<button class="btn sm primary" data-gsend="' + esc(dog.dog_id) + '">요청 보내기</button>' +
+    '<button class="btn sm ghost" data-gabs="' + esc(dog.dog_id) + '">내일 결석 요청</button></div></div>';
+  return h + '</div>';
+}
+
+function gReqBind(tok) {
+  var v = document.querySelector('#view');
+  if (!v || v.__greqBound) return;
+  v.__greqBound = true;
+  v.addEventListener('click', function (e) {
+    var open = e.target.closest('[data-greq]');
+    if (open) {
+      var id = open.getAttribute('data-greq');
+      var f = document.getElementById('greqf_' + id);
+      if (f) f.hidden = !f.hidden;
+      return;
+    }
+    var send = e.target.closest('[data-gsend]');
+    var abs = e.target.closest('[data-gabs]');
+    if (!send && !abs) return;
+    var dogId = (send || abs).getAttribute(send ? 'data-gsend' : 'data-gabs');
+    var box = document.getElementById('greqf_' + dogId);
+    if (!box) return;
+    var pick = box.querySelector('[data-gpick]'), pickr = box.querySelector('[data-gpickr]');
+    var drop = box.querySelector('[data-gdrop]'), dropr = box.querySelector('[data-gdropr]');
+    var memo = box.querySelector('[data-gmemo]');
+    var mode = abs ? '결석' : '등원';
+    var btn = send || abs;
+    btn.disabled = true;
+    api('guardian_request', {
+      g: tok, dog_id: dogId, mode: mode,
+      pick: pick ? pick.value : '', pick_round: pickr ? pickr.value : '',
+      drop: drop ? drop.value : '', drop_round: dropr ? dropr.value : '',
+      memo: memo ? memo.value : ''
+    }).then(function (r) {
+      if (!r) return;
+      if (r['바우처부족']) { toast(r['안내'] || '유효한 바우처 잔여가 없어 신청할 수 없어요', 3200); btn.disabled = false; return; }
+      if (r['이미등원']) { toast(r['안내'] || '이미 등원 예정입니다'); btn.disabled = false; return; }
+      toast((mode === '결석' ? '결석 요청' : '등원 요청') + '을 보냈습니다 · ' + r['날짜']);
+      if (typeof v161GuardianView === 'function') v161GuardianView(tok);
+      else viewGuardianPublic(tok);
+    }).catch(function (e2) {
+      btn.disabled = false;
+      toast((e2 && e2.message) || '요청을 보내지 못했습니다');
+    });
+  });
+}
+
 function guardianHtml(d, isPublic) {
   var html = '<div class="guardian">' +
     '<div class="g-head"><div class="g-mark">PETKODONIA</div><div class="g-sub">' + esc(d.회사.이름) + ' · 보호자 알림장</div>' +
@@ -6883,6 +7072,7 @@ function guardianHtml(d, isPublic) {
     html += '<div class="card"><div class="row"><div class="avatar">' + esc(initial(dog.이름)) + '</div>' +
       '<div><b>' + esc(dog.이름) + '</b> <span class="muted">' + esc(dog.견종) + ' · ' + esc(dog.체중구간) + '</span>' +
       '<div class="row" style="gap:4px;margin-top:4px">' + svcChips(dog.현이용서비스) + '</div></div></div>';
+    html += gReqCardHtml(dog);
     if (dog.다음미용예약) {
       var nb = dog.다음미용예약;
       html += '<div class="g-next">다음 미용 · ' + esc(nb.날짜) + '(' + weekdayKo(nb.날짜) + ') ' + esc(nb.시작) + ' · ' + esc(nb.메뉴) + ' · ' + esc(nb.미용사) +
@@ -8664,6 +8854,7 @@ function v161GuardianView(tok) {
       '<button data-gtab="store">🛍️ 스토어</button>' +
       '<button data-gtab="chat">💬 상담 채팅</button></div>' +
       '<div id="gTabNote">' + guardianHtml(d, true) +
+      (typeof gReqBind === 'function' ? (setTimeout(function () { gReqBind(tok); }, 0), '') : '') +
       '<div class="card" id="gBenefit"><div class="card-t"><span class="dot"></span>바우처 · 쿠폰 혜택' +
       '<span class="spacer"></span><span class="muted" id="gBenefitSum"></span></div>' +
       '<div id="gBenefitBody" class="muted">불러오는 중…</div></div>' +
@@ -13213,7 +13404,7 @@ function v170LeadQueue() {
     { k: 'admit', label: '② 등원견 정리 · 픽드랍 배차', sub: '등원 ' + (c.등원 || 0) + '마리 · 담당 미지정 ' + (c.미배정 || 0) + ' · 픽드랍 미배차 ' + ((V170_PDSUM && V170_PDSUM.미배정) || 0), n: (c.미배정 || 0) + ((V170_PDSUM && V170_PDSUM.미배정) || 0), href: '#/admit' },
     { k: 'train', label: '③ 오늘의 훈련 지정', sub: v170TrainState(state.date).plan && (v170TrainState(state.date).plan.items || []).length ? '지정 완료' : '아직 지정 전', n: (v170TrainState(state.date).plan && (v170TrainState(state.date).plan.items || []).length) ? 0 : 1, href: '#/lead' },
     { k: 'video', label: '④ 영상 승인 · 리포트 검수', sub: '영상 미승인 ' + (sum.승인대기 || 0) + ' · 보고 미제출 ' + (sum.보고미제출 || 0) + '/' + (sum.보고대상 || 0), n: (sum.승인대기 || 0) + (fs ? fs.미제출 + fs.반려 : 0), href: '#/media/review' },
-    { k: 'body', label: '⑤ 멍바디 체크', sub: '미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0), n: sum.멍바디미체크 || 0, href: '#/bodycheck' },
+    { k: 'body', label: '⑤ 멍바디 체크', sub: bodyToday(sum) ? ('미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0)) : '매주 금요일 진행', n: bodyToday(sum) ? (sum.멍바디미체크 || 0) : 0, href: '#/bodycheck' },
     { k: 'slot', label: '⑥ 4슬롯 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board' }
   ];
   var open = items.filter(function (x) { return x.n > 0; });
@@ -13340,7 +13531,7 @@ function v170MedBrief(d) {
     '<span class="chip ' + (br.완료 ? 'ok' : 'warn') + '" style="margin-left:auto">' + (br.완료 ? '확정' : '미확정 — 근무 시작 전 확정') + '</span></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
     '<span class="chip">등원 ' + ((a.등원 && (a.등원.입실 + a.등원.예정)) || 0) + '</span>' +
-    '<span class="chip ' + (sum.멍바디미체크 ? 'warn' : 'ok') + '">멍바디 미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0) + '</span>' +
+    '<span class="chip ' + (bodyToday(sum) && sum.멍바디미체크 ? 'warn' : 'ok') + '">' + esc(bodyChipText(sum)) + '</span>' +
     '<span class="chip ' + ((d.투약 || []).length ? 'bad' : 'ok') + '">투약 대상 ' + (d.투약 || []).length + '</span>' +
     (a.휴무 && a.휴무.length ? '<span class="chip">휴무 ' + a.휴무.length + '</span>' : '') + '</div>' +
     '<div class="v170-brief-body">' + (b && b.본문 ? esc(b.본문) : '<b style="color:#C80808">일일업무계획 미확정 — 근무 시작 전 반드시 확정하세요.</b><br><span class="muted">아래 투약·인수인계로 오늘 업무를 먼저 확인하세요.</span>') + '</div></div>';
@@ -13447,7 +13638,7 @@ function v170ExecQueue() {
     { label: '등원견 담당 배정', sub: '등원 ' + (c.등원 || 0) + '마리 · 미지정 ' + (c.미배정 || 0), n: c.미배정 || 0, href: '#/admit', who: '팀장' },
     { label: '영상 승인 대기', sub: '미승인 ' + ((d.summary || {}).승인대기 || 0), n: sum.승인대기 || 0, href: '#/media/review', who: '팀장' },
     { label: '업무보고 미제출·반려', sub: fs ? '미제출 ' + fs.미제출 + ' · 반려 ' + fs.반려 : '현황 불러오는 중', n: fs ? fs.미제출 + fs.반려 : 0, href: '#/report-form/status', who: '팀장' },
-    { label: '멍바디 미체크', sub: '미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0), n: sum.멍바디미체크 || 0, href: '#/bodycheck', who: '팀장' },
+    { label: '멍바디 미체크', sub: bodyToday(sum) ? ('미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0)) : '매주 금요일 진행', n: bodyToday(sum) ? (sum.멍바디미체크 || 0) : 0, href: '#/bodycheck', who: '팀장' },
     { label: '4슬롯 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board', who: '크루' }
   ];
   var warn = rows.filter(function (x) { return x.n > 0; });
