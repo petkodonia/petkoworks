@@ -216,6 +216,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
 .list-item:last-child{border-bottom:0}
 .avatar{width:34px;height:34px;border-radius:10px;background:var(--pink);color:var(--red-dark);display:flex;
   align-items:center;justify-content:center;font-weight:700;font-size:13px}
+/* v1.6.9 — 강아지 실사진 아바타(사진URL). 사진이 없거나 깨지면 첫 글자가 그대로 보인다. */
+.avatar.ph{position:relative;padding:0;overflow:hidden;background:var(--pink);color:var(--red-dark);line-height:1}
+.avatar.ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 35%;display:block}
+.mx-dog{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pd-ava{margin-top:1px}
+.dg-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl{position:relative;padding-left:18px}
 .tl:before{content:'';position:absolute;left:4px;top:6px;bottom:6px;width:2px;background:var(--pink)}
 .tl .it{position:relative;padding:0 0 14px}
@@ -235,6 +241,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);border-col
   .bc-grid{grid-template-columns:1fr 1fr}
   .sig{grid-template-columns:1fr}
   .page-h h1{font-size:19px}
+}
+/* v1.6.9 — 휴대폭에서는 아이들 카드를 1열로: "유치원"·"촬영동의"가 한 글자씩 줄바꿈되던 문제. */
+@media(max-width:520px){
+  #dgBody .g3{grid-template-columns:1fr}
+  #dgBody .card .row{gap:10px}
 }
 
 /* ---------- board team grouping / duty edit / org / billing ---------- */

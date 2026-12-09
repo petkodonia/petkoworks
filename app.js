@@ -38,6 +38,25 @@ function hhmm(m) { m = Math.max(0, Math.round(m)); return pad2(Math.floor(m / 60
 function dateKo(s) { return s ? (+s.substring(5, 7)) + '월 ' + (+s.substring(8, 10)) + '일(' + weekdayKo(s) + ')' : ''; }
 function nf(n) { return (n === null || n === undefined || n === '') ? '-' : n; }
 function initial(name) { return (name || '?').substring(0, 1); }
+
+/* v1.6.9 — 강아지 실사진 아바타.
+ * 사진(사진URL)이 있으면 <img>로, 없으면(체리·모모 등) 이름 첫 글자로 폴백한다.
+ * 사진이 깨져도 첫 글자가 아래에 깔려 있어 그대로 보인다.
+ * dog = {이름, 사진URL} / opt = {w,h,r,bg,fg,cls} */
+function dogAva(dog, opt) {
+  opt = opt || {};
+  var w = opt.w || 34, h = opt.h || w, r = (opt.r === undefined ? 10 : opt.r);
+  var name = (dog && dog.이름) || '', url = dog && dog.사진URL;
+  var base = 'width:' + w + 'px;height:' + h + 'px;border-radius:' + r + 'px;flex:0 0 ' + w + 'px';
+  var cls = 'avatar' + (opt.cls ? ' ' + opt.cls : '');
+  if (url) {
+    return '<div class="' + cls + ' ph" style="' + base + '">' +
+      '<span style="font-size:' + Math.max(11, Math.round(w * 0.36)) + 'px">' + esc(initial(name)) + '</span>' +
+      '<img src="' + esc(url) + '" alt="' + esc(name) + '" loading="lazy" onerror="this.remove()"></div>';
+  }
+  if (opt.bg) base += ';background:' + opt.bg + ';color:' + (opt.fg || '#fff');
+  return '<div class="' + cls + '" style="' + base + '">' + esc(initial(name)) + '</div>';
+}
 function money(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
 function toast(msg, ms) {
@@ -1782,7 +1801,7 @@ function viewBoardAssign() {
     var html = '<div class="card"><div class="card-t"><span class="dot"></span>미배정·지연 ' + targets.length + '건</div>';
     if (!targets.length) html += '<div class="empty">처리할 블록이 없습니다.</div>';
     targets.forEach(function (b) {
-      html += '<div class="list-item"><div class="avatar" style="background:' + typeColor(b.유형) + ';color:#fff">' + esc((b.dog || b.유형).substring(0, 1)) + '</div>' +
+      html += '<div class="list-item">' + dogAva({ 이름: b.dog || b.유형, 사진URL: b.사진URL }, { bg: typeColor(b.유형) }) +
         '<div style="flex:1"><div><b>' + esc(b.dog || b.유형) + '</b> · ' + esc(b.유형) + '</div>' +
         '<div class="muted">' + esc(b.start) + '~' + esc(b.end) + ' · ' + esc(b.상태) + '</div></div>' +
         '<button class="btn sm" data-assign="' + esc(b.block_id) + '">배정</button></div>';
@@ -1815,7 +1834,7 @@ function viewCheckin() {
     var html = '<div class="card"><div class="card-t"><span class="dot"></span>오늘 세션 ' + d.sessions.length + '건</div>';
     d.sessions.forEach(function (s) {
       var badge = s.상태 === '입실' ? 'ok' : s.상태 === '퇴원' ? '' : s.상태 === '미등원' ? 'bad' : 'warn';
-      html += '<div class="list-item"><div class="avatar">' + esc(initial(s.이름)) + '</div>' +
+      html += '<div class="list-item">' + dogAva(s) +
         '<div style="flex:1"><div><b>' + esc(s.이름) + '</b> <span class="muted">' + esc(s.견종) + ' · ' + esc(s.사업부) + '</span></div>' +
         '<div class="muted">예정 ' + esc(s.예정등원 || '-') + ' / 입실 ' + esc(s.실제입실 || '-') +
         ' · 하원 ' + esc(s.예정하원 || '-') + ' / 퇴원 ' + esc(s.실제퇴원 || '-') + '</div>' +
@@ -1931,7 +1950,7 @@ function admitOnRow(dog) {
   var st = dog.상태값 || '예정';
   var badge = st === '입실' ? 'ok' : st === '퇴원' ? '' : st === '미등원' ? 'bad' : 'warn';
   return '<div class="adm-on">' +
-    '<div class="avatar">' + esc(initial(dog.이름)) + '</div>' +
+    dogAva(dog, { w: 38, h: 38 }) +
     '<div style="flex:1;min-width:0">' +
     '<div class="adm-nm"><b>' + esc(dog.이름) + '</b> <span class="muted">' + esc(dog.견종 || '') +
     (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + '</span>' +
@@ -1947,7 +1966,7 @@ function admitPickRow(dog) {
   var on = dog.등원 === 'Y';
   var cand = ADMIT.data.weekday && String(dog.요일 || '').replace(/\s/g, '').indexOf(ADMIT.data.weekday) >= 0;
   return '<div class="list-item">' +
-    '<div class="avatar">' + esc(initial(dog.이름)) + '</div>' +
+    dogAva(dog) +
     '<div style="flex:1;min-width:0"><div><b>' + esc(dog.이름) + '</b> <span class="muted">' +
     esc(dog.견종 || '') + (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + (dog.요일 ? ' · ' + esc(dog.요일) : '') + '</span>' +
     (cand ? ' <span class="chip mini">오늘 요일</span>' : '') + (dog.투약 ? ' 💊' : '') + '</div></div>' +
@@ -2254,9 +2273,7 @@ function viewDogs() {
       d.dogs.forEach(function (x) {
         html += '<a class="card" href="#/dogs/' + esc(x.dog_id) + '" style="display:block">' +
           '<div class="row">' +
-          (x.사진URL
-            ? '<div style="width:44px;height:55px;border-radius:8px;overflow:hidden;flex:0 0 44px"><img src="' + esc(x.사진URL) + '" alt="" style="width:100%;height:100%;object-fit:cover"></div>'
-            : '<div class="avatar">' + esc(initial(x.이름)) + '</div>') +
+          dogAva(x, { w: 44, h: 55, r: 8 }) +
           '<div style="flex:1;min-width:0"><div><b>' + esc(x.이름) + '</b> <span class="muted">' + esc(x.별칭 || '') + '</span></div>' +
           '<div class="muted">' + esc(x.견종) + ' · ' + esc(x.체중구간) + ' · ' + esc(x.사업부 || '-') + '</div></div>' +
           (x.투약여부 === '있음' ? '<span class="chip bad">💊 투약</span>' : '') +
@@ -2265,7 +2282,7 @@ function viewDogs() {
           '<span class="chip ' + (x.상태 === '재원' ? 'ok' : '') + '">' + esc(x.상태) + '</span></div>' +
           (x.현이용서비스 && x.현이용서비스.length ? '<div class="row" style="gap:3px;margin-top:5px">' + svcChips(x.현이용서비스) + '</div>' : '') +
           '<div class="dotline"></div>' +
-          '<div class="muted">보호자 ' + esc(x.보호자 || '-') + ' · 멍바디 ' + esc(x.멍바디요일 || '-') +
+          '<div class="muted dg-meta">보호자 ' + esc(x.보호자 || '-') + ' · 멍바디 ' + esc(x.멍바디요일 || '-') +
           ' · 촬영동의 ' + esc(x.촬영동의 || '-') + '</div></a>';
       });
       html += '</div>';
@@ -4006,7 +4023,7 @@ function viewMediaReview() {
       var tb = p.코멘트 ? bubble({ 이름: p.촬영자정보.이름, 배지: p.촬영자정보.배지, 코멘트: p.코멘트, slotLabel: p.slotLabel, small: true, pink: true }) : '';
       html += '<div class="list-item" style="display:block">' +
         '<div class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap">' +
-          '<div class="avatar" style="background:#0E7C66;color:#fff">' + esc(initial(p.dog)) + '</div>' +
+          dogAva({ 이름: p.dog, 사진URL: p.사진URL }, { bg: '#0E7C66' }) +
           '<div style="flex:1;min-width:0"><div><b>' + esc(p.dog) + '</b> <span class="muted">' + esc(p.사업부) + ' · ' + esc(p.slotLabel) + ' · ' + esc(p.media_type) + '</span></div>' +
             '<div class="muted">촬영 ' + esc(p.촬영자정보.이름) + (p.촬영자정보.배지 ? '(' + esc(p.촬영자정보.배지) + ')' : '') +
             ' · 업로드 ' + esc(p.업로드시각) + (p.대기분 > 120 ? ' <b style="color:#C80808">(' + p.대기분 + '분 대기)</b>' : '') + '</div>' +
@@ -4089,8 +4106,8 @@ function viewMediaBoard() {
     html += '<div class="card" style="padding:8px;overflow:auto"><table class="mx"><thead><tr><th style="text-align:left">견 / 담당</th>' +
       d.slotLabels.map(function (l) { return '<th>' + esc(l) + '</th>'; }).join('') + '<th>완료</th><th>다음 조치</th></tr></thead><tbody>';
     d.subjects.forEach(function (s) {
-      html += '<tr><td class="dog"><b>' + esc(s.이름) + '</b><div class="muted">' + esc(s.담당 || '-') + ' · ' + esc(s.사업부) +
-        (s.canPhotogenic ? ' <span class="st" style="color:#C98A00">⭐가능</span>' : '') + '</div></td>';
+      html += '<tr><td class="dog"><div class="mx-dog">' + dogAva(s, { w: 30, h: 30, r: 8 }) + '<div style="min-width:0"><b>' + esc(s.이름) + '</b><div class="muted">' + esc(s.담당 || '-') + ' · ' + esc(s.사업부) +
+        (s.canPhotogenic ? ' <span class="st" style="color:#C98A00">⭐가능</span>' : '') + '</div></div></div></td>';
       s.cells.forEach(function (c) {
         html += '<td><div class="slot ' + c.status + '" data-dog="' + esc(s.dog_id) + '" data-slot="' + esc(c.slot) + '" data-status="' + esc(c.status) + '">' +
           '<span class="s">' + esc(c.statusLabel) + '</span>' + (c.time ? '<span>' + esc(c.time) + '</span>' : '') +
@@ -4742,7 +4759,7 @@ function viewAssign() {
     html += '<div class="card"><div class="card-t"><span class="dot"></span>미배정 ' + d.unassigned.length + ' / 전체 ' + d.total + '</div>';
     if (!d.unassigned.length) html += '<div class="empty">모두 배정되었습니다.</div>';
     d.unassigned.forEach(function (x) {
-      html += '<div class="list-item"><div class="avatar">' + esc(initial(x.이름)) + '</div>' +
+      html += '<div class="list-item">' + dogAva(x) +
         '<div style="flex:1"><b>' + esc(x.이름) + '</b> <span class="muted">' + esc(x.견종) + ' · ' + esc(x.사업부) + '</span></div></div>';
     });
     html += '</div><div class="card"><div class="card-t"><span class="dot"></span>훈련사 부하</div>';
@@ -4779,7 +4796,7 @@ function viewAssignMe() {
     var html = '<div class="card"><div class="card-t"><span class="dot"></span>블록 ' + d.blocks.length + '건</div>';
     if (!d.blocks.length) html += '<div class="empty">배정된 블록이 없습니다.</div>';
     d.blocks.forEach(function (b) {
-      html += '<div class="list-item"><div class="avatar" style="background:' + typeColor(b.유형) + ';color:#fff">' + esc(initial(b.이름 || b.유형)) + '</div>' +
+      html += '<div class="list-item">' + dogAva(b, { bg: typeColor(b.유형) }) +
         '<div style="flex:1"><div><b>' + esc(b.이름 || b.유형) + '</b> <span class="muted">' + esc(b.유형) + ' ' + esc(b.start) + '~' + esc(b.end) + '</span></div>' +
         '<div class="muted">' + esc(b.note || '') + '</div></div>' +
         (b.dog_id ? '<a class="btn sm" href="#/training/' + esc(b.dog_id) + '">기록</a>' : '') + '</div>';
@@ -6412,6 +6429,7 @@ function pdStopRow(s, idx) {
   var late = Number(s.지연분) || 0;
   return '<div class="pd-stop' + (s.상태 === '완료' ? ' done' : '') + (s.특이사항 ? ' noted' : '') + '" data-pd-stop="' + esc(s.stop_id) + '">' +
     '<span class="pd-seq">' + (idx || s.순번 || '·') + '</span>' +
+    dogAva({ 이름: s.개체, 사진URL: s.사진URL }, { w: 32, h: 32, r: 8, cls: 'pd-ava' }) +
     '<div class="pd-stop-main">' +
       '<div class="pd-stop-t"><b>' + esc(s.개체) + '</b> <span class="muted">' + esc(s.견종 || '') + '</span> ' + pdStatusChip(s) + '</div>' +
       '<div class="pd-stop-s">' + esc(s.주소 || '주소 없음') + '</div>' +
