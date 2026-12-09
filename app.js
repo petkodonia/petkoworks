@@ -1979,8 +1979,12 @@ function admitLoad(kind) {
   api('admit', { date: ADMIT.date, op: 'load', kind: kind }).then(function (r) {
     ADMIT.busy = false;
     if (!r) return;
-    toast((kind === 'weekday' ? '요일 기본값' : '어제 등원') + ' 불러오기 — ' + r.added + '마리 추가' +
-      (r.skipped ? ' · 이미 ' + r.skipped + '마리' : ''));
+    if (kind === 'weekday' && !r.added) {
+      toast('불러올 아이가 없습니다 — 등록 요일에 ' + (ADMIT.data ? ADMIT.data.weekday : '') + '요일이 없거나 이미 다 배치됨');
+    } else {
+      toast((kind === 'weekday' ? '요일 기본값' : '어제 등원') + ' 불러오기 — ' + r.added + '마리 추가' +
+        (r.skipped ? ' · 이미 ' + r.skipped + '마리' : ''), 3200);
+    }
     cacheBustAction('admit');
     swr('admit', { date: ADMIT.date }, function (d) {
       if (!d) return;
