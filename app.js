@@ -1285,6 +1285,13 @@ function leaveStripHtml(d) {
   var c = (d && d.칠판) || {}, l = c.휴가 || {};
   if (d && d.canLead && !ROSTER_ASKED) { ROSTER_ASKED = true; rosterFetch(); }
   if (!LEAVE_ASKED) { LEAVE_ASKED = true; leaveFetch(); }
+  /* 퇴사예정자까지 빼야 명단이 맞는다 — 직원 상태를 받기 전에는 이름을 먼저 보여 주지 않는다. */
+  if (d && d.canLead && !ROSTER) {
+    return '<div class="card" style="margin-bottom:12px;border-color:#F3C6D2">' +
+      '<div class="card-t"><span class="dot" style="background:#E51B54"></span>연차·대체·대기' +
+      '<span class="chip" style="margin-left:auto">' + esc(c.요일 || d.weekday || '') + '</span></div>' +
+      '<div class="muted small">대기 명단 계산 중…</div></div>';
+  }
   var v = leaveCalc(d);
   var 사용 = v.사용, 대체 = v.대체, 대기 = v.대기, 월차 = v.월차;
   if (!사용.length && !대체.length && !대기.length && !월차.length) return '';
