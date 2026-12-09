@@ -7095,6 +7095,11 @@ function pdMapInit(d) {
       pdSaveCoord(PD.pickFor, e.latlng.lat, e.latlng.lng, '지도 클릭');
     });
     setTimeout(function () { try { PD.map.invalidateSize(); } catch (e2) { } }, 120);
+    /* 지도가 정상적으로 붙었으면 '불러오는 중/불러오지 못했습니다' 안내문을 지운다(Leaflet 은 컨테이너 자식을 남긴다). */
+    try {
+      var fbEl = el.querySelector ? el.querySelector('.pd-mapfallback') : null;
+      if (fbEl && fbEl.parentNode) fbEl.parentNode.removeChild(fbEl);
+    } catch (e3) { }
   } catch (e) { PD.map = null; }
 }
 
