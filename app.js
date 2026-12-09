@@ -1359,7 +1359,7 @@ function boardTimelineHtml(d) {
   return '<div class="tt-wrap"><div class="tt-scroll">' +
     '<div class="tt-pin">' + head + '</div>' + body + '</div></div>' + legend +
     '<div class="muted small" style="margin-top:6px">' + (crew.mode === '근무표' ? '근무표 기준' : '근무표 없음 · 근무요일 기준') +
-    ' · 블록이나 빈 칸을 누르면 담당을 바로 바꿉니다.</div>';
+    ((state.user && state.user.canLead) ? ' · 블록이나 빈 칸을 누르면 담당을 바로 바꿉니다.' : ' · 열람 전용(편성 변경은 팀장 이상)') + '</div>';
 }
 
 function ttRowHtml(d, st, roles, totalW) {
@@ -4261,6 +4261,11 @@ function shiftMonth(month, delta) {
 
 /* 13. 근무표 설정 */
 function viewShiftEdit() {
+  if (!(state.user && state.user.canLead)) {
+    $('#view').innerHTML = pageHead('근무표 설정', '권한이 없습니다') +
+      '<div class="empty">근무표 편성·저장은 <b>팀장 · 실장 · 센터장 · 운영총괄</b>만 할 수 있습니다. 근무표는 <a href="#/shift">보드</a>에서 열람할 수 있습니다.</div>';
+    return;
+  }
   var month = state.shiftMonth || monthOf(state.date);
   var v = $('#view');
   v.innerHTML = pageHead('근무표 설정', month + ' · 셀을 눌러 슬롯 변경',
@@ -4923,7 +4928,12 @@ function viewMore() {
     ['#/report-form/status', '제출 현황'], ['#/report-form/close', '마감 Checklist'],
     ['#/tasks', '내 업무'], ['#/handover', '인수인계'], ['#/eval', '인사평가'], ['#/admin', '경영지원 홈'], ['#/shift/edit', '근무표 설정']
   ];
-  var html = pageHead('더보기', (u.이름 || '') + ' · ' + (u.역할 || ''));
+  var html = pageHead('더보기', (u.이름 || '') + ' · ' + ((u.직위 && u.직위 !== '없음') ? u.직위 : (u.호칭 || u.역할 || '')));
+  links = links.filter(function (l) {
+    if (l[0] === '#/shift/edit') return !!(state.user && state.user.canLead);
+    if (l[0] === '#/admin') return !!(state.user && state.user.canAdmin);
+    return true;
+  });
   html += '<div class="card"><div class="grid g2">' + links.map(function (l) {
     return '<a class="btn" href="' + l[0] + '">' + esc(l[1]) + '</a>';
   }).join('') + '</div></div>';
