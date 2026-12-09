@@ -2144,7 +2144,9 @@ function viewCheckin() {
 
 
 /* ------------------------------ 등원견 배치 (v1.6.4) ------------------------------
- * 오늘(date) 등원할 아이를 고르고 담당 팀·선생님을 붙인다. 저장은 세션 1행(상태 예정)이라
+ * 오늘(date) 등원할 아이를 고르고 담당 선생님을 붙인다. 저장은 세션 1행(상태 예정)이라
+ * v1.7.5 — 팀 선택 드롭다운 제거(2026-12-10 사용자 지시 "팀지정은 빼도돼"). 팀은 고른 선생님의
+ * 소속팀을 서버(admitAssign_)가 자동으로 채우므로 화면에서 팀을 따로 고를 필요가 없다.
  * 보드·4슬롯 상황판·등원 체크·경영총괄이 같은 데이터를 본다.
  * 누르면 화면이 먼저 바뀌고(낙관적) 서버 저장이 따라간다 — 실패하면 되돌린다.
  */
@@ -2182,23 +2184,18 @@ function admitRecount() {
   d.count = c;
 }
 
-function admitTeamSel(dog) {
-  var teams = (ADMIT.data && ADMIT.data.teams) || ['1팀', '2팀', '3팀'];
-  var h = '<select class="adm-sel" data-team="' + esc(dog.dog_id) + '" aria-label="담당 팀">' +
-    '<option value="">팀</option>';
-  teams.forEach(function (t) {
-    h += '<option value="' + esc(t) + '"' + (dog.담당팀 === t ? ' selected' : '') + '>' + esc(t) + '</option>';
-  });
-  return h + '</select>';
-}
-
+/* v1.7.5 — 팀 선택 없이 선생님만 고른다. 팀은 저장된 선생님의 소속팀을 따른다. */
 function admitStaffSel(dog) {
-  var all = (ADMIT.data && ADMIT.data.staff) || [];
-  all = fieldStaff(all);
-  var list = dog.담당팀 ? all.filter(function (s) { return s.팀 === dog.담당팀; }) : all;
-  if (!list.length) list = all;
+  var list = fieldStaff((ADMIT.data && ADMIT.data.staff) || []);
+  var cur = dog.담당staff_id, has = false;
+  list.forEach(function (s) { if (s.staff_id === cur) has = true; });
   var h = '<select class="adm-sel" data-staff="' + esc(dog.dog_id) + '" aria-label="담당 선생님">' +
     '<option value="">선생님</option>';
+  /* 오늘 근무 명단에 없는 담당(휴무·이동)도 선택값이 비어 보이지 않게 그대로 보여 준다. */
+  if (cur && !has) {
+    h += '<option value="' + esc(cur) + '" selected>' + esc(dog.담당 || dog.담당호칭 || cur) +
+      (dog.담당팀 ? ' · ' + esc(dog.담당팀) : '') + '</option>';
+  }
   list.forEach(function (s) {
     h += '<option value="' + esc(s.staff_id) + '"' + (dog.담당staff_id === s.staff_id ? ' selected' : '') + '>' +
       esc(s.이름) + (s.호칭 ? '(' + esc(s.호칭) + ')' : '') + (s.팀 ? ' · ' + esc(s.팀) : '') + '</option>';
@@ -2232,7 +2229,7 @@ function admitOnRow(dog) {
     (dog.사업부 ? ' · ' + esc(dog.사업부) : '') + '</span>' +
     (dog.투약 ? ' <span class="chip bad">💊</span>' : '') +
     '<span class="chip ' + badge + '">' + esc(st) + '</span></div>' +
-    '<div class="row" style="gap:5px;margin-top:5px;flex-wrap:wrap">' + admitTeamSel(dog) + admitStaffSel(dog) + admitMethodSel(dog) + '</div>' +
+    '<div class="row" style="gap:5px;margin-top:5px;flex-wrap:wrap">' + admitStaffSel(dog) + admitMethodSel(dog) + '</div>' +
     '</div>' +
     '<button class="btn sm" data-adoff="' + esc(dog.dog_id) + '">해제</button>' +
     '</div>';
@@ -2305,24 +2302,31 @@ function admitPaint() {
   admitPaintConfirm(d);
   var sum = $('#adSum');
   if (sum) sum.innerHTML = stat('오늘 등원', c.등원 || 0) + stat('유치원', c.유치원 || 0) +
-    stat('호텔·데이케어', (c.호텔 || 0) + (c.데이케어 || 0)) + stat('팀 미지정', c.미배정 || 0, (c.미배정 || 0) > 0);
-  /* 오늘 등원 명단 — 팀별 */
+    stat('호텔·데이케어', (c.호텔 || 0) + (c.데이케어 || 0)) + stat('담당 미지정', c.미배정 || 0, (c.미배정 || 0) > 0);
+  /* 오늘 등원 명단 — 담당 선생님의 소속팀별(팀은 화면에서 고르지 않고 선생님을 따릅니다) */
   var on = d.dogs.filter(function (x) { return x.등원 === 'Y'; });
   var teams = (d.teams || ['1팀', '2팀', '3팀']).slice();
-  teams.push('미지정');
+  /* 기본 팀 외 소속(행정팀·메디컬·스타일샵 등)도 그룹으로 살린다 — 명단에서 빠지는 아이가 없게. */
+  on.forEach(function (x) { if (x.담당팀 && teams.indexOf(x.담당팀) < 0) teams.push(x.담당팀); });
   var onH = '<div class="card-t"><span class="dot"></span>오늘 등원 ' + on.length + '마리' +
-    (c.미배정 ? '<span class="chip warn" style="margin-left:auto">팀 미지정 ' + c.미배정 + '</span>'
+    (c.미배정 ? '<span class="chip warn" style="margin-left:auto">담당 미지정 ' + c.미배정 + '</span>'
               : '<span class="chip ok" style="margin-left:auto">담당 지정 완료</span>') + '</div>';
   if (!on.length) {
     onH += '<div class="empty">아직 등원 예정이 없습니다. 아래 <b>개체에서 추가</b>에서 눌러 배치하거나 ' +
       '<b>요일 기본값</b>·<b>어제 등원</b>을 불러오세요.</div>';
   } else {
     teams.forEach(function (t) {
-      var list = on.filter(function (x) { return t === '미지정' ? (!x.담당팀 && !x.담당staff_id) : x.담당팀 === t; });
+      var list = on.filter(function (x) { return x.담당팀 === t; });
       if (!list.length) return;
       onH += '<div class="side-label" style="margin:10px 0 2px">' + esc(t) + ' ' + list.length + '</div>' +
         list.map(admitOnRow).join('');
     });
+    /* 담당(선생님)을 아직 안 붙인 아이 */
+    var free = on.filter(function (x) { return !x.담당팀; });
+    if (free.length) {
+      onH += '<div class="side-label" style="margin:10px 0 2px">담당 미지정 ' + free.length + '</div>' +
+        free.map(admitOnRow).join('');
+    }
   }
   $('#adOn').innerHTML = onH;
   /* 개체에서 추가 */
@@ -2520,18 +2524,6 @@ function admitClick(e) {
 function admitChange(e) {
   var t = e.target;
   if (!t || !t.hasAttribute) return;
-  if (t.hasAttribute('data-team')) {
-    var id = t.getAttribute('data-team'), dog = admitDog(id);
-    if (!dog) return;
-    var prev = dog.담당팀, team = t.value;
-    dog.담당팀 = team;
-    if (!team) { dog.담당staff_id = ''; dog.담당 = ''; }
-    admitRecount(); admitPaint();
-    api('admit', { date: ADMIT.date, op: 'assign', dog_id: id, team: team, clear_team: team ? '' : '1' })
-      .then(function (r) { if (r && r.count) ADMIT.data.count = r.count; admitPaint(); toast(dog.이름 + ' 담당팀 ' + (team || '해제')); })
-      .catch(function () { dog.담당팀 = prev; admitRecount(); admitPaint(); toast('저장하지 못해 되돌렸습니다'); });
-    return;
-  }
   if (t.hasAttribute('data-method')) {
     var id3 = t.getAttribute('data-method'), dg3 = admitDog(id3);
     if (!dg3) return;
@@ -2570,7 +2562,7 @@ function viewAdmit() {
   var v = $('#view');
   var canLead = state.user && state.user.canLead;
   ADMIT.date = state.date; ADMIT.q = ''; ADMIT.dept = ''; ADMIT.route = null; ADMIT.page = 0;
-  v.innerHTML = pageHead('등원견 배치', dateKo(state.date) + ' · 등원할 아이를 고르고 담당 팀·선생님·등하원 방법을 붙입니다',
+  v.innerHTML = pageHead('등원견 배치', dateKo(state.date) + ' · 등원할 아이를 고르고 담당 선생님·등하원 방법을 붙입니다',
     '<button class="btn sm" id="adTomorrow">내일 마감 ▸</button>' +
     '<button class="btn sm" id="adPrev">어제 등원</button>' +
     '<button class="btn sm" id="adWeek">요일 기본값</button>' +
