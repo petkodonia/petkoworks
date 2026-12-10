@@ -9245,6 +9245,8 @@ function v161ChatPoll() {
     CHAT.lastTs = d.messages[d.messages.length - 1].시각;
     var box = document.querySelector('#chatMsgs');
     if (!box) { v161ChatRender(d); return; }
+    var ph = box.querySelector('.empty');
+    if (ph) ph.parentNode.removeChild(ph);
     var near = v161ChatNearBottom();
     for (var j = 0; j < d.messages.length; j++) box.insertAdjacentHTML('beforeend', v161MsgHtml(d.messages[j]));
     if (near) v161ChatScrollEnd();
@@ -9293,7 +9295,8 @@ function v161ChatRender(d) {
   var kind = (room && room.유형) || (d && d.유형) || '';
   var canInvite = kind === '직원DM' || kind === '그룹채팅';
   var n = (room && room.참여자) ? String(room.참여자).split(',').filter(function (x) { return !!x; }).length : 0;
-  var label = kind === '그룹채팅' ? ('그룹 ' + n + '명') : (kind === '직원DM' ? '1:1' : kind);
+  var KIND_LABEL = { '사내전체': '전체 공지방', '팀방': '팀방', '직원DM': '1:1', '보호자상담방': '보호자 상담' };
+  var label = kind === '그룹채팅' ? ('그룹 ' + n + '명') : (KIND_LABEL[kind] || kind);
   var av = (kind === '직원DM' && room && room.상대id) ? staffAvatar({ staff_id: room.상대id, 이름: nm }, 30, 9) : '';
   var html = '<div class="ct-head">' +
     '<button class="btn sm ghost ct-back" id="chatBack">← 목록</button>' + av +

@@ -1668,8 +1668,8 @@ body[data-app="guardian"] .ver-badge{background:var(--pn-ink2)}
 .dm-all{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 9px;font-size:11px;color:var(--red);font-weight:700}
 .dm-bar{display:flex;gap:6px;overflow-x:auto;padding:0 6px 8px;scrollbar-width:none}
 .dm-bar::-webkit-scrollbar{display:none}
-.dm-chip{flex:0 0 auto;width:56px;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:2px 0}
-.dm-chip span{font-size:11px;color:var(--ink);max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-chip{flex:0 0 auto;width:60px;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:2px 0}
+.dm-chip span{font-size:11px;color:var(--ink);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cr-none{font-size:11.5px;color:var(--idle);padding:2px 8px 10px;line-height:1.45}
 .chat-room .cr-top .cr-time{margin-left:auto;font-size:10px;color:var(--idle);font-weight:400}
 .chat-room .cr-top .cr-badge{margin-left:6px}
