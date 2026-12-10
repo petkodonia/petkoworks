@@ -9979,7 +9979,7 @@ function v161GuardianBenefits() {
       if (!live.length) html += '<div class="empty">등록된 바우처가 없습니다.</div>';
       else html += '<div class="row">' + live.map(function (x) {
         return '<span class="chip ' + (x.경고 ? 'warn' : 'ok') + '">' + esc(x.개체) + ' · ' + esc(x.서비스) + ' ' + x.잔여 + '/' + x.총횟수 + '회' +
-          (x.만료일 ? ' · ~' + esc(x.만료일.substring(5)) : '') + '</span>';
+          (x.만료일 ? ' · ~' + esc(pnYmd(x.만료일)) : '') + '</span>';
       }).join('') + '</div>';
       html += '<div class="muted" style="margin:8px 0 4px">쿠폰함</div>';
       var usable = cs.filter(function (x) { return x.상태 === '발행'; });
