@@ -9121,9 +9121,9 @@ function v161ChatRoomsRender() {
       if (staffRooms[i].유형 === '직원DM') dms.push(staffRooms[i]); else teams.push(staffRooms[i]);
     }
     html += v161DmBarHtml();
-    html += '<div class="cr-sec">팀 · 전체방</div>' +
+    html += '<div class="cr-sec">팀 · 전체 · 그룹방</div>' +
       (teams.length ? teams.map(v161RoomItem).join('') : '<div class="cr-none">참여 중인 팀방이 없습니다.</div>');
-    html += '<div class="cr-sec">직원 1:1 · 그룹</div>' +
+    html += '<div class="cr-sec">직원 1:1</div>' +
       (dms.length ? dms.map(v161RoomItem).join('') : '<div class="cr-none">아직 1:1 대화가 없습니다. 위에서 직원을 고르세요.</div>');
   } else {
     html += v161KakaoCardHtml();
