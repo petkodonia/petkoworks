@@ -11,6 +11,7 @@ html,body{margin:0;background:#1b1b1b;font-family:system-ui,sans-serif}
 <div id="stage"><div><iframe id="f" src="about:blank"></iframe><div id="cap">390 × 844</div></div></div>
 <script>
 var h = new URLSearchParams(location.search).get('h') || '/dogs';
-document.getElementById('f').src = '/' + (h.charAt(0) === '/' ? '' : '#/') + h;
+h = h.replace(/^#?\/?/, '');
+document.getElementById('f').src = '/#/' + h;
 </script>
 </body></html>
