@@ -3809,7 +3809,7 @@ function viewStaffCard(sid) {
     var t50 = d.총점 || { 상호50: 0, 회사50: 0, 총점: 0 };
     var pe = d.상호평가 || {}, itemAvg = pe.항목평균 || {};
     var vocN = (d.VOC && d.VOC.건수) || 0, vocGood = (d.VOC && d.VOC.칭찬) || 0;
-    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>인사평가 · 집계' +
+    var scoreH = '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>인사평가 · 집계' +
       '<span class="chip ' + (d.평정점수 < 0 ? 'bad' : (d.평정점수 > 0 ? 'ok' : '')) + '" style="margin-left:auto">평정 ' + (d.평정점수 > 0 ? '+' : '') + d.평정점수 + '</span></div>' +
       '<div class="grid g3 sc-kpi">' +
       stat('연차 사용', d.leave.사용일수 + '일') + stat('연차 잔여', (d.leave.잔여 && d.leave.잔여.잔여 !== undefined ? d.leave.잔여.잔여 : '-') + '일') +
@@ -3844,6 +3844,9 @@ function viewStaffCard(sid) {
       kv('사유', esc(ta.사유 || '-')) + '</div>' +
       '<div class="dotline"></div><div id="scAtt"><div class="muted small">이번 달 근태 불러오는 중…</div></div>' +
       '<div class="muted small" style="margin-top:6px">출퇴근은 상단 위젯의 GPS 체크(센터 30m)로 기록됩니다.</div></div>';
+    h += scoreH;
+    /* 학력 · 경력 · 자격증 · 상벌 · 면담 — 인사이력 한 탭에서 구분해 그린다(v1.7.6) */
+    h += '<div id="scHr"><div class="muted small">인사이력 불러오는 중…</div></div>';
     var ct = d.계약 || {}, sv = d.퇴직금 || {};
     h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>계약 · 법정 퇴직금' +
       (sv.통산적용 ? '<span class="chip warn" style="margin-left:6px">계속근로 통산</span>' : '') +
@@ -3896,6 +3899,14 @@ function viewStaffCard(sid) {
         '<div class="small">' + esc(c.내용) + '</div></div>' + (c.평가 ? '<span class="chip ' + (c.평가 === '감점' ? 'bad' : c.평가 === '가점' ? 'ok' : 'warn') + '">' + esc(c.평가) + '</span>' : '<span class="chip">미확정</span>') + '</div>';
     }).join('') : '<div class="empty">사안 없음</div>') + '</div>';
     $('#scBody').outerHTML = '<div id="scBody">' + h + '</div>';
+    /* 인사이력(학력·경력·자격증·상벌·면담) — 한 탭에서 구분해 그린다. */
+    api('hr_records', { staff_id: sid }).then(function (hr) {
+      var box = $('#scHr');
+      if (!box) return;
+      if (!hr) { box.innerHTML = ''; return; }
+      box.innerHTML = hrAllHtml(hr, sid, d);
+      hrBind(sid);
+    }).catch(function () { var box = $('#scHr'); if (box) box.innerHTML = ''; });
     /* ---- 근태 상세(v1.7.6) — 이번 달 출근·지각·조퇴·무단결석 + 연차 5종 + 사규 경고(지시 #20933·#20951) ---- */
     var mnow = String(ta.날짜 || todayStr()).substring(0, 7);
     Promise.all([
@@ -4053,6 +4064,95 @@ function attPanelHtml(d, ta, a, settings, sid) {
         '<span class="chip mini ' + (r.지각분 ? 'bad' : (r.출근 ? 'ok' : '')) + '">' + esc(r.출근상태 || (r.출근 ? '출근' : '미출근')) + '</span></div>';
     }).join('') : '<div class="muted small" style="margin-top:8px">이번 달 근태 기록이 없습니다.</div>');
   return h;
+}
+
+/* ------------------------------ 인사이력 — 학력 · 경력 · 자격증 · 상벌 · 면담 (v1.7.6) ------------------------------
+ * 한 탭(인사이력)에 구분으로 담는다. 본인 신청(상벌) → 경영진 승인/반려, 면담은 팀장·경영진 기록. */
+var HR_FORMS = {
+  '학력': [['키1', '최종학력', '예: 4년제'], ['키2', '학교명', ''], ['키3', '전공', ''], ['키4', '졸업상태', '예: 졸업']],
+  '경력': [['키1', '직장명', ''], ['키2', '담당업무', ''], ['키3', '근무기간', '예: 2020-01 ~ 2022-12']],
+  '자격증': [['키1', '자격증명', ''], ['키2', '발급기관', ''], ['키3', '취득일', 'YYYY-MM-DD']],
+  '상벌': [['키1', '포상/징계', '포상'], ['키2', '점수', '+1'], ['키3', '일자', 'YYYY-MM-DD']],
+  '면담': [['키1', '면담일자', 'YYYY-MM-DD'], ['키2', '면담자', ''], ['키3', '유형', '예: 정기·수시'], ['본문', '면담내용·후속조치', '']]
+};
+function hrLine(x) {
+  if (x.구분 === '학력') return [x.키2, x.키3, x.키4].filter(Boolean).join(' · ') || x.키1;
+  if (x.구분 === '경력') return [x.키1, x.키2, x.키3].filter(Boolean).join(' · ');
+  if (x.구분 === '자격증') return [x.키1, x.키2, x.키3].filter(Boolean).join(' · ');
+  if (x.구분 === '상벌') return [x.키1, x.키2 ? '(' + x.키2 + ')' : '', x.키3].filter(Boolean).join(' ');
+  return [x.키1, x.키2, x.키3].filter(Boolean).join(' · ');
+}
+function hrSection(kind, label, list, canEdit, sid, opts) {
+  opts = opts || {};
+  var form = HR_FORMS[kind] || [];
+  var h = '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>' + esc(label) +
+    '<span class="chip" style="margin-left:auto">' + list.length + '건</span></div>';
+  if (list.length) {
+    h += list.map(function (x) {
+      var badge = x.상태 ? '<span class="chip mini ' + (x.상태 === '승인' ? 'ok' : x.상태 === '반려' ? 'bad' : 'warn') + '">' + esc(x.상태) + '</span>' : '';
+      var rev = (kind === '상벌' && x.상태 === '승인대기' && opts.canReview)
+        ? '<button class="btn sm primary" data-hrok="' + esc(x.rec_id) + '">승인</button><button class="btn sm" data-hrrw="' + esc(x.rec_id) + '">반려</button>' : '';
+      var del = canEdit ? '<button class="btn sm ghost" data-hrdel="' + esc(x.rec_id) + '">삭제</button>' : '';
+      return '<div class="list-item" style="display:block"><div class="row"><b>' + esc(hrLine(x)) + '</b>' + badge +
+        '<span class="muted small" style="margin-left:auto">' + esc(String(x.신청시각 || '').substring(0, 10)) + '</span></div>' +
+        (x.본문 ? '<div class="small" style="margin-top:2px">' + esc(x.본문) + '</div>' : '') +
+        (x.신청자 ? '<div class="muted small">신청 ' + esc(x.신청자) + (x.처리자 ? ' · 처리 ' + esc(x.처리자) : '') + '</div>' : '') +
+        ((rev || del) ? '<div class="row" style="gap:6px;margin-top:6px">' + rev + del + '</div>' : '') + '</div>';
+    }).join('');
+  } else {
+    h += '<div class="muted small">' + esc(label) + ' 기록이 없습니다.</div>';
+  }
+  if (canEdit) {
+    h += '<div class="hr-form" data-hrform="' + esc(kind) + '" style="margin-top:10px">' +
+      form.map(function (f) {
+        return f[0] === '본문'
+          ? '<label class="f"><span class="l">' + esc(f[1]) + '</span><textarea data-hr-in="본문" rows="2" placeholder="' + esc(f[2]) + '"></textarea></label>'
+          : '<label class="f"><span class="l">' + esc(f[1]) + '</span><input type="text" data-hr-in="' + esc(f[0]) + '" placeholder="' + esc(f[2]) + '"></label>';
+      }).join('') +
+      '<button class="btn sm primary block" data-hradd="' + esc(kind) + '">' + esc(kind) + ' 추가</button></div>';
+  }
+  return h + '</div>';
+}
+function hrAllHtml(hr, sid, d) {
+  var canEdit = !!d.canEdit;
+  var self = !!hr.self;
+  /* 상벌은 본인도 신청할 수 있다 */
+  var h = hrSection('학력', '학력', hr.학력 || [], canEdit, sid, {});
+  h += hrSection('경력', '경력', hr.경력 || [], canEdit, sid, {});
+  h += hrSection('자격증', '자격증', hr.자격증 || [], canEdit, sid, {});
+  h += hrSection('상벌', '상벌사항', hr.상벌 || [], canEdit || self, sid, { canReview: canEdit });
+  h += hrSection('면담', '면담기록', hr.면담 || [], canEdit, sid, {});
+  return h;
+}
+function hrBind(sid) {
+  $$('[data-hradd]').forEach(function (b) {
+    b.onclick = function () {
+      var kind = b.getAttribute('data-hradd');
+      var box = b.parentNode, o = { kind: kind, staff_id: sid };
+      $$('[data-hr-in]', box).forEach ? null : null;
+      var ins = box.querySelectorAll('[data-hr-in]');
+      for (var i = 0; i < ins.length; i++) o[ins[i].getAttribute('data-hr-in')] = ins[i].value;
+      if (!o.키1 && !o.본문) { toast('내용을 입력해 주세요.'); return; }
+      api('hr_record_save', o).then(function (r) {
+        if (r) { toast(kind + ' 추가' + (r.상태 ? ' · ' + r.상태 : '')); viewStaffCard(sid); }
+      }).catch(function (e) { toast(e.message || '저장 실패'); });
+    };
+  });
+  $$('[data-hrok],[data-hrrw]').forEach(function (b) {
+    b.onclick = function () {
+      var id = b.getAttribute('data-hrok') || b.getAttribute('data-hrrw');
+      var dec = b.hasAttribute('data-hrok') ? 'approve' : 'reject';
+      api('hr_record_review', { rec_id: id, decision: dec }).then(function (r) {
+        if (r) { toast('상벌 ' + r.상태); viewStaffCard(sid); }
+      }).catch(function (e) { toast(e.message || '실패'); });
+    };
+  });
+  $$('[data-hrdel]').forEach(function (b) {
+    b.onclick = function () {
+      if (!confirm('삭제할까요?')) return;
+      api('hr_record_delete', { rec_id: b.getAttribute('data-hrdel') }).then(function () { viewStaffCard(sid); }).catch(function (e) { toast(e.message || '실패'); });
+    };
+  });
 }
 
 /* 5-9. 인사평가 — 전 직원 카드형 평가 · 회차(오픈/마감) · 진행률 */
