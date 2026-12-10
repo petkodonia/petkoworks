@@ -9464,7 +9464,7 @@ function pnNoteCardsHtml(dog) {
 
 /* 오늘의 등·하원 (픽드랍 배차 + 인증샷) */
 function pnTrackCardHtml(dog) {
-  return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🚐</span>오늘의 등·하원' +
+  return '<section class="pn-card" id="pnTrackCard"><div class="pn-h"><span class="pn-h-i">🚐</span>오늘의 등·하원' +
     '<span class="pn-h-sub">20초마다 자동 확인</span></div>' +
     '<div id="pnTrack" class="pn-tl"><div class="pn-muted">배차 정보를 확인하는 중…</div></div>' +
     '<div id="gProof" class="pn-proofs"></div></section>';
@@ -9518,6 +9518,9 @@ function pnPaintTrack() {
         }).join('') + '</div>'
       : '';
   }
+  /* 기록도 인증샷도 없는 날은 이 카드를 아예 접는다(빈 카드가 쌓이지 않게). */
+  var card = document.querySelector('#pnTrackCard');
+  if (card) card.classList.toggle('pn-hide', !rows.length && !proofs.length);
 }
 
 /* 내일 등원 요청 + 이용권 */

@@ -1581,6 +1581,9 @@ body[data-app="guardian"] .pn-tabs button.on{background:var(--pn-coral);color:#f
 .pn-ba img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:#F3EDE7}
 .pn-ba figcaption{font-size:10px;color:var(--pn-ink2);margin-top:2px}
 
+/* 기록 없는 날은 카드를 접는다 */
+.pn-card.pn-hide{display:none}
+
 /* ---------- 빈 상태 ---------- */
 .pn-emptybig{text-align:center;padding:30px 18px}
 .pn-e-i{font-size:30px;margin-bottom:8px}
