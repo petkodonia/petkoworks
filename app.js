@@ -9868,14 +9868,17 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.17', date: '2026-12-10', items: [
+    '🐶 코비 AI 비서 — 3D 코비 아바타를 상단 헤더·사이드바·#/ai·말풍선에 적용',
+    '아바타 이미지 icons/coby-assistant.png(256px) — 흰 원형 프레임 그대로 원형 처리'] },
   { v: '1.7.16', date: '2026-12-10', items: [
     'AI 키 저장 직후 Gemini 호출을 한 번 확인 — 키 오류·외부 요청 권한 미승인을 화면에 바로 표시',
     'aiAuthCheck() — 편집기에서 한 번 실행해 외부 요청 권한을 승인받는 진단 함수(웹앱 불필요)',
     '폴백 경고 문구를 사람이 읽는 안내로 교체'] },
   { v: '1.7.15', date: '2026-12-10', items: [
-    '🤖 AI 비서(#/ai) — 키 없이 동작하는 내장 데이터 비서 + Gemini 키 등록 시 생성형',
+    '코비 AI 비서(#/ai) — 키 없이 동작하는 내장 데이터 비서 + Gemini 키 등록 시 생성형',
     '오늘 등원견·투약·특이사항 · 오늘 근무표·칠판 역할 · 미처리 항목 · 연차·근태 사규',
-    '상단 🤖 버튼·사이드바에서 바로 진입, 답변의 #/… 바로가기 버튼',
+    '상단 코비 아이콘·사이드바에서 바로 진입, 답변의 #/… 바로가기 버튼',
     'API 키는 저장 즉시 다음 질문부터 적용(재배포·캐시 대기 없음), 화면엔 마스킹'] },
   { v: '1.7.14', date: '2026-12-10', items: [
     '사내 업무내용 유출 금지 및 비밀유지 서약서 — 최초 로그인 1회 전자서명 게이트',
@@ -16641,7 +16644,7 @@ var V173_MENU = [
       { nav: 'supplies', href: '#/supplies', label: '소모품 구매' }
     ] },
     { k: 'today/report', label: '소통 · 보고', leaves: [
-      { nav: 'ai', href: '#/ai', label: '🤖 AI 비서' },
+      { nav: 'ai', href: '#/ai', label: '코비 AI 비서' },
       { nav: 'chat', href: '#/chat', label: '💬 채팅 · 알림' },
       { nav: 'handover', href: '#/handover', label: '인수인계' },
       { nav: 'form', href: '#/report-form', label: '업무보고 작성', perm: 'report' },
@@ -16822,7 +16825,8 @@ function v173NavRender(user) {
         if (l.perm === 'master') at += ' data-master="1"';
         if (l.perm === 'photo') at += ' data-photo="1"';
         if (l.perm === 'exec' || l.perm === 'batch') at += ' data-exec="1"';
-        h += '<a' + at + '>' + l.label + '</a>';
+        h += '<a' + at + '>' + (l.nav === 'ai' ? '<i class="nv-coby" aria-hidden="true"></i>' : '') +
+             l.label + '</a>';
       });
       h += '</div></div>';
     });
@@ -16921,6 +16925,13 @@ function v173NavReveal() {
 
 var AI = { msgs: null, busy: false, cfg: null, mode: 'auto' };
 
+/* v1.7.17 — 코비(3D) 아바타. 흰 원형 프레임이 들어 있는 정사각 PNG 를 원형으로 그린다. */
+var COBY_SRC = 'icons/coby-assistant.png';
+function cobyImg(cls, alt) {
+  return '<img class="' + (cls || 'coby-av') + '" src="' + COBY_SRC + '" alt="' +
+    (alt || '코비') + '" draggable="false">';
+}
+
 function v1715AiLsKey() {
   var uid = (state.user && state.user.staff_id) || 'me';
   return 'petko_ai_log_v1:' + uid;
@@ -16981,12 +16992,12 @@ function v1715AiBubble(m) {
     return '<div class="ai-row me"><div class="ai-b me">' + esc(m.text) + '</div></div>';
   }
   if (m.pending) {
-    return '<div class="ai-row"><div class="ai-ava">🤖</div><div class="ai-b">' +
+    return '<div class="ai-row"><div class="ai-ava">' + cobyImg() + '</div><div class="ai-b">' +
       '<div class="ai-meta">' + (m.engine === 'gemini' ? 'GEMINI' : '내장 데이터') + '</div>' +
       '<div class="ai-tx ai-wait">답을 만들고 있어요<span class="ai-dots"><i></i><i></i><i></i></span></div></div></div>';
   }
   var links = v1715AiMergeLinks(m.links, v1715AiExtractLinks(m.text));
-  return '<div class="ai-row"><div class="ai-ava">' + (m.engine === 'gemini' ? '✨' : '🤖') + '</div>' +
+  return '<div class="ai-row"><div class="ai-ava">' + cobyImg() + '</div>' +
     '<div class="ai-b"><div class="ai-meta">' + (m.engine === 'gemini' ? 'GEMINI' : '내장 데이터') +
     (m.at ? ' · ' + esc(m.at) : '') + '</div>' +
     '<div class="ai-tx">' + esc(m.text) + '</div>' +
@@ -17001,9 +17012,9 @@ function v1715AiPaint() {
   var log = $('#aiLog');
   if (!log) return;
   var msgs = v1715AiLoad();
-  var h = '<div class="ai-row"><div class="ai-ava">🤖</div><div class="ai-b">' +
-    '<div class="ai-meta">AI 비서</div><div class="ai-tx">안녕하세요, ' +
-    esc((state.user && (state.user.호칭 || state.user.이름)) || '') + '님. 센터 데이터로 바로 답해 드립니다.\n' +
+  var h = '<div class="ai-row"><div class="ai-ava">' + cobyImg() + '</div><div class="ai-b">' +
+    '<div class="ai-meta">코비 AI 비서</div><div class="ai-tx">안녕하세요, ' +
+    esc((state.user && (state.user.호칭 || state.user.이름)) || '') + '님. 코비입니다. 센터 데이터로 바로 답해 드립니다.\n' +
     '아래 추천 질문을 눌러도 되고, 궁금한 것을 그대로 적어 주세요.</div></div></div>';
   for (var i = 0; i < msgs.length; i++) h += v1715AiBubble(msgs[i]);
   log.innerHTML = h;
@@ -17142,8 +17153,13 @@ function viewAi() {
   var u = state.user || {};
   var v = $('#view');
   v.innerHTML =
-    pageHead('🤖 AI 비서', '센터 데이터로 바로 답합니다 — 키 없이 동작 · Gemini 키를 넣으면 생성형',
-      '<button class="btn sm ghost" id="aiNew" title="대화 지우기">↺ 새 대화</button>') +
+    '<div class="page-h ai-h">' +
+      '<div class="ai-h-l">' + cobyImg('ai-h-av', '코비 AI 비서') +
+        '<div class="ai-h-tx"><h1>코비 AI 비서</h1>' +
+        '<div class="sub">센터 데이터로 바로 답합니다 — 키 없이 동작 · Gemini 키를 넣으면 생성형</div></div>' +
+      '</div>' +
+      '<div class="right"><button class="btn sm ghost" id="aiNew" title="대화 지우기">↺ 새 대화</button></div>' +
+    '</div>' +
     '<div class="card ai-top">' +
       '<div class="ai-top-l"><span id="aiEngine" class="ai-badge"><i></i>확인 중</span>' +
       '<span class="ai-top-s" id="aiTopSub">엔진 상태를 확인하고 있어요</span></div>' +
@@ -17207,13 +17223,13 @@ function v1715AiInit() {
   if (right && !document.querySelector('#btnAi')) {
     var b = document.createElement('button');
     b.id = 'btnAi'; b.type = 'button'; b.className = 'hdr-ai';
-    b.title = 'AI 비서'; b.setAttribute('aria-label', 'AI 비서');
-    b.innerHTML = '<span>🤖</span>';
+    b.title = '코비 AI 비서'; b.setAttribute('aria-label', '코비 AI 비서');
+    b.innerHTML = cobyImg('coby-av-hdr', '코비 AI 비서');
     b.onclick = function () { location.hash = '#/ai'; };
     var bell = document.querySelector('#btnBell');
     if (bell && bell.parentNode === right) right.insertBefore(b, bell);
     else right.insertAdjacentHTML('afterbegin', '<button id="btnAi" type="button" class="hdr-ai" ' +
-      'title="AI 비서" aria-label="AI 비서"><span>🤖</span></button>');
+      'title="코비 AI 비서" aria-label="코비 AI 비서">' + cobyImg('coby-av-hdr', '코비 AI 비서') + '</button>');
     var nb = document.querySelector('#btnAi');
     if (nb) nb.onclick = function () { location.hash = '#/ai'; };
   }

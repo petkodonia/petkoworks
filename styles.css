@@ -1857,3 +1857,25 @@ body.nda-lock{overflow:hidden}
 .ai-modal .inp{width:100%}
 .ai-modal label.f{display:block}
 @media(min-width:820px){.ai-chips{flex-wrap:wrap;overflow:visible}}
+
+/* ============================================================
+   v1.7.17 — 🐶 코비 AI 비서 아바타 (3D · icons/coby-assistant.png)
+   ============================================================ */
+.hdr-ai{background:#fff;border-radius:50%;width:34px;height:34px;padding:0;overflow:hidden;
+  box-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.05)}
+.hdr-ai img.coby-av-hdr{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.ai-ava{background:#fff;border-radius:50%;width:30px;height:30px;flex:0 0 30px;padding:0;overflow:hidden;
+  box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 1px rgba(0,0,0,.05)}
+.ai-ava img.coby-av{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.ai-h{align-items:center}
+.ai-h-l{display:flex;align-items:center;gap:10px;min-width:0}
+.ai-h-tx{min-width:0}
+.ai-h-tx h1{margin:0}
+.ai-h-av{width:46px;height:46px;flex:0 0 46px;border-radius:50%;display:block;
+  box-shadow:0 2px 7px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.05)}
+.side .nv-coby{width:16px;height:16px;border-radius:50%;display:inline-block;vertical-align:-3px;
+  margin-right:5px;background:url("icons/coby-assistant.png") center/cover no-repeat;flex:0 0 16px}
+@media(max-width:819px){
+  .ai-h-av{width:38px;height:38px;flex:0 0 38px}
+  .ai-h-l{gap:8px}
+}
