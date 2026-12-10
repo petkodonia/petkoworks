@@ -4017,6 +4017,26 @@ function attPanelHtml(d, ta, a, settings, sid) {
   var recent = rows.filter(function (r) { return r.출근 || r.퇴근; }).slice(-6).reverse();
   var lates = rows.filter(function (r) { return (Number(r.지각분) || 0) > 0; })
     .sort(function (x, y) { return String(y.날짜) < String(x.날짜) ? -1 : 1; });
+  /* 연차 없는 직원(연차적용 N)의 연차 블록은 관리자에게만 보여 준다(지시 #21232). */
+  var canAdmin = !!(state.user && (state.user.canAdmin || state.user.canExec));
+  var showLeave = !lv.noLeave || canAdmin;
+  /* 연차 블록 — 연차 없는 직원은 관리자에게만(지시 #21232). */
+  var leaveH = !showLeave ? '' : ('<div class="muted small" style="margin:10px 0 4px">연차 (올해)' +
+    (lv.noLeave ? ' <span class="chip warn">연차 없음 · 관리자 전용 표시</span>' : '') + '</div>' +
+    '<div class="grid g3 sc-kpi">' +
+    stat('올해 발생', lv.noLeave ? '-' : lv.발생 + '일') + stat('이월', lv.noLeave ? '-' : lv.이월 + '일') +
+    stat('가용 연차', lv.noLeave ? '-' : lv.가용 + '일') +
+    stat('사용 연차', lv.noLeave ? (lv.사용 === '-' ? '-' : lv.사용 + '일') : lv.사용 + '일') +
+    stat('잔여 연차', lv.noLeave ? '-' : lv.잔여 + '일', !lv.noLeave && lv.잔여 < 0) +
+    stat('무급휴가', lv.무급 + '일', lv.무급 > 0) + '</div>' +
+    '<div class="muted small" style="margin-top:6px">' + (lv.noLeave
+      ? '메디컬센터는 5인 이하 사업장으로 법정 연차가 없습니다 — 무단결석 ' + esc(String(st.무단합계)) + '회는 바로 무급휴가.'
+      : '무단결석 ' + esc(String(st.무단합계)) + '회 → 사용 연차 +' + esc(String(lv.삭감)) + '일 삭감(가용 한도 내)') +
+    (lv.무급 > 0 ? ' · <b style="color:#C80808">무급휴가 ' + lv.무급 + '일</b> (급여 미인정 · 일할 계산 삭감)' : '') + '</div>' +
+    (d.canEdit && !lv.noLeave ? '<div class="row" style="gap:6px;margin-top:8px"><label class="f" style="flex:1"><span class="l">이월 연차(일)</span>' +
+      '<input id="scCarry" type="number" step="0.5" min="0" value="' + esc(String(lv.이월)) + '"></label>' +
+      '<button class="btn sm" id="scCarryGo" style="align-self:flex-end">이월 저장</button></div>' : ''));
+
   var warn = '';
   if (st.무단합계 >= 5) warn = '<span class="chip bad">퇴사 기준 도달</span>';
   else if (st.무단합계 >= 3) warn = '<span class="chip warn">인사고과 반영</span>';
@@ -4030,18 +4050,7 @@ function attPanelHtml(d, ta, a, settings, sid) {
     stat('연차 사용(월)', (a.연차사용 || 0) + '일') + '</div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + warn +
     '<span class="chip mini">지각 3회 → 무단결석 1회 환산</span><span class="chip mini">30분 이상 지각 → 즉시 무단결석 1회</span></div>' +
-    '<div class="muted small" style="margin:10px 0 4px">연차 (올해)' +
-    (lv.noLeave ? ' <span class="chip warn">연차 없음 — 메디컬센터 5인 이하</span>' : '') + '</div>' +
-    '<div class="grid g3 sc-kpi">' +
-    stat('올해 발생', lv.noLeave ? '-' : lv.발생 + '일') + stat('이월', lv.noLeave ? '-' : lv.이월 + '일') +
-    stat('가용 연차', lv.noLeave ? '-' : lv.가용 + '일') +
-    stat('사용 연차', lv.noLeave ? (lv.사용 === '-' ? '-' : lv.사용 + '일') : lv.사용 + '일') +
-    stat('잔여 연차', lv.noLeave ? '-' : lv.잔여 + '일', !lv.noLeave && lv.잔여 < 0) +
-    stat('무급휴가', lv.무급 + '일', lv.무급 > 0) + '</div>' +
-    '<div class="muted small" style="margin-top:6px">' + (lv.noLeave
-      ? '메디컬센터는 5인 이하 사업장으로 법정 연차가 없습니다 — 무단결석 ' + esc(String(st.무단합계)) + '회는 바로 무급휴가.'
-      : '무단결석 ' + esc(String(st.무단합계)) + '회 → 사용 연차 +' + esc(String(lv.삭감)) + '일 삭감(가용 한도 내)') +
-    (lv.무급 > 0 ? ' · <b style="color:#C80808">무급휴가 ' + lv.무급 + '일</b> (급여 미인정 · 일할 계산 삭감)' : '') + '</div>' +
+    leaveH +
     (lates.length ? '<div class="muted small" style="margin:10px 0 4px">지각 기록 <span class="muted">(기준 출근 대비 초과분)</span></div>' + lates.map(function (r) {
       var m = Number(r.지각분) || 0;
       return '<div class="list-item"><span class="chip mini">' + esc(String(r.날짜).substring(5)) + ' (' + esc(r.요일 || '') + ')</span>' +
@@ -4050,9 +4059,7 @@ function attPanelHtml(d, ta, a, settings, sid) {
         (r.지각사유 ? '<div class="muted small">' + esc(r.지각사유) + '</div>' : '') + '</div>' +
         (m >= 30 ? '<span class="chip mini bad">무단결석 1회 환산</span>' : '') + '</div>';
     }).join('') : '') +
-    (d.canEdit && !lv.noLeave ? '<div class="row" style="gap:6px;margin-top:8px"><label class="f" style="flex:1"><span class="l">이월 연차(일)</span>' +
-      '<input id="scCarry" type="number" step="0.5" min="0" value="' + esc(String(lv.이월)) + '"></label>' +
-      '<button class="btn sm" id="scCarryGo" style="align-self:flex-end">이월 저장</button></div>' : '') +
+
     '<div class="muted small" style="margin-top:8px;line-height:1.6;background:#FAF7F8;border:1px solid var(--line);border-radius:10px;padding:9px 11px">' +
     '<b>사규 · 근태</b><br>지각 3회 = 무단결석 1회 환산 · 30분 이상 지각은 즉시 무단결석 1회<br>' +
     '<b>무단결석 3회 시 인사고과 반영 / 5회 시 퇴사</b><br>' +
