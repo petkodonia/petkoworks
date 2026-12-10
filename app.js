@@ -2191,18 +2191,37 @@ function admitRecount() {
   d.count = c;
 }
 
-/* v1.7.8 — 담당 선생님 후보는 그 날짜에 케어센터에 실제 근무하는 케어 1·2·3팀만.
+/* v1.7.8 — 담당 선생님 후보는 그 날짜에 케어센터에 실제 근무하는 케어 1·2·3팀.
  * 2026-12-10 지시 #21884 "케어센터근무하는 애들로" · #21896 "수의 이런애들다빼고"
+ * v1.7.9 — 차량 담당(염지원 등 팀·담당업무에 '차량')도 후보에 넣는다(지시 #21963 "차량애들도 들어가지").
  * → 수의·미용·경영지원·마케팅·임원은 후보에서 뺀다(서버 admitDuty_가 이미 걸러 주고, 화면에서도 한 번 더 본다).
  * 팀은 화면에서 고르지 않고 고른 선생님의 소속팀을 따른다(v1.7.5). */
 var ADMIT_CARE_TEAMS = ['1팀', '2팀', '3팀'];
+function admitVehicleTeacher(x) {
+  if (!x) return false;
+  if (x.차량) return true;
+  return String(x.팀 || '').indexOf('차량') >= 0;   // 차량 플래그가 없는 예전 캐시 응답도 받아 준다
+}
 function admitCareTeacher(x) {
   if (!x) return false;
+  if (admitVehicleTeacher(x)) return true;
   if (x.파트) return x.파트 === '케어';
   return ADMIT_CARE_TEAMS.indexOf(x.팀) >= 0;
 }
 function admitTeacherList() {
   return ((ADMIT.data && ADMIT.data.staff) || []).filter(admitCareTeacher);
+}
+/* 화면에 쓰는 팀 이름 — 케어 1·2·3팀은 그대로, 차량 담당은 '차량'('환경안전/차량'은 길다). */
+function admitTeamLabel(team, s) {
+  if (ADMIT_CARE_TEAMS.indexOf(team) >= 0) return team;
+  if ((s && admitVehicleTeacher(s)) || String(team || '').indexOf('차량') >= 0) return '차량';
+  return team || '';
+}
+/* 호칭 — 차량 담당은 호칭 칸에 부서명('환경안전/차량')이 들어 있어 직위(역할)를 보여 준다. */
+function admitTitle(s) {
+  if (!s) return '';
+  if (admitVehicleTeacher(s) && String(s.호칭 || '').indexOf('/') >= 0) return s.역할 || '';
+  return s.호칭 || '';
 }
 
 /* v1.7.5 — 팀 선택 없이 선생님만 고른다. 팀은 저장된 선생님의 소속팀을 따른다. */
@@ -2215,13 +2234,14 @@ function admitStaffSel(dog) {
   /* 당일 근무 명단에 없는 담당(휴무·이동·케어 외 직군)도 선택값이 비어 보이지 않게 그대로 보여 준다. */
   if (cur && !has) {
     h += '<option value="' + esc(cur) + '" selected>' + esc(dog.담당 || dog.담당호칭 || cur) +
-      (dog.담당팀 ? ' · ' + esc(dog.담당팀) : '') + ' · 명단 외</option>';
+      (dog.담당팀 ? ' · ' + esc(admitTeamLabel(dog.담당팀)) : '') + ' · 명단 외</option>';
   }
   list.forEach(function (s) {
+    var tt = admitTitle(s), tl = admitTeamLabel(s.팀, s);
     h += '<option value="' + esc(s.staff_id) + '"' + (dog.담당staff_id === s.staff_id ? ' selected' : '') + '>' +
-      esc(s.이름) + (s.호칭 ? '(' + esc(s.호칭) + ')' : '') + (s.팀 ? ' · ' + esc(s.팀) : '') + '</option>';
+      esc(s.이름) + (tt ? '(' + esc(tt) + ')' : '') + (tl ? ' · ' + esc(tl) : '') + '</option>';
   });
-  if (!list.length && !cur) h += '<option value="" disabled>당일 케어센터 근무자 없음</option>';
+  if (!list.length && !cur) h += '<option value="" disabled>당일 케어·차량 근무자 없음</option>';
   return h + '</select>';
 }
 
@@ -2335,9 +2355,11 @@ function admitPaint() {
   var onH = '<div class="card-t"><span class="dot"></span>오늘 등원 ' + on.length + '마리' +
     (c.미배정 ? '<span class="chip warn" style="margin-left:auto">담당 미지정 ' + c.미배정 + '</span>'
               : '<span class="chip ok" style="margin-left:auto">담당 지정 완료</span>') + '</div>';
-  /* v1.7.8 — 오늘 선생님 후보(케어센터 실근무자)를 머리에 한 줄로 보여 준다. */
+  /* v1.7.8 — 오늘 선생님 후보(케어센터 실근무자)를 머리에 한 줄로 보여 준다.
+   * v1.7.9 — 차량 담당이 있으면 '케어·차량 근무 N명'으로 적는다. */
   var teach = admitTeacherList();
-  onH += '<div class="muted small" style="margin:2px 0 8px">👩‍🏫 당일 케어센터 근무 ' + teach.length + '명' +
+  var vehN = teach.filter(admitVehicleTeacher).length;
+  onH += '<div class="muted small" style="margin:2px 0 8px">👩‍🏫 당일 ' + (vehN ? '케어·차량' : '케어센터') + ' 근무 ' + teach.length + '명' +
     (teach.length ? ' — ' + teach.map(function (s) { return esc(s.이름); }).join(' · ')
                   : ' 없음 · 근무표를 확인해 주세요') + '</div>';
   if (!on.length) {
@@ -2349,7 +2371,7 @@ function admitPaint() {
       var list = on.filter(function (x) { return x.담당팀 === t; });
       if (!list.length) return;
       shownGroups++;
-      onH += '<div class="side-label" style="margin:10px 0 2px">' + esc(t) + ' ' + list.length + '</div>' +
+      onH += '<div class="side-label" style="margin:10px 0 2px">' + esc(admitTeamLabel(t)) + ' ' + list.length + '</div>' +
         list.map(admitOnRow).join('');
     });
     /* 담당(선생님)을 아직 안 붙인 아이 — 팀 그룹이 하나도 없으면 머리말 없이 그대로 보여 준다. */
