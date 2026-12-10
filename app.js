@@ -1730,7 +1730,7 @@ function ttSlotSheet(d, staffId, min) {
     roles.map(function (r) {
       return '<button class="btn sm" data-role="' + esc(r) + '">' + esc((TT_ICON[r] || '') + ' ' + chalkName(r)) + '</button>';
     }).join('') + '</div>' +
-    '<div class="cm-note">시간대별 업무(픽업·훈련·4슬롯·휴게)는 <a href="#/training-plan">훈련·휴게 배정</a>에서 넣습니다.</div>' +
+    '<div class="cm-note">시간대별 업무(픽업·집중·재활훈련·4슬롯)는 <a href="#/training-plan">집중·재활훈련</a>, 직원 교대 휴게는 <a href="#/break">직원 휴게</a>에서 넣습니다.</div>' +
     '<div class="foot"><button class="btn ghost" id="ttX">닫기</button></div>';
   var m = modal(h);
   m.querySelector('#ttX').onclick = closeModal;
@@ -2178,7 +2178,7 @@ function admitDog(id) {
 function admitRecount() {
   var d = ADMIT.data;
   if (!d) return;
-  var c = { 전체: 0, 등원: 0, 유치원: 0, 호텔: 0, 데이케어: 0, 기타: 0, 미배정: 0, 요일대상: 0 };
+  var c = { 전체: 0, 등원: 0, 유치원: 0, 호텔: 0, 데이케어: 0, 재활훈련: 0, 아쿠아재활: 0, 일반재활: 0, 기타: 0, 미배정: 0, 요일대상: 0 };
   var dow = d.weekday || '';
   d.dogs.forEach(function (x) {
     c.전체++;
@@ -2290,7 +2290,7 @@ function admitPickRow(dog) {
 }
 
 function admitPickHead() {
-  var depts = (ADMIT.data && ADMIT.data.depts) || ['유치원', '호텔', '데이케어'];
+  var depts = (ADMIT.data && ADMIT.data.depts) || ['유치원', '호텔', '데이케어', '재활훈련', '아쿠아재활', '일반재활'];
   var chips = '<button class="chip' + (ADMIT.dept ? '' : ' on') + '" data-addept="">전체</button>';
   depts.forEach(function (t) {
     chips += '<button class="chip' + (ADMIT.dept === t ? ' on' : '') + '" data-addept="' + esc(t) + '">' + esc(t) + '</button>';
@@ -2309,7 +2309,9 @@ function admitPaint() {
   admitPaintConfirm(d);
   var sum = $('#adSum');
   if (sum) sum.innerHTML = stat('오늘 등원', c.등원 || 0) + stat('유치원', c.유치원 || 0) +
-    stat('호텔·데이케어', (c.호텔 || 0) + (c.데이케어 || 0)) + stat('담당 미지정', c.미배정 || 0, (c.미배정 || 0) > 0);
+    stat('호텔·데이케어', (c.호텔 || 0) + (c.데이케어 || 0)) +
+    stat('재활', (c.재활훈련 || 0) + (c.아쿠아재활 || 0) + (c.일반재활 || 0)) +
+    stat('담당 미지정', c.미배정 || 0, (c.미배정 || 0) > 0);
   /* 오늘 등원 명단 — 담당 선생님의 소속팀별(팀은 화면에서 고르지 않고 선생님을 따릅니다) */
   var on = d.dogs.filter(function (x) { return x.등원 === 'Y'; });
   var teams = (d.teams || ['1팀', '2팀', '3팀']).slice();
@@ -2869,7 +2871,7 @@ var DOG_OPTS = {
   brush: ['안해요', '주1-2회', '주3회 이상', '매일'],
   bodyday: ['월', '화', '수', '목', '금', '토'],
   yn: ['Y', 'N', '미확인'],
-  dept: ['유치원', '호텔'],
+  dept: ['유치원', '호텔', '데이케어', '재활훈련', '아쿠아재활', '일반재활'],   // v1.7.7 재활 3종 추가
   pickup: ['N', '픽업'],
   medyn: ['없음', '있음'],
   bring: ['센터 급식', '지참', '혼합']
@@ -6472,12 +6474,12 @@ function viewMore() {
     ]],
     ['아이들', [
       ['#/dogs', '개체 목록'], ['#/salon', '펫살롱'], ['#/owners', '보호자'], ['#/bodycheck', '멍바디'],
-      ['#/training-plan', '🎯 훈련·휴게 배정'], ['#/assign', '훈련 배정'], ['#/assign/me', '내 배정']
+      ['#/training-plan', '🎯 집중·재활훈련'], ['#/assign', '훈련 배정'], ['#/assign/me', '내 배정']
     ]],
     ['근무', [
       ['#/shift', '근무표'], ['#/schedule', '주간·월간 근무배치', 'canBatch'], ['#/shift/me', '내 근무'],
       ['#/leave/new', '연차 신청'], ['#/leave/substitute', '대체자 수락'], ['#/leave/check', '연차 확인', 'canLead'],
-      ['#/attendance', '근태'], ['#/resign', '퇴직원'], ['#/supplies', '소모품 구매']
+      ['#/attendance', '근태'], ['#/break', '☕ 직원 휴게'], ['#/resign', '퇴직원'], ['#/supplies', '소모품 구매']
     ]],
     ['일지 · 인사', [
       ['#/report-form', '업무보고서'], ['#/report-form/status', '제출 현황', 'canLead'], ['#/report-form/close', '마감 Checklist'],
@@ -10773,62 +10775,165 @@ function capUpload(blob, d) {
 
 var TP = { date: '', data: null };
 
+/* v1.7.7 — 집중훈련 + 재활(재활훈련·아쿠아재활·일반재활) 묶음 + 영상검토/발송.
+ * 직원 교대 휴게는 이 화면에서 빼고 #/break 로 분리했다(지시 #21734·#21745·#21752). */
 function viewTrainingPlan() {
   var v = $('#view');
-  v.innerHTML = pageHead('집중훈련 · 교대휴게/검토', '촬영은 집중훈련에, 편집·승인 요청은 휴게·검토 슬롯에',
-    '<button class="btn sm primary" id="tpAdd">+ 배정</button><a class="btn sm" href="#/media/board">4슬롯</a>') +
+  v.innerHTML = pageHead('집중·재활훈련 · 영상검토', '집중훈련 촬영 누적 + 재활훈련(아쿠아·일반) + 영상검토/발송 · 직원 휴게는 별도 화면',
+    '<button class="btn sm primary" id="tpAdd">+ 배정</button><a class="btn sm" href="#/media/board">4슬롯</a>' +
+    '<a class="btn sm ghost" href="#/break">☕ 직원 휴게</a>') +
     dateNav('tpDate', state.date) + '<div id="tpBody" class="empty">불러오는 중…</div>';
   bindDateNav('tpDate', viewTrainingPlan);
   TP.date = state.date;
   api('training_plan', { date: state.date }).then(function (d) {
     TP.data = d;
-    var html = '<div class="grid g4" style="margin:10px 0">' + stat('집중훈련', d.counts.집중훈련) +
-      stat('검토·발송', d.counts.검토발송) + stat('교대휴게', d.counts.휴게) + stat('검수 대기', d.검수대기, d.검수대기 > 0) + '</div>';
-    [['집중훈련', '🎯 집중훈련 — 촬영만 누적'], ['검토발송', '🎬 교대 휴게·영상검토/발송'], ['휴게', '☕ 교대 휴게']].forEach(function (g) {
-      var list = d[g[0]] || [];
-      html += '<div class="card"><div class="card-t"><span class="dot"></span>' + g[1] + '<span class="spacer"></span><span class="muted">' + list.length + '건</span></div>';
-      if (!list.length) html += '<div class="empty">배정이 없습니다.</div>';
-      else {
-        html += '<table><thead><tr><th>시간</th><th>선생님</th><th>아이</th><th>상태</th><th></th></tr></thead><tbody>';
-        list.forEach(function (b) {
-          html += '<tr><td>' + esc(b.start) + '~' + esc(b.end) + '</td><td><b>' + esc(b.staff) + '</b></td>' +
-            '<td>' + esc(b.개체 || '-') + '</td><td>' + esc(b.상태) + '</td>' +
-            '<td>' + (d.canEdit ? '<button class="btn sm" data-tdel="' + esc(b.block_id) + '">취소</button>' : '') + '</td></tr>';
-        });
-        html += '</tbody></table>';
-      }
-      html += '</div>';
-    });
-    html += '<div class="card"><div class="card-t"><span class="dot"></span>오늘 4슬롯</div>' +
+    var c = d.counts || {};
+    var html = '<div class="grid g4" style="margin:10px 0">' +
+      stat('집중훈련', c.집중훈련 || 0) + stat('재활훈련(아쿠아·일반)', c.재활합계 || 0) +
+      stat('영상검토/발송', c.검토발송 || 0) + stat('검수 대기', d.검수대기, d.검수대기 > 0) + '</div>';
+
+    /* 카드 1 — 집중 · 재활훈련 (유형 칩으로 구분) */
+    var train = d.훈련묶음 || [];
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>🎯 집중 · 재활훈련' +
+      '<span class="muted small">집중훈련 ' + (c.집중훈련 || 0) + ' · 재활 ' + (c.재활합계 || 0) + '</span>' +
+      '<span class="spacer"></span><span class="muted">' + train.length + '건</span></div>';
+    if (!train.length) html += '<div class="empty">배정이 없습니다.</div>';
+    else {
+      html += '<table><thead><tr><th>시간</th><th>구분</th><th>선생님</th><th>아이</th><th>상태</th><th></th></tr></thead><tbody>';
+      train.forEach(function (b) {
+        html += '<tr><td>' + esc(b.start) + '~' + esc(b.end) + '</td>' +
+          '<td><span class="chip mini ' + (b.집중 ? 'warn' : 'ok') + '">' + esc(b.유형표시 || b.유형) + '</span></td>' +
+          '<td><b>' + esc(b.staff) + '</b></td>' +
+          '<td>' + esc(b.개체 || '-') + '</td><td>' + esc(b.상태) + '</td>' +
+          '<td>' + (d.canEdit ? '<button class="btn sm" data-tdel="' + esc(b.block_id) + '">취소</button>' : '') + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    html += '</div>';
+
+    /* 카드 2 — 영상검토/발송 (교대 휴게 문구 제거) */
+    var rev = d.검토발송 || [];
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>🎬 영상검토/발송' +
+      '<span class="spacer"></span><span class="muted">' + rev.length + '건</span></div>';
+    if (!rev.length) html += '<div class="empty">배정이 없습니다.</div>';
+    else {
+      html += '<table><thead><tr><th>시간</th><th>선생님</th><th>아이</th><th>상태</th><th></th></tr></thead><tbody>';
+      rev.forEach(function (b) {
+        html += '<tr><td>' + esc(b.start) + '~' + esc(b.end) + '</td><td><b>' + esc(b.staff) + '</b></td>' +
+          '<td>' + esc(b.개체 || '-') + '</td><td>' + esc(b.상태) + '</td>' +
+          '<td>' + (d.canEdit ? '<button class="btn sm" data-tdel="' + esc(b.block_id) + '">취소</button>' : '') + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    html += '</div>';
+
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>오늘 4슬롯' +
+      '<a class="btn sm ghost" style="margin-left:auto" href="#/break">☕ 직원 휴게 ' + (c.휴게 || 0) + '건</a></div>' +
       (d.슬롯.length ? '<div class="row">' + d.슬롯.map(function (s) {
         return '<span class="chip ' + (s.승인상태 === 'pending' ? 'warn' : s.승인상태 === 'approved' ? 'ok' : 'mini') + '">' +
           esc(s.개체) + ' · ' + esc(s.slotLabel) + ' · ' + esc(s.승인상태 || '-') + '</span>';
       }).join('') + '</div>' : '<div class="empty">오늘 촬영 기록이 없습니다.</div>') + '</div>';
     var box = document.querySelector('#tpBody');
     if (box) box.outerHTML = '<div id="tpBody">' + html + '</div>';
-    var dels = document.querySelectorAll('[data-tdel]');
-    for (var i = 0; i < dels.length; i++) {
-      dels[i].onclick = function () {
-        var id = this.getAttribute('data-tdel');
-        guard(api('training_block', { op: 'remove', block_id: id })).then(function () { toast('취소했습니다'); viewTrainingPlan(); });
-      };
-    }
+    bindTpDelete(null, viewTrainingPlan);
   });
   var add = document.querySelector('#tpAdd');
   if (add) add.onclick = tpAddModal;
+}
+
+function bindTpDelete(_x, refresh) {
+  var dels = document.querySelectorAll('[data-tdel]');
+  for (var i = 0; i < dels.length; i++) {
+    dels[i].onclick = function () {
+      var id = this.getAttribute('data-tdel');
+      guard(api('training_block', { op: 'remove', block_id: id })).then(function () { toast('취소했습니다'); refresh(); });
+    };
+  }
+}
+
+/* ☕ 직원 휴게 — 직원 교대 휴게·식사 시간 배정(집중·재활훈련과 분리) */
+function viewBreak() {
+  var v = $('#view');
+  v.innerHTML = pageHead('☕ 직원 휴게', '직원 교대 휴게 · 식사 시간 배정',
+    '<button class="btn sm primary" id="brAdd">+ 휴게 배정</button>') +
+    dateNav('brDate', state.date) + '<div id="brBody" class="empty">불러오는 중…</div>';
+  bindDateNav('brDate', viewBreak);
+  TP.date = state.date;
+  api('training_plan', { date: state.date }).then(function (d) {
+    if (!d) return;
+    var list = (d.휴게 || []).slice().sort(function (a, b) { return a.start < b.start ? -1 : (a.start > b.start ? 1 : 0); });
+    var who = {};
+    list.forEach(function (b) { who[b.staff_id] = true; });
+    var people = Object.keys(who).length;
+    var html = '<div class="grid g3" style="margin:10px 0">' + stat('휴게 슬롯', list.length) +
+      stat('배정 직원', people + '명') + stat('총 휴게', (function () {
+        var m = 0; list.forEach(function (b) { var s = b.start.split(':'), e = b.end.split(':'); if (s.length === 2 && e.length === 2) m += (e[0] * 60 + +e[1]) - (s[0] * 60 + +s[1]); });
+        return m + '분';
+      })()) + '</div>';
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>오늘 직원 휴게' +
+      '<span class="muted small">' + esc(d.date || '') + '</span><span class="spacer"></span><span class="muted">' + list.length + '건</span></div>';
+    if (!list.length) html += '<div class="empty">배정된 직원 휴게가 없습니다. [+ 휴게 배정]에서 직원과 시간을 넣으세요.</div>';
+    else {
+      html += '<table><thead><tr><th>시간</th><th>직원</th><th>메모</th><th>상태</th><th></th></tr></thead><tbody>';
+      list.forEach(function (b) {
+        html += '<tr><td>' + esc(b.start) + '~' + esc(b.end) + '</td><td><b>' + esc(b.staff) + '</b>' +
+          (b.호칭 ? ' <span class="muted small">' + esc(b.호칭) + '</span>' : '') + '</td>' +
+          '<td>' + esc(b.메모 || '-') + '</td><td>' + esc(b.상태) + '</td>' +
+          '<td>' + (d.canEdit ? '<button class="btn sm" data-tdel="' + esc(b.block_id) + '">취소</button>' : '') + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    html += '</div>';
+    var box = document.querySelector('#brBody');
+    if (box) box.outerHTML = '<div id="brBody">' + html + '</div>';
+    bindTpDelete(null, viewBreak);
+  });
+  var add = document.querySelector('#brAdd');
+  if (add) add.onclick = brAddModal;
+}
+
+/* 직원 휴게 배정 모달 — 강아지 선택 없이 직원·시작·종료·메모만 */
+function brAddModal() {
+  api('staffs', {}).then(function (sd) {
+    var staff = (sd && sd.staff) || [];
+    var html = '<h3>☕ 직원 휴게 배정</h3>' +
+      '<label class="f"><span class="l">직원</span><select id="brStaff">' + staff.map(function (s) {
+        return '<option value="' + esc(s.staff_id) + '">' + esc(s.이름) + ' · ' + esc(s.팀 || '') + '</option>';
+      }).join('') + '</select></label>' +
+      '<div class="grid g2"><label class="f"><span class="l">시작 시각</span><input type="time" id="brStart" value="12:00"></label>' +
+      '<label class="f"><span class="l">종료 시각</span><input type="time" id="brEnd" value="12:40"></label></div>' +
+      '<label class="f"><span class="l">메모 (선택)</span><input type="text" id="brMemo" placeholder="예: 점심 / 교대 휴게"></label>' +
+      '<div class="foot"><button class="btn" id="brX">닫기</button><button class="btn primary" id="brGo">저장</button></div>';
+    modal(html);
+    var x = document.querySelector('#brX'); if (x) x.onclick = closeModal;
+    var go = document.querySelector('#brGo');
+    if (go) go.onclick = function () {
+      guard(api('training_block', { date: TP.date || state.date, 유형: '휴게',
+        staff_id: document.querySelector('#brStaff').value,
+        start: document.querySelector('#brStart').value, end: document.querySelector('#brEnd').value,
+        메모: document.querySelector('#brMemo').value }))
+        .then(function () { closeModal(); toast('휴게를 배정했습니다'); viewBreak(); });
+    };
+  });
 }
 
 function tpAddModal() {
   api('staffs', {}).then(function (sd) {
     api('dogs', {}).then(function (dd) {
       var staff = (sd && sd.staff) || [], dogs = (dd && (dd.dogs || dd.items)) || [];
-      var html = '<h3>집중훈련 · 휴게 배정</h3>' +
-        '<div class="grid g2"><label class="f"><span class="l">구분</span><select id="tpType"><option value="집중훈련">집중훈련(촬영 누적)</option><option value="검토발송">교대휴게·영상검토/발송</option><option value="휴게">교대 휴게</option></select></label>' +
+      var html = '<h3>집중 · 재활훈련 · 영상검토 배정</h3>' +
+        '<div class="grid g2"><label class="f"><span class="l">구분</span><select id="tpType">' +
+        '<option value="집중훈련">집중훈련(촬영 누적)</option>' +
+        '<option value="재활훈련">재활훈련</option>' +
+        '<option value="아쿠아재활">아쿠아재활</option>' +
+        '<option value="일반재활">일반재활</option>' +
+        '<option value="검토발송">영상검토/발송</option></select></label>' +
         '<label class="f"><span class="l">선생님</span><select id="tpStaff">' + staff.map(function (s) { return '<option value="' + esc(s.staff_id) + '">' + esc(s.이름) + ' · ' + esc(s.팀 || '') + '</option>'; }).join('') + '</select></label></div>' +
         '<div class="grid g2"><label class="f"><span class="l">시작</span><input type="time" id="tpStart" value="10:30"></label>' +
         '<label class="f"><span class="l">종료</span><input type="time" id="tpEnd" value="11:10"></label></div>' +
         '<label class="f"><span class="l">아이(선택)</span><select id="tpDog"><option value="">(없음)</option>' +
         dogs.map(function (x) { return '<option value="' + esc(x.dog_id || x.id) + '">' + esc(x.이름 || x.dog_id) + '</option>'; }).join('') + '</select></label>' +
+        '<div class="muted small" style="margin-top:6px">직원 교대 휴게는 <a href="#/break">☕ 직원 휴게</a> 화면에서 따로 배정합니다.</div>' +
         '<div class="foot"><button class="btn" id="tpX">닫기</button><button class="btn primary" id="tpGo">저장</button></div>';
       modal(html);
       var x = document.querySelector('#tpX'); if (x) x.onclick = closeModal;
@@ -10856,9 +10961,10 @@ function v161MediaBoardWrap() {
         '<div class="card tpm-mini" id="tpMini"><div class="card-t"><span class="dot"></span>오늘 훈련·휴게 슬롯' +
         '<span class="spacer"></span><a class="btn sm" href="#/training-plan">배정/수정</a>' +
         '<button class="btn sm primary" id="tpCapture">📹 인앱 촬영</button></div>' +
-        '<div class="row"><span class="chip">🎯 집중훈련 ' + d.counts.집중훈련 + '</span>' +
-        '<span class="chip">🎬 검토·발송 ' + d.counts.검토발송 + '</span>' +
-        '<span class="chip">☕ 휴게 ' + d.counts.휴게 + '</span>' +
+        '<div class="row">' +
+        '<a class="chip" href="#/training-plan">🎯 집중·재활훈련 ' + ((d.counts.집중재활 || d.counts.집중훈련) || 0) + '</a>' +
+        '<a class="chip" href="#/training-plan">🎬 영상검토/발송 ' + d.counts.검토발송 + '</a>' +
+        '<a class="chip" href="#/break">☕ 직원 휴게 ' + d.counts.휴게 + '</a>' +
         '<span class="chip ' + (d.검수대기 ? 'warn' : 'ok') + '">검수 대기 ' + d.검수대기 + '</span></div></div>');
       var b = document.querySelector('#tpCapture');
       if (b) b.onclick = function () { location.hash = '#/capture'; };
@@ -10869,6 +10975,7 @@ function v161MediaBoardWrap() {
 routes.push([/^#\/capture\/drafts\/?$/, viewCaptureDrafts, 'capture-drafts']);
 routes.push([/^#\/capture\/?$/, viewCapture, 'capture']);
 routes.push([/^#\/training-plan\/?$/, viewTrainingPlan, 'training']);
+routes.push([/^#\/break\/?$/, viewBreak, 'break']);
 (function () {
   for (var i = 0; i < routes.length; i++) {
     if (String(routes[i][0]).indexOf('#\\/media\\/board') >= 0) routes[i][1] = v161MediaBoardWrap;
@@ -11639,6 +11746,8 @@ function v161InventoryWrap() {
  * ============================================================ */
 
 var VC = { dogId: '', service: '', vouchers: [], coupons: [] };
+/* v1.7.7 — 바우처 서비스 8종(재활훈련·아쿠아재활·일반재활 추가, 기존 '재활' 호환) */
+var VC_SERVICES = ['유치원', '호텔', '펫살롱', '재활', '재활훈련', '아쿠아재활', '일반재활', '픽드랍'];
 
 /* ---------------- 바우처 화면 ---------------- */
 
@@ -11671,7 +11780,7 @@ function v161VoucherLoad() {
     if (sum) sum.textContent = '사용중 ' + VC.vouchers.filter(function (x) { return x.상태 === '사용중'; }).length + '건 · 잔여 ' + d.잔여합계 + '회 · 경고 ' + d.경고;
     var svc = document.querySelector('#vcSvc');
     if (svc) {
-      svc.innerHTML = ['', '유치원', '호텔', '펫살롱', '재활', '픽드랍'].map(function (s) {
+      svc.innerHTML = [''].concat(VC_SERVICES).map(function (s) {
         return '<button class="btn sm' + ((VC.service || '') === s ? ' primary' : '') + '" data-vsvc="' + esc(s) + '">' + esc(s || '전체') + '</button>';
       }).join('');
       var bs = document.querySelectorAll('[data-vsvc]');
@@ -11744,7 +11853,7 @@ function v161VoucherModal(row) {
         return '<option value="' + esc(x.dog_id || x.id) + '"' + (row && row.dog_id === (x.dog_id || x.id) ? ' selected' : '') + '>' + esc(x.이름 || x.dog_id) + '</option>';
       }).join('') + '</select></label>' +
       '<div class="grid g2"><label class="f"><span class="l">서비스</span><select id="vmSvc">' +
-      ['유치원', '호텔', '펫살롱', '재활', '픽드랍'].map(function (s) { return '<option' + (row && row.서비스 === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') +
+      VC_SERVICES.map(function (s) { return '<option' + (row && row.서비스 === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') +
       '</select></label><label class="f"><span class="l">총 횟수</span><input type="number" id="vmTotal" min="1" value="' + (row ? row.총횟수 : 10) + '"></label></div>' +
       '<div class="grid g2"><label class="f"><span class="l">사용 횟수</span><input type="number" id="vmUsed" min="0" value="' + (row ? row.사용횟수 : 0) + '"></label>' +
       '<label class="f"><span class="l">상태</span><select id="vmStatus">' + ['사용중', '소진', '만료', '취소'].map(function (s) { return '<option' + (row && row.상태 === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></label></div>' +
@@ -15186,6 +15295,7 @@ var V173_MENU = [
       { nav: 'sub', href: '#/leave/substitute', label: '대체자 수락' },
       { nav: 'lcheck', href: '#/leave/check', label: '연차 확인', perm: 'lead' },
       { nav: 'att', href: '#/attendance', label: '근태' },
+      { nav: 'break', href: '#/break', label: '☕ 직원 휴게' },
       { nav: 'resign', href: '#/resign', label: '퇴직원' },
       { nav: 'supplies', href: '#/supplies', label: '소모품 구매' }
     ] },
@@ -15211,7 +15321,7 @@ var V173_MENU = [
     ] },
     { k: 'care/train', label: '훈련 · 배정', leaves: [
       { nav: 'tguide', href: '#/training/guide', label: '🎓 훈련 가이드' },
-      { nav: 'training', href: '#/training-plan', label: '🎯 훈련 · 휴게 배정' },
+      { nav: 'training', href: '#/training-plan', label: '🎯 집중 · 재활훈련' },
       { nav: 'assign', href: '#/assign', label: '훈련 배정', perm: 'lead' },
       { nav: 'assignme', href: '#/assign/me', label: '내 배정' }
     ] },
