@@ -3888,26 +3888,23 @@ function viewStaffCard(sid) {
         '<div class="small">' + esc(c.내용) + '</div></div>' + (c.평가 ? '<span class="chip ' + (c.평가 === '감점' ? 'bad' : c.평가 === '가점' ? 'ok' : 'warn') + '">' + esc(c.평가) + '</span>' : '<span class="chip">미확정</span>') + '</div>';
     }).join('') : '<div class="empty">사안 없음</div>') + '</div>';
     $('#scBody').outerHTML = '<div id="scBody">' + h + '</div>';
-    /* 이번 달 근태 요약 — 본인 또는 팀장만 볼 수 있는 attendance 를 그대로 쓴다(권한 없으면 조용히 생략). */
+    /* ---- 근태 상세(v1.7.6) — 이번 달 출근·지각·조퇴·무단결석 + 연차 5종 + 사규 경고(지시 #20933·#20951) ---- */
     var mnow = String(ta.날짜 || todayStr()).substring(0, 7);
-    api('attendance', { month: mnow, staff_id: sid }).then(function (a) {
+    Promise.all([
+      api('attendance', { month: mnow, staff_id: sid }).catch(function () { return null; }),
+      api('settings_get', {}).catch(function () { return null; })
+    ]).then(function (res) {
       var box = $('#scAtt');
-      if (!box || !a) return;
-      var rows = (a.rows || []).filter(function (r) { return r.출근 || r.퇴근; });
-      var worked = rows.filter(function (r) { return r.출근; }).length;
-      var late = a.지각횟수 || 0, used = a.연차사용 || 0;
-      var recent = rows.slice(-6).reverse();
-      box.innerHTML = '<div class="grid g3 sc-kpi" style="margin-top:10px">' +
-        stat('이번 달 출근', worked + '일') + stat('지각', late + '회', late > 0) + stat('연차 사용', used + '일') + '</div>' +
-        (recent.length ? '<div class="muted small" style="margin:10px 0 4px">최근 근태 로그</div>' + recent.map(function (r) {
-          return '<div class="list-item"><span class="chip mini">' + esc(String(r.날짜).substring(5)) + ' ' + esc(r.요일 || '') + '</span>' +
-            '<div style="flex:1" class="small">' + esc((r.출근 || '미출근') + (r.퇴근 ? ' → ' + r.퇴근 : '')) +
-            (r.지각분 ? ' · 지각 ' + r.지각분 + '분' : '') + (r.코드 ? ' · ' + r.코드 : '') + '</div>' +
-            '<span class="chip mini ' + (r.지각분 ? 'bad' : (r.출근 ? 'ok' : '')) + '">' + esc(r.출근상태 || (r.출근 ? '출근' : '미출근')) + '</span></div>';
-        }).join('') : '<div class="muted small" style="margin-top:8px">이번 달 근태 기록이 없습니다.</div>');
-    }).catch(function () {
-      var box = $('#scAtt');
-      if (box) box.innerHTML = '<div class="muted small" style="margin-top:8px">이번 달 근태는 본인·팀장만 볼 수 있습니다.</div>';
+      if (!box) return;
+      if (!res[0]) { box.innerHTML = '<div class="muted small" style="margin-top:8px">이번 달 근태는 본인·팀장만 볼 수 있습니다.</div>'; return; }
+      box.innerHTML = attPanelHtml(d, ta, res[0], res[1], sid);
+      var cg = $('#scCarryGo');
+      if (cg) cg.onclick = function () {
+        var v = ($('#scCarry') || {}).value || '0';
+        api('settings_save', { items: [{ '키': '연차이월_' + sid, '값': String(v).trim() }] })
+          .then(function () { toast('이월 연차 저장 · ' + v + '일'); viewStaffCard(sid); })
+          .catch(function (e) { toast(e.message || '저장 실패'); });
+      };
     });
     var ntGo = $('#ntGo');
     if (ntGo) ntGo.onclick = function () {
@@ -3923,6 +3920,96 @@ function viewStaffCard(sid) {
     var edTop = $('#scEditTop');
     if (edTop) edTop.onclick = function () { staffModal(d.staff, after); };
   }).catch(function () {});
+}
+
+/* ---------------- 개인 인사카드 · 근태 패널 (v1.7.6) --------------
+ * 사규: 지각 3회 = 무단결석 1회 환산 · 30분 이상 지각 = 즉시 무단결석 1회
+ *       무단결석 3회 이상 → 인사고과 반영 / 5회 이상 → 퇴사 기준(2026-12-10 지시 #20951) */
+var ATT_OFF_CODES = ['휴', '연차', '병가', '공가', '동원', '교육'];
+function attMin(t) { var p = String(t || '').split(':'); return p.length < 2 ? -1 : (+p[0]) * 60 + (+p[1] || 0); }
+/** 이번 달 근태 rows → 지각·조퇴·무단결석(직접+환산) 집계 */
+function attDiscipline(a) {
+  var rows = (a && a.rows) || [];
+  var out = { 지각: 0, 지각30: 0, 조퇴: 0, 무단직접: 0, 무단환산: 0, 무단합계: 0, 조퇴확인: false, 출근일: 0 };
+  var today = todayStr();
+  rows.forEach(function (r) {
+    var lm = Number(r.지각분) || 0;
+    if (r.출근) out.출근일++;
+    if (lm > 0) { out.지각++; if (lm >= 30) out.지각30++; }
+    if (r.퇴근상태 !== undefined || r.종료 !== undefined) out.조퇴확인 = true;
+    if (String(r.퇴근상태 || '').indexOf('조퇴') >= 0) out.조퇴++;
+    else if (r.퇴근 && r.종료 && attMin(r.퇴근) >= 0 && attMin(r.종료) >= 0 && attMin(r.퇴근) < attMin(r.종료) - 30) out.조퇴++;
+    var code = String(r.코드 || '');
+    var sched = (!!r.예정 || !!code) && ATT_OFF_CODES.indexOf(code) < 0;
+    if (sched && !r.출근 && String(r.날짜 || '') < today) out.무단직접++;
+  });
+  out.무단환산 = Math.floor(out.지각 / 3) + out.지각30;
+  out.무단합계 = out.무단직접 + out.무단환산;
+  return out;
+}
+/** 연차 5종 — 발생·이월·가용·사용·잔여 */
+function attLeave5(d, settings) {
+  var bal = (d && d.leave && d.leave.잔여) || {};
+  var 발생 = (bal.발생 !== undefined) ? bal.발생 : ((bal.부여 !== undefined) ? bal.부여 : 0);
+  var 이월 = 0, hasCarry = false;
+  if (bal.이월 !== undefined) { 이월 = Number(bal.이월) || 0; hasCarry = true; }
+  else if (settings) {
+    var k = '연차이월_' + ((d && d.staff && d.staff.staff_id) || '');
+    var v = settings[k] !== undefined ? settings[k] : settings['연차이월'];
+    if (v !== undefined && v !== '') { 이월 = Number(v) || 0; hasCarry = true; }
+  }
+  var 사용 = (bal.사용 !== undefined) ? bal.사용 : ((d && d.leave && d.leave.사용일수) || 0);
+  var 가용 = Number(발생 || 0) + 이월;
+  return { 발생: 발생, 이월: 이월, 가용: 가용, 사용: 사용, 잔여: Math.round((가용 - 사용) * 10) / 10, hasCarry: hasCarry };
+}
+function attPanelHtml(d, ta, a, settings, sid) {
+  var st = attDiscipline(a), lv = attLeave5(d, settings && settings.settings ? (function () {
+    var m = {}; (settings.settings || []).forEach(function (x) { m[x.키] = x.값; }); return m;
+  })() : null);
+  var rows = (a && a.rows) || [];
+  var recent = rows.filter(function (r) { return r.출근 || r.퇴근; }).slice(-6).reverse();
+  var lates = rows.filter(function (r) { return (Number(r.지각분) || 0) > 0; })
+    .sort(function (x, y) { return String(y.날짜) < String(x.날짜) ? -1 : 1; });
+  var warn = '';
+  if (st.무단합계 >= 5) warn = '<span class="chip bad">퇴사 기준 도달</span>';
+  else if (st.무단합계 >= 3) warn = '<span class="chip warn">인사고과 반영</span>';
+  var h = '<div class="muted small" style="margin:10px 0 4px">이번 달 근태 · ' + esc(String(a.month || '').replace('-', '년 ') + '월') + '</div>' +
+    '<div class="grid g3 sc-kpi">' +
+    stat('출근일', st.출근일 + '일') +
+    stat('지각', st.지각 + '회', st.지각 > 0) +
+    stat('조퇴', (st.조퇴확인 ? st.조퇴 + '회' : '—'), st.조퇴 > 0) +
+    stat('무단결석', st.무단합계 + '회', st.무단합계 >= 3) +
+    stat('지각 환산', st.무단환산 + '회') +
+    stat('연차 사용(월)', (a.연차사용 || 0) + '일') + '</div>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + warn +
+    '<span class="chip mini">지각 3회 → 무단결석 1회 환산</span><span class="chip mini">30분 이상 지각 → 즉시 무단결석 1회</span></div>' +
+    '<div class="muted small" style="margin:10px 0 4px">연차 (올해)</div>' +
+    '<div class="grid g3 sc-kpi">' +
+    stat('올해 발생', lv.발생 + '일') + stat('이월', lv.이월 + '일') + stat('가용 연차', lv.가용 + '일') +
+    stat('사용 연차', lv.사용 + '일') + stat('잔여 연차', lv.잔여 + '일', lv.잔여 < 0) + '</div>' +
+    (lates.length ? '<div class="muted small" style="margin:10px 0 4px">지각 기록 <span class="muted">(기준 출근 대비 초과분)</span></div>' + lates.map(function (r) {
+      var m = Number(r.지각분) || 0;
+      return '<div class="list-item"><span class="chip mini">' + esc(String(r.날짜).substring(5)) + ' (' + esc(r.요일 || '') + ')</span>' +
+        '<div style="flex:1" class="small"><b>' + esc(r.출근 || '-') + '</b> <span style="color:#C80808;font-weight:700">(+' + m + '분)</span>' +
+        (r.기준 ? ' <span class="muted">기준 ' + esc(r.기준) + '</span>' : '') +
+        (r.지각사유 ? '<div class="muted small">' + esc(r.지각사유) + '</div>' : '') + '</div>' +
+        (m >= 30 ? '<span class="chip mini bad">무단결석 1회 환산</span>' : '') + '</div>';
+    }).join('') : '') +
+    (d.canEdit ? '<div class="row" style="gap:6px;margin-top:8px"><label class="f" style="flex:1"><span class="l">이월 연차(일)</span>' +
+      '<input id="scCarry" type="number" step="0.5" min="0" value="' + esc(String(lv.이월)) + '"></label>' +
+      '<button class="btn sm" id="scCarryGo" style="align-self:flex-end">이월 저장</button></div>' : '') +
+    '<div class="muted small" style="margin-top:8px;line-height:1.6;background:#FAF7F8;border:1px solid var(--line);border-radius:10px;padding:9px 11px">' +
+    '<b>사규 · 근태</b><br>지각 3회 = 무단결석 1회 환산 · 30분 이상 지각은 즉시 무단결석 1회<br>' +
+    '<b>무단결석 3회 시 인사고과 반영 / 5회 시 퇴사</b>' +
+    (st.조퇴확인 ? '<br>조퇴는 퇴근 기록과 근무 예정 종료를 비교해 30분 이상 이른 퇴근을 셀다.' : '<br>조퇴 집계는 근태 기록에 퇴근 상태(종료 시각)가 쌓이면 자동으로 표시됩니다.') +
+    '</div>' +
+    (recent.length ? '<div class="muted small" style="margin:10px 0 4px">최근 근태 로그</div>' + recent.map(function (r) {
+      return '<div class="list-item"><span class="chip mini">' + esc(String(r.날짜).substring(5)) + ' ' + esc(r.요일 || '') + '</span>' +
+        '<div style="flex:1" class="small">' + esc((r.출근 || '미출근') + (r.퇴근 ? ' → ' + r.퇴근 : '')) +
+        (r.지각분 ? ' · 지각 ' + r.지각분 + '분' : '') + (r.코드 ? ' · ' + r.코드 : '') + '</div>' +
+        '<span class="chip mini ' + (r.지각분 ? 'bad' : (r.출근 ? 'ok' : '')) + '">' + esc(r.출근상태 || (r.출근 ? '출근' : '미출근')) + '</span></div>';
+    }).join('') : '<div class="muted small" style="margin-top:8px">이번 달 근태 기록이 없습니다.</div>');
+  return h;
 }
 
 /* 5-9. 인사평가 — 전 직원 카드형 평가 · 회차(오픈/마감) · 진행률 */
