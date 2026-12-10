@@ -1402,10 +1402,10 @@ body.sch-land .modal .grid.g3{grid-template-columns:repeat(3,1fr)}
  *           세이지 #4A7C59 / #EBF4EE · 웜 샌드 #F4EFEA
  * ===================================================================== */
 body[data-app="guardian"]{
-  --pn-bg:#FBF9F6; --pn-card:#FFFFFF; --pn-ink:#382C24; --pn-ink2:#7B6A5D;
+  --pn-bg:#FBF9F6; --pn-card:#FFFFFF; --pn-ink:#2E241D; --pn-ink2:#6F5D50;
   --pn-line:#EEE1D6; --pn-line2:#F7EEE7;
-  --pn-coral:#E67C74; --pn-coral-d:#C9605A; --pn-rose:#FCEDEB;
-  --pn-sage:#3F7352; --pn-sage-bg:#E6F2E9; --pn-sand:#F4EEE7; --pn-amber:#A2610A;
+  --pn-coral:#E67C74; --pn-coral-d:#C25B54; --pn-rose:#FCEDEB;
+  --pn-sage:#3B6C4C; --pn-sage-bg:#E5F1E8; --pn-sand:#F4EEE7; --pn-amber:#9C5C08;
   background:var(--pn-bg); color:var(--pn-ink);
 }
 body[data-app="guardian"] .view{padding:0;background:var(--pn-bg)}
@@ -1439,7 +1439,8 @@ body[data-app="guardian"] .pn-tabs button.on{background:var(--pn-coral);color:#f
 .pn-card{background:var(--pn-card);border:1px solid var(--pn-line);border-radius:20px;padding:16px;
   box-shadow:0 6px 18px rgba(180,150,130,.08);margin-bottom:12px}
 .pn-h{display:flex;align-items:center;gap:7px;font-size:14.5px;font-weight:800;color:var(--pn-ink);margin-bottom:10px;flex-wrap:wrap}
-.pn-h-i{font-size:15px;line-height:1}
+.pn-h-i{width:22px;height:22px;border-radius:7px;background:var(--pn-rose);display:flex;align-items:center;
+  justify-content:center;font-size:12px;line-height:1;flex:0 0 22px}
 .pn-h-sub{font-size:11.5px;font-weight:600;color:var(--pn-ink2);margin-left:auto}
 .pn-muted{color:var(--pn-ink2);font-size:12.5px}
 .pn-note{margin-top:8px}
@@ -1478,6 +1479,7 @@ body[data-app="guardian"] .pn-tabs button.on{background:var(--pn-coral);color:#f
 .pn-pic{width:76px;height:76px;border-radius:50%;background:var(--pn-sand);overflow:hidden;position:relative;
   box-shadow:0 0 0 3px #fff,0 0 0 4.5px #F8DCD6;display:flex;align-items:center;justify-content:center}
 .pn-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pn-pic img+.pn-ini{display:none}
 .pn-ini{font-size:26px;font-weight:800;color:var(--pn-coral-d);opacity:.55}
 .pn-hero-main{min-width:0}
 .pn-name{font-size:22px;font-weight:900;letter-spacing:-.02em;color:#2E241D;line-height:1.2}
@@ -1503,12 +1505,14 @@ body[data-app="guardian"] .pn-tabs button.on{background:var(--pn-coral);color:#f
 .pn-tile img,.pn-tile video{width:100%;height:100%;object-fit:cover;display:block}
 .pn-tile-lb{position:absolute;left:8px;bottom:8px;background:rgba(62,51,44,.62);color:#fff;border-radius:999px;
   padding:3px 9px;font-size:10.5px;font-weight:700;backdrop-filter:blur(2px)}
-.pn-play{position:absolute;right:8px;top:8px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.9);
-  color:var(--pn-coral-d);display:flex;align-items:center;justify-content:center;font-size:11px}
-.pn-caps{margin-top:10px;display:flex;flex-direction:column;gap:6px}
-.pn-cap{background:var(--pn-line2);border-radius:12px;padding:9px 11px;font-size:12.5px;color:#54453C;line-height:1.5}
-.pn-cap b{display:block;font-size:10.5px;color:var(--pn-coral-d);letter-spacing:.02em;margin-bottom:2px}
-.pn-who{display:block;font-size:11px;color:var(--pn-ink2);margin-top:3px}
+.pn-play{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.94);
+  color:var(--pn-coral-d);display:flex;align-items:center;justify-content:center;font-size:11px;
+  box-shadow:0 2px 6px rgba(80,50,40,.18)}
+.pn-caps{margin-top:12px;border-top:1px dashed var(--pn-line);padding-top:2px}
+.pn-cap{font-size:12.5px;color:#4A3D34;line-height:1.6;padding:7px 0;border-top:1px dashed var(--pn-line2)}
+.pn-cap:first-child{border-top:0}
+.pn-cap b{display:inline;font-size:10.5px;color:var(--pn-coral-d);letter-spacing:.02em;margin-right:6px;font-weight:800}
+.pn-who{display:inline;font-size:11px;color:var(--pn-ink2);margin-left:5px}
 
 /* ---------- 케어노트(편지) ---------- */
 .pn-letter{background:#FFFDFB;border:1px solid var(--pn-line2);border-left:3px solid #F3D9D4;border-radius:4px 16px 16px 4px;
@@ -1587,6 +1591,7 @@ body[data-app="guardian"] .empty{padding:26px 8px;color:var(--pn-ink2);font-size
 .pn-lb-img{width:100%;max-height:62vh;object-fit:contain;border-radius:16px;background:#F1EAE3;display:block}
 .pn-lb-cap{margin-top:10px;font-size:13px;color:#54453C;line-height:1.55}
 .pn-lb-cap b{font-size:11px;color:var(--pn-coral-d);letter-spacing:.02em;display:block;margin-bottom:2px}
+.pn-lb-cap .pn-who{display:block;margin-left:0;margin-top:4px}
 .pn-lb-act{display:flex;align-items:center;gap:8px;margin-top:12px}
 .pn-lb-act .pn-btn{margin-left:auto}
 .pn-lb-act .pn-btn+.pn-btn{margin-left:0}

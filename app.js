@@ -9281,6 +9281,10 @@ function pnDogOf(d, id) {
 }
 function pnTodayOf(dog) { return (dog && dog['오늘']) || {}; }
 function pnMmdd(s) { return s ? String(s).substring(5, 7) + '/' + String(s).substring(8, 10) : ''; }
+function pnYmd(s) {
+  s = String(s || '');
+  return s.length >= 10 ? s.substring(0, 4) + '.' + s.substring(5, 7) + '.' + s.substring(8, 10) : s;
+}
 function pnTel(t) { return String(t || '').replace(/[^0-9]/g, ''); }
 
 /* ---------- 상단 · 껍데기 ---------- */
@@ -9542,7 +9546,7 @@ function pnNextCard(dog) {
   if (vlist.length) {
     h += '<div class="pn-chips">' + vlist.slice(0, 3).map(function (v) {
       return '<span class="pn-chip sage">' + esc(txtOr(v['서비스'], '이용권')) + ' ' + esc(v['잔여']) + '회' +
-        (v['만료일'] ? ' · ' + esc(String(v['만료일']).substring(2, 10)) + '까지' : '') + '</span>';
+        (v['만료일'] ? ' · ' + esc(pnYmd(v['만료일'])) + '까지' : '') + '</span>';
     }).join('') + '</div>';
   } else if (auto) {
     h += '<div class="pn-chips"><span class="pn-chip">평일 매일등원 · 이용권 확인 없이 자동 배정</span></div>';
