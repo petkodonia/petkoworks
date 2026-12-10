@@ -85,9 +85,20 @@ function setApiUrl(u) { localStorage.setItem('petko_api', (u || '').trim()); }
 
 function ApiError(code, message) { this.code = code; this.message = message; }
 
+/* v1.7.18 — 채팅·알림 요청이 진행 중이면 미리 데우기(prefetch)를 잠시 멈춘다.
+ *  (첫 시작에 prefetch 10여 건이 채팅 요청을 뒤로 밀어내 "챗팅딜레이"로 느껴지던 원인) */
+var API_URGENT = 0;
+function apiIsUrgent(action) {
+  var a = String(action || '');
+  return a.indexOf('chat_') === 0 || a === 'notif_center';
+}
+
 function api(action, params) {
   var url = apiUrl();
   if (!url) return Promise.reject(new ApiError('no_api', '웹앱 주소가 설정되지 않았습니다.'));
+  var urgent = apiIsUrgent(action);
+  if (urgent) API_URGENT++;
+  function release() { if (urgent && API_URGENT > 0) API_URGENT--; }
   var body = Object.assign({ action: action, token: state.token }, params || {});
   /* v1.6.1 — Apps Script 동시 호출·일시 오류(네트워크/5xx)는 한 번 더 시도한다. */
   function v161Fetch(tries) {
@@ -105,6 +116,7 @@ function api(action, params) {
     });
   }
   return v161Fetch(2).then(function (j) {
+    release();
     if (!j.ok) {
       var PUBLIC = ['guardian', 'salon_consent', 'salon_consent_save'];
       if (['expired', 'bad_token', 'no_token'].indexOf(j.code) >= 0 && PUBLIC.indexOf(action) < 0) { signOut(true); }
@@ -114,7 +126,7 @@ function api(action, params) {
     /* v1.5.1 — 쓰기 액션이면 화면 캐시를 전부 버려서 다음 그리기가 새 값을 바로 보여준다. */
     if (WRITE_ACTIONS[action]) cacheBust('');
     return j.data;
-  });
+  }, function (e) { release(); throw e; });
 }
 
 function guard(promise) {
@@ -250,6 +262,8 @@ var PREFETCHED = '';
 function prefetchCore() {
   /* v1.7.14 — 서약 게이트 전에는 화면을 미리 받지 않는다. */
   if (!state.token || !state.user || state.user.ndaSigned === false) return;
+  /* v1.7.18 — 채팅 중에는 데우기를 하지 않는다(채팅 첫 로딩이 먼저다). */
+  if ((location.hash || '').indexOf('#/chat') === 0) { PREFETCHED = ''; return; }
   /* 같은 사용자·같은 날짜에 두 번 돌지 않는다(탭 이동마다 재요청 방지). */
   var sig = cacheUser() + '|' + state.date;
   if (PREFETCHED === sig) return;
@@ -285,6 +299,8 @@ function prefetchCore() {
   }
   function next() {
     if (i >= list.length) return;
+    /* v1.7.18 — 채팅·알림 요청이 도는 동안은 비켜 준다. */
+    if (API_URGENT > 0) { later(next, 700); return; }
     var a = list[i++];
     var b = list[i]; if (b) i++;
     one(a);
@@ -9120,7 +9136,9 @@ function v161BellInit() {
     '<span class="bell-badge" id="bellBadge" hidden>0</span></button>');
   var b = document.querySelector('#btnBell');
   if (b) b.onclick = v161NotifOpen;
-  v161BellRefresh();
+  /* v1.7.18 — 첫 화면을 먼저 띄운 뒤에 알림을 받는다(앱 첫 진입 0.9초 지연). */
+  if (typeof setTimeout === 'function') setTimeout(function () { v161BellRefresh(); }, 900);
+  else v161BellRefresh();
   if (V161.bellTimer) clearInterval(V161.bellTimer);
   V161.bellTimer = setInterval(function () {
     if (!state.token) return;
@@ -9232,12 +9250,122 @@ function viewChat() {
     '</div>';
   var nw = $('#chatNew');
   if (nw) nw.onclick = v161ChatNewModal;
-  v161ChatMembersLoad();
-  v161ChatRoomsLoad(false).then(function () {
-    if (CHAT.room) v161ChatPick(CHAT.room); else v161ChatEmptyThread();
-  });
+  /* v1.7.18 — 지난 목록·구성원을 localStorage 에서 0ms 로 먼저 그리고, 최신은 백그라운드로 받는다. */
+  if (!v1718ChatPaintCache()) {
+    var rb = document.querySelector('#chatRooms');
+    if (rb) rb.innerHTML = v1718ChatSkeleton();
+  }
+  v1718ChatBoot();
+  if (CHAT.room) v161ChatPick(CHAT.room); else v161ChatEmptyThread();
   v161ChatStart();
   v161FabSync();
+}
+
+/* ===== v1.7.18 — 채팅 첫 화면 즉시 표시 · 낙관적 전송 ===== */
+function v1718ChatSkeleton() {
+  var h = '<div class="cr-sec">불러오는 중…</div>';
+  for (var i = 0; i < 4; i++) {
+    h += '<div class="chat-room sk"><div class="cr-av sk-av"></div><div class="cr-main">' +
+      '<div class="cr-top"><b class="sk-line w60"></b></div><div class="cr-last sk-line w90"></div></div></div>';
+  }
+  return h;
+}
+
+function v1718ChatPaintCache() {
+  var hit = cacheRead(cacheKey('chat_boot', {}));
+  var d = hit && hit.v;
+  if (!d) return false;
+  if (d.rooms) CHAT.rooms = d.rooms;
+  if (d.members) CHAT.members = d.members;
+  CHAT.data = d;
+  v161ChatRoomsRender();
+  return true;
+}
+
+/** v1.7.18 — 첫 화면 1회 호출(방 목록 + 구성원). 캐시로 먼저 그린 뒤 최신만 조용히 교체한다. */
+function v1718ChatBoot() {
+  var key = cacheKey('chat_boot', {});
+  var p = api('chat_boot', {});
+  p.then(function (d) {
+    if (!d) return;
+    CHAT.data = d;
+    CHAT.rooms = d.rooms || [];
+    CHAT.members = d.members || CHAT.members || [];
+    cacheWrite(key, d);
+    v161ChatRoomsRender();
+    v161ChatStart();
+  });
+  p.catch(function () {
+    /* 실패해도 캐시로 그린 화면은 그대로 둔다 — 스피너로 되돌리지 않는다. */
+    if (!CHAT.rooms || !CHAT.rooms.length) v1718ChatBootLegacy();
+  });
+  return p;
+}
+
+/** chat_boot 이 없는 구버전 백엔드 대비(방 목록 + 구성원 따로). */
+function v1718ChatBootLegacy() {
+  v161ChatMembersLoad();
+  return v161ChatRoomsLoad(true);
+}
+
+function v1718MsgsCached(roomId) {
+  var hit = cacheRead(cacheKey('chatmsgs', { room: roomId }));
+  var v = hit && hit.v;
+  return (v && v.msgs && v.msgs.length) ? v.msgs : null;
+}
+function v1718MsgsStore(roomId, msgs) {
+  if (!roomId || !msgs) return;
+  var keep = [];
+  for (var i = 0; i < msgs.length; i++) if (!msgs[i]._sending && !msgs[i]._failed) keep.push(msgs[i]);
+  if (keep.length > 80) keep = keep.slice(keep.length - 80);
+  cacheWrite(cacheKey('chatmsgs', { room: roomId }), { msgs: keep });
+}
+function v1718Stamp() {
+  var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+    p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+/** 메시지 목록만 다시 그린다 — 입력창·포커스·스크롤을 건드리지 않는다(한글 조합 보호). */
+function v1718PaintMessages(list) {
+  CHAT.messages = list;
+  var box = document.querySelector('#chatMsgs');
+  if (!box) { v161ChatRender({}); return; }
+  var near = v161ChatNearBottom();
+  var h = '';
+  for (var i = 0; i < list.length; i++) h += v161MsgHtml(list[i]);
+  if (!list.length) h = '<div class="empty">첫 메시지를 보내 보세요.</div>';
+  box.innerHTML = h;
+  v1718BindResend();
+  if (near) v161ChatScrollEnd();
+}
+function v1718BindResend() {
+  $$('#chatMsgs [data-resend]').forEach(function (b) {
+    b.onclick = function () { v1718Resend(this.getAttribute('data-resend')); };
+  });
+}
+function v1718Resend(mid) {
+  var m = null, i;
+  for (i = 0; i < CHAT.messages.length; i++) if (CHAT.messages[i].msg_id === mid) { m = CHAT.messages[i]; break; }
+  if (!m) return;
+  CHAT.messages.splice(i, 1);
+  v1718PaintMessages(CHAT.messages);
+  v1718SendText(m.본문);
+}
+/** 방 목록의 내 방 최근 메시지를 즉시 갱신한다(서버 재조회 없음). */
+function v1718RoomTouchLocal(body) {
+  var r = v161CurrentRoom();
+  if (!r) return;
+  r.최근메시지 = String(body || '').substring(0, 80);
+  r.최근시각 = v1718Stamp();
+  r.안읽음 = 0;
+  v161ChatRoomsRender();
+  var hit = cacheRead(cacheKey('chat_boot', {}));
+  if (hit && hit.v) {
+    try {
+      hit.v.rooms = CHAT.rooms; hit.v.members = CHAT.members || hit.v.members;
+      cacheWrite(cacheKey('chat_boot', {}), hit.v);
+    } catch (e) { }
+  }
 }
 
 function v161ChatEmptyHtml() {
@@ -9476,14 +9604,36 @@ function v161ChatOpenDm(staffId) {
 
 function v161ChatOpenRoom(roomId) {
   CHAT.room = roomId; CHAT.lastTs = '';
+  /* v1.7.18 — 이미 연 방/저장된 대화는 0ms 로 먼저 그린다(스피너 없음). */
+  var cached = v1718MsgsCached(roomId);
+  if (cached) {
+    CHAT.messages = cached.slice();
+    CHAT.lastTs = cached[cached.length - 1].시각 || '';
+    v161ChatRender({ room_id: roomId, 이름: (v161CurrentRoom() || {}).이름, 유형: (v161CurrentRoom() || {}).유형 });
+    var r0 = v161CurrentRoom();
+    if (r0 && r0.안읽음) { r0.안읽음 = 0; v161ChatRoomsRender(); }
+  }
   api('chat_messages', { room_id: roomId, mark: 1 }).then(function (d) {
     if (!d) return;
-    CHAT.messages = d.messages || [];
-    CHAT.lastTs = CHAT.messages.length ? CHAT.messages[CHAT.messages.length - 1].시각 : '';
-    v161ChatRender(d);
-    v161ChatRoomsRender();
+    var list = d.messages || [];
+    var same = cached && cached.length === list.length;
+    if (same) {
+      for (var i = 0; i < list.length; i++) { if (cached[i].msg_id !== list[i].msg_id) { same = false; break; } }
+    }
+    CHAT.messages = list;
+    CHAT.lastTs = list.length ? list[list.length - 1].시각 : '';
+    v1718MsgsStore(roomId, list);
+    if (same && document.querySelector('#chatMsgs')) {
+      /* 캐시와 동일 — 그린 화면을 그대로 두고 배지만 맞춘다. */
+      v161ChatRoomsRender();
+    } else {
+      v161ChatRender(d);
+      v161ChatRoomsRender();
+    }
     v161BellRefresh();
-  }).catch(function (e) { toast(e.message || '대화를 불러오지 못했습니다'); });
+  }).catch(function (e) {
+    if (!cached) toast(e.message || '대화를 불러오지 못했습니다');
+  });
 }
 
 function v161ChatPoll() {
@@ -9505,10 +9655,11 @@ function v161ChatPoll() {
     var box = document.querySelector('#chatMsgs');
     if (!box) { v161ChatRender(d); return; }
     var ph = box.querySelector('.empty');
-    if (ph) ph.parentNode.removeChild(ph);
+    if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
     var near = v161ChatNearBottom();
     for (var j = 0; j < fresh.length; j++) box.insertAdjacentHTML('beforeend', v161MsgHtml(fresh[j]));
     if (near) v161ChatScrollEnd();
+    v1718MsgsStore(CHAT.room, CHAT.messages);
   }).catch(function () { }).then(function () { CHAT.polling = false; });
 }
 
@@ -9527,10 +9678,13 @@ function v161ChatScrollEnd() {
 function v161MsgHtml(m) {
   var mine = m.내가보냄 ? ' mine' : '';
   var who = m.보낸이유형 === 'guardian' ? '👤 ' : (m.보낸이유형 === 'system' ? '🔔 ' : '');
-  var html = '<div class="chat-msg' + mine + '">' +
+  var mid = esc(m.msg_id || '');
+  var html = '<div class="chat-msg' + mine + (m._sending ? ' sending' : '') + (m._failed ? ' failed' : '') +
+    '" data-mid="' + mid + '">' +
     '<div class="cm-who">' + esc(who + (m.보낸이 || '')) + '<span class="muted"> ' + esc(String(m.시각 || '').substring(5, 16)) + '</span></div>';
   if (m.카드) html += v161CardHtml(m.카드);
-  if (m.본문) html += '<div class="cm-bubble">' + esc(m.본문) + '</div>';
+  if (m.본문) html += '<div class="cm-bubble">' + esc(m.본문) + (m._sending ? '<span class="cm-send">전송 중…</span>' : '') + '</div>';
+  if (m._failed) html += '<div class="cm-send bad">전송하지 못했습니다 · <button class="btn sm" data-resend="' + mid + '">다시 보내기</button></div>';
   html += '</div>';
   return html;
 }
@@ -9754,12 +9908,51 @@ function v161ChatSend() {
   var body = ta.value.trim();
   if (!body) return;
   ta.value = '';
-  guard(api('chat_send', { room_id: CHAT.room, 본문: body })).then(function () {
-    v161ChatPoll();
-    v161ChatRoomsLoad(true);
+  v1718SendText(body);
+}
+
+/** v1.7.18 — 전송 버튼을 누르는 순간 내 말풍선을 먼저 띄운다(낙관적 UI).
+ *  서버 저장이 끝나면 chat_send 응답의 메시지 객체로 바로 교체하고, room 목록도 다시 부르지 않는다. */
+function v1718SendText(body) {
+  body = String(body || '').trim();
+  if (!body || !CHAT.room) return;
+  if (CHAT.sending) { toast('전송 중입니다…'); return; }
+  CHAT.sending = true;
+  var me = state.user || {};
+  var tmp = {
+    msg_id: 'tmp' + Date.now() + Math.floor(Math.random() * 1000),
+    room_id: CHAT.room, 보낸이유형: 'staff',
+    보낸이: me.이름 || me.호칭 || '', 보낸이id: me.staff_id || '',
+    본문: body, 시각: v1718Stamp(), 내가보냄: true, _sending: true
+  };
+  CHAT.messages.push(tmp);
+  v1718PaintMessages(CHAT.messages);
+  v161ChatScrollEnd();
+  v1718RoomTouchLocal(body);
+  api('chat_send', { room_id: CHAT.room, 본문: body }).then(function (r) {
+    var saved = (r && r.message) || {};
+    var fixed = Object.assign({}, tmp, saved, { 내가보냄: true, _sending: false, _failed: false });
+    if (!fixed.시각) fixed.시각 = v1718Stamp();
+    for (var i = 0; i < CHAT.messages.length; i++) {
+      if (CHAT.messages[i].msg_id !== tmp.msg_id) continue;
+      CHAT.messages[i] = fixed;
+      break;
+    }
+    CHAT.lastTs = fixed.시각 || CHAT.lastTs;
+    v1718MsgsStore(CHAT.room, CHAT.messages);
+    /* 말풍선 하나만 바꾸면 DOM 구현에 따라 어긋날 수 있어 목록만 다시 그린다(입력창·포커스는 유지). */
+    v1718PaintMessages(CHAT.messages);
     var ta2 = document.querySelector('#chatBody');
     if (ta2 && v161ChatMobile()) { try { ta2.focus(); } catch (e) { } }
-  });
+  }).catch(function (e) {
+    for (var j = 0; j < CHAT.messages.length; j++) {
+      if (CHAT.messages[j].msg_id !== tmp.msg_id) continue;
+      CHAT.messages[j] = Object.assign({}, CHAT.messages[j], { _sending: false, _failed: true });
+      break;
+    }
+    v1718PaintMessages(CHAT.messages);
+    toast('전송 실패 — 다시 보내기를 눌러 주세요' + (e && e.message ? ' (' + e.message + ')' : ''));
+  }).then(function () { CHAT.sending = false; });
 }
 
 function v161ChatNewModal() { v161ChatPickModal('new', ''); }
@@ -17021,19 +17214,53 @@ function v1715AiPaint() {
   log.scrollTop = log.scrollHeight;
 }
 
+function v1715ProbeKind(p) {
+  return (p && p.kind) ? String(p.kind) : '';
+}
+/** 일시 장애(503·429·네트워크)는 '권한 필요'가 아니다. */
+function v1718ProbeTransient(p) {
+  if (!p || p.ok) return false;
+  var k = v1715ProbeKind(p);
+  return k === 'busy' || k === 'quota' || k === 'error';
+}
+function v1718ProbeClass(p) {
+  if (!p) return '';
+  if (p.ok) return 'ok';
+  return v1718ProbeTransient(p) ? 'warn' : 'bad';
+}
+function v1718ProbeText(p) {
+  if (!p) return '';
+  if (p.ok) return p.text || 'Gemini 연결 정상';
+  if (v1718ProbeTransient(p)) {
+    return '일시적 응답 지연 (' + (p.kind === 'quota' ? '사용량 한도' : '과부하') +
+      ') — 자동으로 다시 시도합니다. 키·권한은 정상입니다.';
+  }
+  return p.text || 'Gemini 호출이 아직 안 됩니다.';
+}
+
 function v1715AiBadgePaint(cfg) {
   var el = $('#aiEngine');
   if (!el) return;
   var on = !!(cfg && cfg.connected);
-  var broken = !!(on && cfg && cfg.probe && cfg.probe.ok === false);
+  var probe = (cfg && cfg.probe) || null;
+  var broken = !!(on && probe && probe.ok === false);
+  /* v1.7.18 — 503·429 같은 일시 장애를 '키 등록·호출 권한 필요'로 보여 주지 않는다.
+   *  (2026-12-10 사용자 제보 "인증오류": 503 한 번에 배지가 권한 오류로 바뀌었다) */
+  var kind = (probe && probe.kind) || '';
+  var transient = broken && (kind === 'busy' || kind === 'quota' || kind === 'error');
+  var label;
+  if (broken && !transient) label = 'Gemini 키 등록 · 호출 권한 필요';
+  else if (transient) label = 'Gemini 연결됨 · 일시적 응답 지연';
+  else if (on) label = 'Gemini AI 연결됨';
+  else label = '내장 데이터 비서';
   el.className = 'ai-badge' + (on && !broken ? ' on' : (broken ? ' warn' : ''));
-  el.innerHTML = '<i></i>' + (broken ? 'Gemini 키 등록 · 호출 권한 필요'
-    : (on ? 'Gemini AI 연결됨' : '내장 데이터 비서'));
+  el.innerHTML = '<i></i>' + label;
   var sub = $('#aiTopSub');
-  if (sub) sub.textContent = broken
-    ? ((cfg.probe && cfg.probe.text) || 'Gemini 호출이 아직 안 됩니다')
-    : (on ? 'Gemini ' + (cfg.model || '') + ' · 시트 실데이터를 함께 보냅니다'
-          : '센터 시트 실데이터로 답합니다 · 키 없이 동작');
+  if (sub) sub.textContent = transient
+    ? '일시적 응답 지연 — 자동으로 다시 시도합니다(키·권한 정상)'
+    : (broken ? ((probe && probe.text) || 'Gemini 호출이 아직 안 됩니다')
+              : (on ? 'Gemini ' + (cfg.model || '') + ' · 시트 실데이터를 함께 보냅니다'
+                    : '센터 시트 실데이터로 답합니다 · 키 없이 동작'));
   var btn = $('#aiCfg');
   if (btn) btn.hidden = !(cfg && cfg.canManage);
 }
@@ -17110,15 +17337,19 @@ function v1715AiCfgOpen() {
       '<button class="btn ghost" id="aiKeyModel">모델만 변경</button>' +
       '<button class="btn ghost" id="aiKeyDel">키 삭제</button>' +
       '<button class="btn ghost" id="aiKeyClose">닫기</button></div>' +
-      '<div class="ai-probe' + (d.probe && d.probe.ok ? ' ok' : ' bad') + '" id="aiCfgProbe"' +
-      (d.probe ? '' : ' hidden') + '>' + esc((d.probe && d.probe.text) || '') + '</div>', 'ai-modal');
+      '<div class="ai-probe' + v1718ProbeClass(d.probe) + '" id="aiCfgProbe"' +
+      (d.probe ? '' : ' hidden') + '>' + esc(v1718ProbeText(d.probe)) + '</div>', 'ai-modal');
     function done(dd, msg) {
       AI.cfg = dd; v1715AiBadgePaint(dd);
       toast(msg);
       var p = dd && dd.probe;
       if (p && !p.ok) {
         var line = document.querySelector('#aiCfgProbe');
-        if (line) { line.hidden = false; line.textContent = p.text || 'Gemini 호출이 아직 안 됩니다.'; line.className = 'ai-probe bad'; }
+        if (line) {
+          line.hidden = false;
+          line.textContent = v1718ProbeText(p);
+          line.className = 'ai-probe ' + v1718ProbeClass(p);
+        }
       } else if (p && p.ok) {
         var okLine = document.querySelector('#aiCfgProbe');
         if (okLine) { okLine.hidden = false; okLine.textContent = 'Gemini 연결 확인됨 — 다음 질문부터 생성형으로 답합니다.'; okLine.className = 'ai-probe ok'; }

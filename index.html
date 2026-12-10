@@ -13,10 +13,14 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="펫코웍스">
+<!-- v1.7.18 — 모바일 WebView(APK)가 옧 app.js 를 캐싱해 옧 화면이 뚜는 문제 방지 -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=1796899665">
+<link rel="stylesheet" href="styles.css?v=1796901477">
 </head>
 <body data-app="staff">
 <div id="boot" class="boot"><div class="boot-mark">PETKODONIA</div><div class="boot-sub">ISLAND FOR ALL PET.</div></div>
@@ -52,8 +56,28 @@
 <div id="modalRoot"></div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="config.js?v=1796899665"></script>
-<script src="app.js?v=1796899665"></script>
+<script src="config.js?v=1796901477"></script>
+<script src="app.js?v=1796901477"></script>
+<script>
+/* v1.7.18 — WebView·브라우저가 옧 index.html/app.js 를 보여 주는 문제 자가치유.
+   version.txt 를 no-store 로 읽어 지금 불러온 PETKO_VERSION 과 다르면 한 번 새로그린다. */
+(function () {
+  try {
+    if (!/^https?:/.test(location.protocol)) return;
+    var last = 0;
+    try { last = Number(sessionStorage.getItem('pk_ver_check') || 0); } catch (e0) { }
+    var now = Date.now();
+    if (last && (now - last) < 60000) return;
+    fetch('version.txt?t=' + now, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+      var v = String(t || '').split('\n')[0].trim();
+      if (!v || !window.PETKO_VERSION || v === window.PETKO_VERSION) return;
+      try { sessionStorage.setItem('pk_ver_check', String(now)); } catch (e1) { }
+      var qs = (location.search ? location.search + '&' : '?') + '_v=' + encodeURIComponent(v);
+      location.replace(location.pathname + qs + location.hash);
+    }).catch(function () { });
+  } catch (e) { }
+})();
+</script>
 <script>
 /* iOS 홈 화면 추가 안내 — 사파리 전체화면 메타 보강 */
 if (window.navigator && window.navigator.standalone !== undefined) {
