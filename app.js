@@ -3025,7 +3025,7 @@ function viewDog(id) {
         (own.픽드랍메모 ? kv('픽드랍 메모', esc(own.픽드랍메모)) : '') +
         kv('비상연락', esc(own.비상연락 || '-')) +
         '</div>' +
-        '<div class="muted small" style="margin-top:6px">출입 안내는 크루 전용입니다 — 보호자 화면(펫코노트)에는 나가지 않습니다.</div></div>';
+        '<div class="muted small" style="margin-top:6px">출입 안내는 크루 전용입니다 — 보호자 화면(펫코도니아)에는 나가지 않습니다.</div></div>';
     }
     if (g.투약여부 === '있음') {
       html += '<div class="card" style="border-color:#F3BFBF;background:#FDECEC;margin-bottom:12px">' +
@@ -3488,12 +3488,12 @@ function viewOwner(id) {
         '</a>';
     }).join('');
     html += '</div></div>';
-    /* v1.7.13 — 안내 채널: 앱(펫코노트) 기본 · 카카오톡 공식 채널(앱 미사용·어르신) */
+    /* v1.7.13 — 안내 채널: 앱(펫코도니아) 기본 · 카카오톡 공식 채널(앱 미사용·어르신) */
     var curCh = o.안내채널 === '카카오' ? '카카오' : (o.안내채널 === '문자' ? '문자' : '앱');
     html += '<div class="card ow-ch"><div class="card-t"><span class="dot"></span>안내 채널</div>' +
-      '<div class="muted small" style="margin-bottom:6px">기본은 앱(펫코노트) 메시지입니다. 앱을 쓰지 않거나 쓰기 어려운 보호자(어르신)만 카카오톡 공식 채널·문자로 안내하세요.</div>' +
+      '<div class="muted small" style="margin-bottom:6px">기본은 앱(펫코도니아) 메시지입니다. 앱을 쓰지 않거나 쓰기 어려운 보호자(어르신)만 카카오톡 공식 채널·문자로 안내하세요.</div>' +
       '<div class="ow-ch-opts">' +
-      [['앱', '앱(펫코노트) 기본'], ['카카오', '카카오톡 공식 채널 (앱 미사용·어르신)'], ['문자', '문자 안내']].map(function (kv) {
+      [['앱', '앱(펫코도니아) 기본'], ['카카오', '카카오톡 공식 채널 (앱 미사용·어르신)'], ['문자', '문자 안내']].map(function (kv) {
         return '<button class="ow-ch-b' + (curCh === kv[0] ? ' on' : '') + '" data-owch="' + kv[0] + '">' + kv[1] + '</button>';
       }).join('') + '</div></div>';
     $('#owD').outerHTML = '<div id="owD">' + html + '</div>';
@@ -3503,7 +3503,7 @@ function viewOwner(id) {
         guard(api('owner_save', { owner_id: o.owner_id, '안내채널': val })).then(function (r) {
           if (!r) return;
           $$('[data-owch]').forEach(function (x) { x.classList.toggle('on', x === b); });
-          toast('안내 채널: ' + (val === '카카오' ? '카카오톡 공식 채널' : (val === '문자' ? '문자' : '앱(펫코노트)')));
+          toast('안내 채널: ' + (val === '카카오' ? '카카오톡 공식 채널' : (val === '문자' ? '문자' : '앱(펫코도니아)')));
         }).catch(function () { });
       };
     });
@@ -7663,7 +7663,7 @@ function viewGuardianPublic(tok) {
       '<div class="empty">' + esc(e.message) + '</div></div>';
   });
 }
-/* ---- v1.7.4 — 펫코노트 내일 등원 요청 (2026-12-10 사용자 지시) ---------- */
+/* ---- v1.7.4 — 펫코도니아 내일 등원 요청 (2026-12-10 사용자 지시) ---------- */
 var G_PICK_ROUNDS = ['8시', '1차 09:00', '2차 10:00~10:30'];
 var G_DROP_ROUNDS = ['4시', '1차 18:00', '2차 19:30~20:00'];
 
@@ -9007,7 +9007,7 @@ function pdNoticeHtml(d) {
  * ============================================================ */
 
 var V161 = {
-  brand: { staff: '펫코웍스', staffEn: 'PETKOWORKS', guardian: '펫코노트', guardianEn: 'PETKO NOTE', exec: '펫코포탈', execEn: 'PETKO PORTAL' },
+  brand: { staff: '펫코웍스', staffEn: 'PETKOWORKS', guardian: '펫코도니아', guardianEn: 'PETKODONIA', exec: '펫코포탈', execEn: 'PETKO PORTAL' },
   bellTimer: null,
   chatTimer: null,
   lastNotif: 0
@@ -9036,7 +9036,7 @@ function v161ApplyBrand() {
   } catch (e2) { }
   try { document.body.setAttribute('data-app', kind); } catch (e3) { }
 }
-function b2en(kind) { return kind === 'guardian' ? 'PETKO NOTE' : (kind === 'exec' ? 'PETKO PORTAL' : 'PETKOWORKS'); }
+function b2en(kind) { return kind === 'guardian' ? 'PETKODONIA' : (kind === 'exec' ? 'PETKO PORTAL' : 'PETKOWORKS'); }
 
 /** PWA — manifest·아이콘·전체화면 메타를 보장한다(index.html 에도 있지만 구버전 캐시 대비). */
 function v161EnsurePwa() {
@@ -9403,7 +9403,7 @@ function v161KakaoCardHtml() {
     ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(k.URL || ('https://pf.kakao.com/' + esc(k.ID))) + '">채널 열기</a>'
     : '';
   return '<div class="kk-card"><div class="kk-t">💛 카카오톡 공식 채널 ' + st + '</div>' +
-    '<div class="muted small">고객 안내는 기본적으로 앱(펫코노트) 메시지로 나갑니다. ' +
+    '<div class="muted small">고객 안내는 기본적으로 앱(펫코도니아) 메시지로 나갑니다. ' +
     '앱을 쓰지 않거나 쓰기 어려운 보호자(어르신)에게만 카카오톡 공식 채널로 안내하세요.</div>' +
     '<div class="row" style="margin-top:6px">' + link +
     '<button class="btn sm ghost" id="kkEdit">' + (k.연결 ? '채널 변경' : '채널 ID/URL 입력') + '</button></div></div>';
@@ -9840,11 +9840,11 @@ var V161_MANUAL = [
   { id: 'manual-cart', title: '장바구니 · 재고 · PB/콜라보 추천', icon: '🛍', link: '#/cart',
     desc: '서비스·용품을 담아 통합 결제하고, 견종·나이·멍바디 이슈·오늘 날씨에 맞는 PB·온라인 콜라보 상품을 추천합니다.',
     why: '보호자는 “우리 아이에게 맞는 것”을 원합니다. 상품 등록 시 추천 조건을 걸어 두면 앱이 오늘 날씨까지 반영해 자동으로 골라 줍니다.',
-    use: ['#/master 상품 마스터에서 구분·협업 브랜드·추천 조건을 입력합니다.', '펫코노트·펫코웍스에서 추천 카드를 눌러 장바구니에 담습니다.', '콜라보 상품은 외부 결제 링크로 바로 이동합니다.'] },
+    use: ['#/master 상품 마스터에서 구분·협업 브랜드·추천 조건을 입력합니다.', '펫코도니아·펫코웍스에서 추천 카드를 눌러 장바구니에 담습니다.', '콜라보 상품은 외부 결제 링크로 바로 이동합니다.'] },
   { id: 'manual-voucher', title: '바우처(회차권) · 인앱 쿠폰', icon: '🎟', link: '#/voucher',
-    desc: '개체별 서비스 횟수(총·사용·잔여·만료)를 관리하고, 쿠폰을 발행해 펫코노트 쿠폰함과 통합결제에 바로 연결합니다.',
+    desc: '개체별 서비스 횟수(총·사용·잔여·만료)를 관리하고, 쿠폰을 발행해 펫코도니아 쿠폰함과 통합결제에 바로 연결합니다.',
     why: '회차권은 종이·메모로 관리하면 분실과 분쟁이 생깁니다. 잔여가 2회 이하면 미리 알리고, 결제 때 쿠폰을 한 번에 적용해 혜택이 새지 않게 했습니다.',
-    use: ['#/voucher에서 아이·서비스를 골라 바우처를 발행하거나 [바우처 차감]을 누릅니다.', '잔여 2회 이하 배지가 뜨면 [재결제 담기]로 장바구니에 회차권을 담습니다.', '#/coupon에서 쿠폰을 발행하면 대상 보호자의 펫코노트 쿠폰함에 즉시 뜹니다. 통합결제 화면에서 쿠폰을 골라 적용합니다.'] },
+    use: ['#/voucher에서 아이·서비스를 골라 바우처를 발행하거나 [바우처 차감]을 누릅니다.', '잔여 2회 이하 배지가 뜨면 [재결제 담기]로 장바구니에 회차권을 담습니다.', '#/coupon에서 쿠폰을 발행하면 대상 보호자의 펫코도니아 쿠폰함에 즉시 뜹니다. 통합결제 화면에서 쿠폰을 골라 적용합니다.'] },
   { id: 'manual-kakao', title: '카톡 대화내역 가져오기', icon: '💬', link: '#/owners',
     desc: '카카오톡 [대화 내보내기] .txt를 올리면 대화상대를 보호자와 자동 매칭하고, 날짜·발신자·메시지·사진/파일/링크 이력을 소통 기록으로 저장합니다.',
     why: '상담이 카톡에만 남으면 담당자가 바뀔 때 맥락이 끊깁니다. 보호자·개체에 붙여 크루 누구나 이어서 응대하게 했습니다.',
@@ -9852,7 +9852,7 @@ var V161_MANUAL = [
   { id: 'manual-chat', title: '알림 · 사내/보호자 채팅', icon: '💬', link: '#/chat',
     desc: '상단 🔔 알림센터에서 픽드랍 특이사항·영상 검수/반려·연차·반경외 출퇴근·새 채팅을 모아 보고, #/chat에서 사내방과 보호자 상담방을 함께 응대합니다.',
     why: '알림이 메일·메신저로 흩어지면 놓칩니다. 앱 안에 모으고, 보호자에게는 추천 상품·동의서·리포트·결제 링크를 카드로 보낼 수 있게 했습니다.',
-    use: ['🔔을 누르면 유형별로 필터해 확인하고 바로 이동합니다.', '채팅방에서 [카드 보내기]로 상품·링크 카드를 전송합니다.', '보호자는 펫코노트에서 실시간으로 답장합니다.'] },
+    use: ['🔔을 누르면 유형별로 필터해 확인하고 바로 이동합니다.', '채팅방에서 [카드 보내기]로 상품·링크 카드를 전송합니다.', '보호자는 펫코도니아에서 실시간으로 답장합니다.'] },
   { id: 'manual-hr', title: '인사 · 연차 · 평가 · 퇴직금', icon: '👥', link: '#/org',
     desc: '조직도, 연차 신청·대체자 수락, 인사평가, 퇴직원과 퇴직금 정산을 관리합니다.',
     why: '규정과 실제 근무표가 어긋나면 분쟁이 생깁니다. 최신 규정집을 기준으로 계산하고, 모든 변경을 수정로그에 남깁니다.',
@@ -9861,8 +9861,8 @@ var V161_MANUAL = [
     desc: '직원·개체·보호자·상품·가격·설정을 앱과 구글 시트 양쪽에서 고칩니다. [시트 즉시 동기화]와 UTF-8 BOM CSV 내려받기/올리기를 지원합니다.',
     why: '현장은 시트로, 경영은 앱으로 입력합니다. 앞자리 0(비밀번호·전화번호)과 날짜가 엑셀에서 깨지지 않도록 텍스트로 고정해 왕복시킵니다.',
     use: ['[시트 즉시 동기화]를 누르면 앱 캐시가 즉시 비워집니다.', '[CSV 내려받기]로 엑셀 양식을 받아 채웁니다.', '[CSV 올리기]로 한 번에 최대 500행을 반영합니다.'] },
-  { id: 'manual-note', title: '펫코노트 · iOS PWA', icon: '📱', link: '#/guardian',
-    desc: '보호자는 토큰 링크로 펫코노트를 열어 타임라인·멍바디·미용·결제·채팅을 봅니다. 홈 화면에 추가하면 전체화면 앱처럼 동작합니다.',
+  { id: 'manual-note', title: '펫코도니아 · iOS PWA', icon: '📱', link: '#/guardian',
+    desc: '보호자는 토큰 링크로 펫코도니아를 열어 타임라인·멍바디·미용·결제·채팅을 봅니다. 홈 화면에 추가하면 전체화면 앱처럼 동작합니다.',
     why: '앱 설치를 요구하면 보호자가 떠납니다. 링크 하나로 열리고, 아이폰에서는 홈 화면 추가만으로 앱과 같은 경험을 주게 했습니다.',
     use: ['보호자에게 #/guardian/{토큰} 링크를 보냅니다.', '아이폰 사파리 [공유] → [홈 화면에 추가]를 안내합니다.', '앱 안 [📘 이용 가이드]에서 고객용 사용법을 확인합니다.'] }
 ];
@@ -9882,7 +9882,7 @@ var V161_CHANGELOG = [
     '동의 체크 + 캔버스 서명(또는 성명 확인) → 보안서약 기록(서명일시·서약버전·서명데이터)',
     '경영진 보안 현황 — 경영지원 홈 카드 · #/security · 인사카드 서약 상태' ] },
   { v: '1.7.12', date: '2026-12-10', items: [
-    '보호자용 펫코노트 파스텔 톤 — 크루·경영 화면(#C80808)과 완전 분리',
+    '보호자용 펫코도니아 파스텔 톤 — 크루·경영 화면(#C80808)과 완전 분리',
     '오늘 알림장 한 화면: 우리 아이 상태 · 오늘의 4슬롯 · 선생님 케어노트',
     '오늘의 등·하원 배차·인증샷 타임라인(20초 자동 갱신)',
     '내일 등원 원터치 요청 · 시간·픽드랍 지정 · 이용권 잔여/유효기간',
@@ -9922,7 +9922,7 @@ var V161_CHANGELOG = [
     '로그인 직후 프리페치·지도 지연 로딩·목록 40마리씩 렌더·낙관적 체크로 체감 속도 개선'] },
   { v: '1.6.11', date: '2026-12-09', items: ['주간·월간 일괄 근무배치(경영지원 전용)', '맡은 임무·직무·등급별 내 업무 필터', '픽드랍 자동배차 — 오전 2대×2회전·오후 1대·저녁 2대×2회전', '요청시간 지각 0 · 방면 클러스터 동선'] },
   { v: '1.6.10', date: '2026-12-09', items: ['칠판 근무자 성 포함 풀네임', '임원·경영지원 현장 보드 제외', '연차대기 동적 계산'] },
-  { v: '1.6.1', date: '2026-12-09', items: ['알림센터·사내/보호자 채팅', 'GPS 30m 출퇴근 위젯', 'PB·온라인 콜라보 추천과 펫코노트 스토어', '픽드랍 운행자 위치·자체 내비', '인앱 촬영·임시보관·편집', '집중훈련/교대휴게·검토 슬롯', '마스터 시트 동기화·CSV 양방향', '펫코웍스/펫코포탈/펫코노트 브랜딩·iOS PWA', '기능 설명서·고객용 이용 가이드', '픽드랍 우주펫 위탁 · 편도 1.5km 자체배송 자동 분류', '픽업/드랍 완료 인증샷 · 다음 목적지 안내', '보호자 펫코노트 실시간 배너·출발 알림', '픽드랍 기본운임 15,000원(1.5km 이내)'] },
+  { v: '1.6.1', date: '2026-12-09', items: ['알림센터·사내/보호자 채팅', 'GPS 30m 출퇴근 위젯', 'PB·온라인 콜라보 추천과 펫코도니아 스토어', '픽드랍 운행자 위치·자체 내비', '인앱 촬영·임시보관·편집', '집중훈련/교대휴게·검토 슬롯', '마스터 시트 동기화·CSV 양방향', '펫코웍스/펫코포탈/펫코도니아 브랜딩·iOS PWA', '기능 설명서·고객용 이용 가이드', '픽드랍 우주펫 위탁 · 편도 1.5km 자체배송 자동 분류', '픽업/드랍 완료 인증샷 · 다음 목적지 안내', '보호자 펫코도니아 실시간 배너·출발 알림', '픽드랍 기본운임 15,000원(1.5km 이내)'] },
   { v: '1.6.0', date: '2026-12-09', items: ['픽드랍 라이브맵', '1·2회차 최단거리/최단시간 배당', '완료·지연·특이사항 팀장 알림', '익일 등원예정견 배당'] },
   { v: '1.5.1', date: '2026-12-09', items: ['CacheService 교차 캐시·batchGet', 'SWR 즉시 표시', '경영총괄 캐시'] },
   { v: '1.5.0', date: '2026-12-08', items: ['펫살롱·장바구니·통합결제·재고', '마스터 설계·보호자 뷰'] }
@@ -10010,13 +10010,13 @@ window.addEventListener('hashchange', function () {
 });
 
 /* ============================================================
- * v1.6.1 프론트 (B) — 펫코노트(보호자): 이용 가이드 · 채팅 · PB 추천
+ * v1.6.1 프론트 (B) — 펫코도니아(보호자): 이용 가이드 · 채팅 · PB 추천
  * ============================================================ */
 
 var GNOTE = { tok: '', timer: null, lastTs: '', data: null, weather: null };
 
 /* ============================================================
- * v1.7.12 — 펫코노트(보호자) 파스텔 톤 · 펫코 버전
+ * v1.7.12 — 펫코도니아(보호자) 파스텔 톤 · 펫코 버전
  *   크루용 펫코웍스·경영용 펫코포탈(#C80808)은 그대로 두고,
  *   보호자 화면(body[data-app="guardian"])에서만 파스텔 테마를 쓴다.
  *   구성: 히어로 → 오늘의 케어(4슬롯) → 선생님 케어노트 → 오늘의 등·하원
@@ -10056,7 +10056,7 @@ function pnShellHtml(d) {
   return '<div class="pn-wrap">' +
     '<div class="pn-top">' +
       '<div class="pn-top-row">' +
-        '<div class="pn-brand">PETKO<span>NOTE</span></div>' +
+        '<div class="pn-brand">PETKO<span>DONIA</span></div>' +
         '<div class="pn-top-act">' +
           '<button class="pn-pill" id="gGuide">이용 가이드</button>' +
           '<button class="pn-pill" id="gInstall">홈 화면</button>' +
@@ -10119,7 +10119,7 @@ function pnFooterHtml(d) {
     '<div class="pn-foot-t">' + esc(co.이름) + '</div>' +
     '<a class="pn-call" href="tel:' + esc(pnTel(co.전화)) + '">📞 ' + esc(co.전화) + '</a>' +
     '<div class="pn-foot-n">보호자 화면에는 이용 정보와 승인된 알림장만 보여 드립니다.</div>' +
-    '<div class="pn-foot-v">PETKO NOTE · v' + esc(v161Version()) + '</div>' +
+    '<div class="pn-foot-v">PETKODONIA · v' + esc(v161Version()) + '</div>' +
   '</footer>';
 }
 
@@ -10492,7 +10492,7 @@ function v161GuardianView(tok) {
   $('#hdr').hidden = true; $('#side').hidden = true; $('#tabs').hidden = true;
   var v = $('#view');
   v.hidden = false;
-  v.innerHTML = '<div class="pn-wrap"><div class="pn-load"><div class="pn-load-m">PETKO NOTE</div>' +
+  v.innerHTML = '<div class="pn-wrap"><div class="pn-load"><div class="pn-load-m">PETKODONIA</div>' +
     '<div class="pn-muted">오늘 알림장을 준비하고 있어요…</div></div></div>';
   api('guardian', { g: tok }).then(function (d) {
     GNOTE.data = d;
@@ -10862,11 +10862,11 @@ var V161_GUIDE = [
   { id: 'g-install', title: '아이폰 · 안드로이드 홈 화면 앱', icon: '📱', link: '#gInstall',
     desc: '링크를 홈 화면에 추가하면 주소창 없이 앱처럼 열립니다.',
     why: '앱스토어 설치 없이도 매일 쓰는 알림장을 앱처럼 쓰실 수 있게 했습니다.',
-    use: ['아이폰 사파리: 아래 [공유] → [홈 화면에 추가].', '안드로이드 크롬: 오른쪽 위 ⋮ → [홈 화면에 추가].', '홈 화면의 펫코노트 아이콘으로 바로 열립니다.'] }
+    use: ['아이폰 사파리: 아래 [공유] → [홈 화면에 추가].', '안드로이드 크롬: 오른쪽 위 ⋮ → [홈 화면에 추가].', '홈 화면의 펫코도니아 아이콘으로 바로 열립니다.'] }
 ];
 
 function v161GuideOpen() {
-  var html = '<h3>📘 펫코노트 이용 가이드</h3><div class="muted">항목을 누르면 설명으로 이동합니다.</div>' +
+  var html = '<h3>📘 펫코도니아 이용 가이드</h3><div class="muted">항목을 누르면 설명으로 이동합니다.</div>' +
     '<nav class="guide-toc">' + V161_GUIDE.map(function (g, i) {
       return '<a href="javas' + 'cript:void(0)" data-gt="' + esc(g.id) + '"><span class="mt-n">' + (i + 1) + '</span>' + esc(g.title) + '</a>';
     }).join('') + '</nav><div class="guide-body">';
@@ -10894,7 +10894,7 @@ function v161InstallGuide() {
   modal('<h3>📱 홈 화면에 추가</h3>' +
     '<div class="ms-box"><div class="ms-lb">아이폰 (사파리)</div><div>아래 [공유] 버튼 → <b>홈 화면에 추가</b> → [추가]</div></div>' +
     '<div class="ms-box"><div class="ms-lb">안드로이드 (크롬)</div><div>오른쪽 위 ⋮ → <b>홈 화면에 추가</b> → [추가]</div></div>' +
-    '<div class="muted">추가하면 주소창 없이 전체화면으로 열리고, 펫코노트 아이콘이 생깁니다.</div>' +
+    '<div class="muted">추가하면 주소창 없이 전체화면으로 열리고, 펫코도니아 아이콘이 생깁니다.</div>' +
     '<div class="foot"><button class="btn primary" id="giX">확인</button></div>');
   var x = document.querySelector('#giX'); if (x) x.onclick = closeModal;
 }
@@ -12790,7 +12790,7 @@ function v161OwnerActivity(ownerId, dogId) {
         d.consents.map(function (c) { return '<span class="chip ok">' + esc(c.개체) + ' · ' + esc(c.서명자명 || '') + ' · ' + esc(String(c.서명시각 || c.날짜).substring(0, 10)) + '</span>'; }).join('') + '</div>';
     }
 
-    html += '<div class="row" style="margin-top:10px"><button class="btn sm primary" id="owLink">펫코노트 링크</button>' +
+    html += '<div class="row" style="margin-top:10px"><button class="btn sm primary" id="owLink">펫코도니아 링크</button>' +
       '<button class="btn sm" id="owStore">스토어 추천 새로고침</button>' +
       '<a class="btn sm" href="#/cart">장바구니</a></div></div>';
     box.outerHTML = '<div id="owAct">' + html + '</div>';
@@ -12799,7 +12799,7 @@ function v161OwnerActivity(ownerId, dogId) {
     var lk = document.querySelector('#owLink');
     if (lk) lk.onclick = function () {
       guard(api('guardian_link', { owner_id: ownerId })).then(function (r) {
-        modal('<h3>펫코노트 링크</h3><div class="muted">' + esc(r.owner_id) + '</div>' +
+        modal('<h3>펫코도니아 링크</h3><div class="muted">' + esc(r.owner_id) + '</div>' +
           '<textarea rows="3" style="width:100%" id="owLinkTxt" readonly>' + esc(r.url) + '</textarea>' +
           '<div class="muted">보호자에게 보내면 알림장·스토어·채팅이 열립니다.</div>' +
           '<div class="foot"><button class="btn" id="owLinkX">닫기</button></div>');
@@ -13205,7 +13205,7 @@ function v161VoucherRebuy(dogId, service) {
 
 function viewCoupon() {
   var v = $('#view');
-  v.innerHTML = pageHead('인앱 쿠폰', '발행 즉시 펫코노트 쿠폰함에 노출 · 통합결제에서 원클릭 적용',
+  v.innerHTML = pageHead('인앱 쿠폰', '발행 즉시 펫코도니아 쿠폰함에 노출 · 통합결제에서 원클릭 적용',
     '<button class="btn sm primary" id="cpIssue">+ 쿠폰 발행</button><a class="btn sm" href="#/manual#manual-voucher">사용법</a>') +
     '<div id="cpBody" class="empty">불러오는 중…</div>';
   var b = document.querySelector('#cpIssue');
@@ -13240,7 +13240,7 @@ function viewCoupon() {
         try {
           if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code);
         } catch (e) { }
-        modal('<h3>쿠폰 코드</h3><div class="muted">보호자에게 이 코드를 알려 주세요. 펫코노트 쿠폰함에도 함께 표시됩니다.</div>' +
+        modal('<h3>쿠폰 코드</h3><div class="muted">보호자에게 이 코드를 알려 주세요. 펫코도니아 쿠폰함에도 함께 표시됩니다.</div>' +
           '<div class="cp-code">' + esc(code) + '</div><div class="foot"><button class="btn primary" id="ccx">확인</button></div>');
         var x = document.querySelector('#ccx'); if (x) x.onclick = closeModal;
       };
@@ -13267,7 +13267,7 @@ function v161CouponModal() {
       '<div class="grid g2"><label class="f"><span class="l">시작일</span><input type="date" id="ciStart" value="' + todayStr() + '"></label>' +
       '<label class="f"><span class="l">만료일</span><input type="date" id="ciEnd" value="' + addDays(todayStr(), 30) + '"></label></div>' +
       '<label class="f"><span class="l">메모</span><input id="ciMemo" type="text"></label>' +
-      '<div class="foot"><button class="btn" id="ciX">닫기</button><button class="btn primary" id="ciGo">발행 · 펫코노트 노출</button></div>';
+      '<div class="foot"><button class="btn" id="ciX">닫기</button><button class="btn primary" id="ciGo">발행 · 펫코도니아 노출</button></div>';
     modal(html);
     var x = document.querySelector('#ciX'); if (x) x.onclick = closeModal;
     var go = document.querySelector('#ciGo');
@@ -13694,7 +13694,7 @@ function v161NextStopModal(roundKey, vehicle, doneId) {
   };
 }
 
-/* 보호자 펫코노트 — 픽업/드랍 인증샷 */
+/* 보호자 펫코도니아 — 픽업/드랍 인증샷 */
 (function () {
   if (typeof v161GuardianView !== 'function') return;
   var orig = v161GuardianView;
