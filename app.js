@@ -8953,7 +8953,7 @@ function v161NotifOpen() {
 /* ------------------------------ 채팅 ------------------------------ */
 
 /* 팀·전체방 · 직원 1:1/그룹 · 보호자 상담을 한 화면에서. 모바일은 목록↔대화 전환. */
-var CHAT = { rooms: [], room: '', messages: [], data: null, timer: null, lastTs: '', tab: 'staff', members: null, group: [], groupName: '' };
+var CHAT = { rooms: [], room: '', messages: [], data: null, timer: null, lastTs: '', tab: 'staff', members: null, group: [], groupName: '', polling: false };
 
 function v161ChatMobile() {
   try { return window.matchMedia('(max-width:819px)').matches; } catch (e) { return (window.innerWidth || 0) <= 819; }
@@ -9238,19 +9238,29 @@ function v161ChatOpenRoom(roomId) {
 }
 
 function v161ChatPoll() {
-  if (!CHAT.room) return;
+  if (!CHAT.room || CHAT.polling) return;
+  CHAT.polling = true;
   api('chat_messages', { room_id: CHAT.room, after: CHAT.lastTs, mark: 1 }).then(function (d) {
     if (!d || !d.messages || !d.messages.length) return;
-    for (var i = 0; i < d.messages.length; i++) CHAT.messages.push(d.messages[i]);
+    /* v1.7.13b — 전송 직후 폴링과 주기 폴링이 겹쳐도 같은 메시지를 두 번 그리지 않는다. */
+    var have = {}, fresh = [];
+    for (var h = 0; h < CHAT.messages.length; h++) have[CHAT.messages[h].msg_id] = 1;
+    for (var i = 0; i < d.messages.length; i++) {
+      if (d.messages[i].msg_id && have[d.messages[i].msg_id]) continue;
+      have[d.messages[i].msg_id] = 1;
+      CHAT.messages.push(d.messages[i]);
+      fresh.push(d.messages[i]);
+    }
+    if (!fresh.length) { CHAT.lastTs = d.messages[d.messages.length - 1].시각; return; }
     CHAT.lastTs = d.messages[d.messages.length - 1].시각;
     var box = document.querySelector('#chatMsgs');
     if (!box) { v161ChatRender(d); return; }
     var ph = box.querySelector('.empty');
     if (ph) ph.parentNode.removeChild(ph);
     var near = v161ChatNearBottom();
-    for (var j = 0; j < d.messages.length; j++) box.insertAdjacentHTML('beforeend', v161MsgHtml(d.messages[j]));
+    for (var j = 0; j < fresh.length; j++) box.insertAdjacentHTML('beforeend', v161MsgHtml(fresh[j]));
     if (near) v161ChatScrollEnd();
-  }).catch(function () { });
+  }).catch(function () { }).then(function () { CHAT.polling = false; });
 }
 
 function v161ChatNearBottom() {
