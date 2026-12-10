@@ -9032,12 +9032,29 @@ function v161RoomIcon(r) {
   if (r.유형 === '보호자상담방') return '🐾';
   return '💬';
 }
+/* 방 목록의 최근 메시지 시각 — 'YYYY-MM-DD HH:mm:ss', 시트 날짜값(엑셀 직렬), Date 모두 받는다. */
+function v161RoomTime(v) {
+  if (v === null || v === undefined || v === '') return '';
+  var s = String(v);
+  var m = s.match(/(\d{1,2}):(\d{2})/);
+  if (m) return (m[1].length < 2 ? '0' + m[1] : m[1]) + ':' + m[2];
+  var n = parseFloat(s);
+  if (!isNaN(n) && n > 0) {
+    var f = n % 1, mins = Math.round(f * 1440);
+    if (mins >= 1440) mins = 1439;
+    var h = Math.floor(mins / 60), mm = mins % 60;
+    if (h === 0 && mm === 0) return '';
+    return (h < 10 ? '0' + h : h) + ':' + (mm < 10 ? '0' + mm : mm);
+  }
+  return '';
+}
+
 function v161RoomItem(r) {
   var av = (r.유형 === '직원DM' && r.상대id)
     ? staffAvatar({ staff_id: r.상대id, 이름: r.이름 }, 36, 10)
     : '<div class="cr-av">' + v161RoomIcon(r) + '</div>';
   var last = r.최근메시지 || (r.유형 === '직원DM' ? '1:1 대화를 시작해 보세요' : '대화를 시작해 보세요');
-  var t = String(r.최근시각 || '').substring(11, 16);
+  var t = v161RoomTime(r.최근시각);
   return '<div class="chat-room' + (r.room_id === CHAT.room ? ' on' : '') + '" data-room="' + esc(r.room_id) + '">' + av +
     '<div class="cr-main"><div class="cr-top"><b>' + esc(r.이름 || '대화') + '</b>' +
     (t ? '<span class="cr-time">' + esc(t) + '</span>' : '') +
