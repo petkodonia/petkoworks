@@ -3434,6 +3434,7 @@ function staffModalForm(st, onSaved) {
     '<div class="side-label">근무</div>' +
     '<div class="grid g2">' +
     '<label class="f"><span class="l">기본근무</span><input id="stBase" type="text" value="' + esc(st.기본근무 || '') + '" placeholder="케어 / 케어팀장 / 메디컬 / 사무"></label>' +
+    '<label class="f"><span class="l">연차 적용</span><select id="stLeave"><option value="Y"' + (String(st.연차적용 || 'Y').toUpperCase() === 'Y' ? ' selected' : '') + '>Y — 연차 있음</option><option value="N"' + (String(st.연차적용 || 'Y').toUpperCase() === 'N' ? ' selected' : '') + '>N — 연차 없음(메디컬 5인 이하)</option></select></label>' +
     '<label class="f"><span class="l">근무요일 (예: 월수금)</span><input id="stDays" type="text" value="' + esc(st.근무요일 || '') + '" placeholder="월수금"></label>' +
     '<label class="f"><span class="l">출근기준 (비우면 자동)</span><input id="stBaseTime" type="time" value="' + esc(st.출근기준 || '') + '"></label>' +
     '<label class="f"><span class="l">승인슬롯 (쉼표)</span><input id="stSlots" type="text" value="' + esc(st.승인슬롯 || '') + '" placeholder="케O,케M,책O,지원"></label>' +
@@ -3467,6 +3468,7 @@ function staffModalForm(st, onSaved) {
       '연락처': m.querySelector('#stPhone').value.trim(), '상태': m.querySelector('#stState').value,
       'PIN': m.querySelector('#stPin').value.trim(),
       '기본근무': m.querySelector('#stBase').value.trim(), '근무요일': m.querySelector('#stDays').value.trim(),
+      '연차적용': (m.querySelector('#stLeave') || {}).value || 'Y',
       '출근기준': m.querySelector('#stBaseTime').value, '퇴사예정일': m.querySelector('#stLeave').value,
       '고용형태': m.querySelector('#stEmp').value.trim(),
       '계약형태': m.querySelector('#stContract').value, '주소정근로시간': m.querySelector('#stHours').value,
@@ -3948,6 +3950,18 @@ function attDiscipline(a) {
   return out;
 }
 /** 연차 5종 — 발생·이월·가용·사용·잔여 */
+/** 연차 적용 대상인가 — ① 직원.연차적용(Y/N) ② 없으면 규칙(김수진 Y · 염지원/한서경/수의 김은빈 N · 그 외 메디컬 N). */
+function attLeaveApplies(d) {
+  var st = (d && d.staff) || {};
+  var v = String(st.연차적용 || '').toUpperCase();
+  if (v === 'Y') return true;
+  if (v === 'N') return false;
+  var id = String(st.staff_id || '');
+  if (id === 'S020') return true;                                  // 김수진 — 연차 있음
+  if (['S015', 'S021', 'S028'].indexOf(id) >= 0) return false;     // 염지원 · 한서경 · 김은빈(수의)
+  if (st.역할 === '대표' || st.역할 === '대표원장') return false;
+  return !(String(st.파트 || '') === '메디컬' || String(st.팀 || '') === '메디컬');
+}
 function attLeave5(d, settings, absentArg) {
   var bal = (d && d.leave && d.leave.잔여) || {};
   var 발생 = (bal.발생 !== undefined) ? bal.발생 : ((bal.부여 !== undefined) ? bal.부여 : 0);
@@ -3963,6 +3977,11 @@ function attLeave5(d, settings, absentArg) {
   var 가용 = Number(발생 || 0) + 이월;
   /* 사규(2026-12-10 #20975): 무단결석 1회 = 연차 1일 삭감(가용 한도 내), 가용 소진 초과분은 무급휴가. */
   var absent = Math.max(0, Number(absentArg) || 0);
+  /* 메디컬센터 5인 이하 → 법정 연차 없음. 단 김수진(S020)은 연차 있음 — 직원.연차적용(Y/N)이 정본(지시 #21007·#21018). */
+  if (!attLeaveApplies(d)) {
+    return { 발생: '-', 이월: '-', 가용: '-', 사용: (실제 || '-'), 실제사용: 실제, 삭감: 0,
+             잔여: '-', 무급: Math.max(0, Math.round(((실제 || 0) + absent) * 10) / 10), hasCarry: false, noLeave: true };
+  }
   var 여유 = Math.max(0, 가용 - 실제);
   var 삭감 = Math.min(absent, 여유);
   var 사용 = Math.round((실제 + 삭감) * 10) / 10;
@@ -3992,13 +4011,18 @@ function attPanelHtml(d, ta, a, settings, sid) {
     stat('연차 사용(월)', (a.연차사용 || 0) + '일') + '</div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + warn +
     '<span class="chip mini">지각 3회 → 무단결석 1회 환산</span><span class="chip mini">30분 이상 지각 → 즉시 무단결석 1회</span></div>' +
-    '<div class="muted small" style="margin:10px 0 4px">연차 (올해)</div>' +
+    '<div class="muted small" style="margin:10px 0 4px">연차 (올해)' +
+    (lv.noLeave ? ' <span class="chip warn">연차 없음 — 메디컬센터 5인 이하</span>' : '') + '</div>' +
     '<div class="grid g3 sc-kpi">' +
-    stat('올해 발생', lv.발생 + '일') + stat('이월', lv.이월 + '일') + stat('가용 연차', lv.가용 + '일') +
-    stat('사용 연차', lv.사용 + '일') + stat('잔여 연차', lv.잔여 + '일', lv.잔여 < 0) +
+    stat('올해 발생', lv.noLeave ? '-' : lv.발생 + '일') + stat('이월', lv.noLeave ? '-' : lv.이월 + '일') +
+    stat('가용 연차', lv.noLeave ? '-' : lv.가용 + '일') +
+    stat('사용 연차', lv.noLeave ? (lv.사용 === '-' ? '-' : lv.사용 + '일') : lv.사용 + '일') +
+    stat('잔여 연차', lv.noLeave ? '-' : lv.잔여 + '일', !lv.noLeave && lv.잔여 < 0) +
     stat('무급휴가', lv.무급 + '일', lv.무급 > 0) + '</div>' +
-    '<div class="muted small" style="margin-top:6px">무단결석 ' + esc(String(st.무단합계)) + '회 → 사용 연차 +' + esc(String(lv.삭감)) + '일 삭감(가용 한도 내)' +
-    (lv.무급 > 0 ? ' · 초과 ' + lv.무급 + '일은 <b style="color:#C80808">무급휴가</b>(급여 미인정 · 일할 계산 삭감)' : '') + '</div>' +
+    '<div class="muted small" style="margin-top:6px">' + (lv.noLeave
+      ? '메디컬센터는 5인 이하 사업장으로 법정 연차가 없습니다 — 무단결석 ' + esc(String(st.무단합계)) + '회는 바로 무급휴가.'
+      : '무단결석 ' + esc(String(st.무단합계)) + '회 → 사용 연차 +' + esc(String(lv.삭감)) + '일 삭감(가용 한도 내)') +
+    (lv.무급 > 0 ? ' · <b style="color:#C80808">무급휴가 ' + lv.무급 + '일</b> (급여 미인정 · 일할 계산 삭감)' : '') + '</div>' +
     (lates.length ? '<div class="muted small" style="margin:10px 0 4px">지각 기록 <span class="muted">(기준 출근 대비 초과분)</span></div>' + lates.map(function (r) {
       var m = Number(r.지각분) || 0;
       return '<div class="list-item"><span class="chip mini">' + esc(String(r.날짜).substring(5)) + ' (' + esc(r.요일 || '') + ')</span>' +
@@ -4007,7 +4031,7 @@ function attPanelHtml(d, ta, a, settings, sid) {
         (r.지각사유 ? '<div class="muted small">' + esc(r.지각사유) + '</div>' : '') + '</div>' +
         (m >= 30 ? '<span class="chip mini bad">무단결석 1회 환산</span>' : '') + '</div>';
     }).join('') : '') +
-    (d.canEdit ? '<div class="row" style="gap:6px;margin-top:8px"><label class="f" style="flex:1"><span class="l">이월 연차(일)</span>' +
+    (d.canEdit && !lv.noLeave ? '<div class="row" style="gap:6px;margin-top:8px"><label class="f" style="flex:1"><span class="l">이월 연차(일)</span>' +
       '<input id="scCarry" type="number" step="0.5" min="0" value="' + esc(String(lv.이월)) + '"></label>' +
       '<button class="btn sm" id="scCarryGo" style="align-self:flex-end">이월 저장</button></div>' : '') +
     '<div class="muted small" style="margin-top:8px;line-height:1.6;background:#FAF7F8;border:1px solid var(--line);border-radius:10px;padding:9px 11px">' +
