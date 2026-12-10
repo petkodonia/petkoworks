@@ -392,25 +392,10 @@ function paintShell(user) {
   /* v1.7.0 — 첫 탭·사이드바 홈을 직군별 첫 화면으로 */
   var homeHash = v170HomeHash(user);
   var hk = v170Role(user);
-  var t0 = $('#tabs a[data-nav="board"]');
-  if (t0) {
-    t0.setAttribute('href', homeHash);
-    if (t0.removeAttribute) t0.removeAttribute('data-nav2');
-    if (hk === 'exec') t0.setAttribute('data-nav2', 'exec');
-    if (hk === 'lead') t0.setAttribute('data-nav2', 'lead');
-    if (hk === 'medical') t0.setAttribute('data-nav2', 'medhome');
-    if (hk === 'crew') t0.setAttribute('data-nav2', 'home');
-    t0.querySelector('span:last-child').textContent = hk === 'exec' ? '경영' : (hk === 'lead' ? '팀장' : (hk === 'medical' ? '메디컬' : '홈'));
-  }
-  /* v1.7.4 — 하단 '보고' 탭은 내가 실제로 쓰는 화면으로 보낸다(보고서 → OJT → 케어노트). */
-  var tf = $('#tabs a[data-nav="form"]');
-  if (tf) {
-    var wd = writeDuty();
-    var th = wd['보고'] ? '#/report-form' : (wd.ojt ? '#/onboarding' : (wd['케어노트'] ? '#/carenote' : '#/report-form'));
-    tf.setAttribute('href', th);
-    var tl = tf.querySelector('span:last-child');
-    if (tl) tl.textContent = wd['보고'] ? '보고' : (wd.ojt ? 'OJT' : (wd['케어노트'] ? '케어노트' : '보고'));
-  }
+  /* v1.7.19 — 하단 메뉴바: 직무별 기본값 + 본인이 고른 탭(첫 탭·더보기 고정).
+   *  경영지원은 영상피드·케어노트를 빼고 결재·근무·채팅·AI 로 채운다. */
+  v1719TabsPaint(user);
+  v1719PullSoon();
   var sh = $('#sideHome');
   if (sh) {
     sh.setAttribute('href', homeHash);
@@ -1005,7 +990,7 @@ function execPaint(d, meta) {
     '<a class="chip ' + (sa.남음 ? 'warn' : '') + '" href="#/salon">펫살롱 ' + sa.완료 + '/' + sa.건수 + (sa.남음 ? ' · 남음 ' + sa.남음 : '') + (sa.노쇼 ? ' · 노쇼 ' + sa.노쇼 : '') + '</a>' +
     '<a class="chip ' + (is.높음 ? 'bad' : (is.열림 ? 'warn' : 'ok')) + '" href="#/dogs">이슈 ' + (is.열림 + is.확인) + (is.높음 ? ' (높음 ' + is.높음 + ')' : '') + '</a>' +
     '<a class="chip ' + (md.미승인 ? 'warn' : 'ok') + '" href="#/media/review">영상 미승인 ' + md.미승인 + '</a>' +
-    '<a class="chip ' + (md.미촬영 ? 'warn' : '') + '" href="#/media/board">4슬롯 누락 ' + md.미촬영 + '</a>' +
+    '<a class="chip ' + (md.미촬영 ? 'warn' : '') + '" href="#/media/board">영상피드 누락 ' + md.미촬영 + '</a>' +
     (mb['오늘'] === false ? '<a class="chip" href="#/bodycheck">멍바디 — 매주 금요일</a>'
       : '<a class="chip ' + (mb.미체크 ? 'warn' : 'ok') + '" href="#/bodycheck">멍바디 ' + mb.미체크 + '/' + mb.대상 + '</a>') +
     '<a class="chip ' + (rp.미제출 ? 'warn' : 'ok') + '" href="#/report-form/status">보고 미제출 ' + rp.미제출 + '/' + rp.대상 + '</a>' +
@@ -1055,11 +1040,12 @@ function viewExec() {
   }
   var v = $('#view');
   v.innerHTML = pageHead('경영총괄', dateKo(state.date) + ' · 오늘 매출·운영·결재를 한 화면에',
-    dateNav('exDate', state.date) + '<button class="btn sm" id="exReload">새로고침</button>') +
-    '<div id="exQueue"></div><div id="exAttBoard"></div><div id="exAtt"></div>' +
-    '<div id="exRoot"><div class="empty">불러오는 중…</div></div>' +
-    '<div id="exReport"></div><div id="exBrief"></div>';
+    dateNav('exDate', state.date) +
+    '<button class="btn sm v1719-ebtn" id="exEdit" data-hl-edit="exec">⚙️ 홈 편집</button>' +
+    '<button class="btn sm" id="exReload">새로고침</button>') +
+    v1719Body('exec');          /* v1.7.19 — 내가 켜고 끈 블록만, 내가 정한 순서로 */
   bindDateNav('exDate', viewExec);
+  v1719Mount('exec');
   var rl = $('#exReload');
   if (rl) rl.onclick = function () { cacheBustAction('exec_home'); viewExec(); toast('새로 불러왔습니다'); };
   swr('exec_home', { date: state.date }, execPaint);
@@ -1988,7 +1974,7 @@ function ttSlotSheet(d, staffId, min) {
     roles.map(function (r) {
       return '<button class="btn sm" data-role="' + esc(r) + '">' + esc((TT_ICON[r] || '') + ' ' + chalkName(r)) + '</button>';
     }).join('') + '</div>' +
-    '<div class="cm-note">시간대별 업무(픽업·집중·재활훈련·4슬롯)는 <a href="#/training-plan">집중·재활훈련</a>, 직원 교대 휴게는 <a href="#/break">직원 휴게</a>에서 넣습니다.</div>' +
+    '<div class="cm-note">시간대별 업무(픽업·집중·재활훈련·영상피드)는 <a href="#/training-plan">집중·재활훈련</a>, 직원 교대 휴게는 <a href="#/break">직원 휴게</a>에서 넣습니다.</div>' +
     '<div class="foot"><button class="btn ghost" id="ttX">닫기</button></div>';
   var m = modal(h);
   m.querySelector('#ttX').onclick = closeModal;
@@ -2412,7 +2398,7 @@ function viewCheckin() {
  * 오늘(date) 등원할 아이를 고르고 담당 선생님을 붙인다. 저장은 세션 1행(상태 예정)이라
  * v1.7.5 — 팀 선택 드롭다운 제거(2026-12-10 사용자 지시 "팀지정은 빼도돼"). 팀은 고른 선생님의
  * 소속팀을 서버(admitAssign_)가 자동으로 채우므로 화면에서 팀을 따로 고를 필요가 없다.
- * 보드·4슬롯 상황판·등원 체크·경영총괄이 같은 데이터를 본다.
+ * 보드·영상피드·등원 체크·경영총괄이 같은 데이터를 본다.
  * 누르면 화면이 먼저 바뀌고(낙관적) 서버 저장이 따라간다 — 실패하면 되돌린다.
  */
 var ADMIT = { date: '', data: null, q: '', dept: '', busy: false, route: null, page: 0 };
@@ -3078,7 +3064,7 @@ function viewDog(id) {
       ((d.media && d.media.length) ? d.media.map(function (m) {
         return bubble({ 이름: (m.촬영자 && m.촬영자.이름) || m.코멘트작성자, 배지: m.촬영자 && m.촬영자.배지,
           코멘트: m.코멘트, slotLabel: m.slotLabel, 날짜: m.날짜 });
-      }).join('') : '<div class="empty">아직 등록된 한마디가 없습니다. 4슬롯 업로드에서 담당 선생님이 한 줄 남길 수 있어요.</div>') +
+      }).join('') : '<div class="empty">아직 등록된 한마디가 없습니다. 영상피드 업로드에서 담당 선생님이 한 줄 남길 수 있어요.</div>') +
       '<div class="tb-preview" style="margin-left:0">보호자 타임라인에 이렇게 보입니다.</div></div>';
 
     // 배식·급여 상세
@@ -3557,7 +3543,7 @@ function viewOwnerForm(id) {
       '<label class="f"><span class="l">메모</span><input id="ofMemo" type="text" value="' + esc(o.메모 || '') + '"></label>' +
       '<div id="ofWarn" class="small"></div>' +
       '<button class="btn primary block" id="ofSave" style="margin-top:10px">' + (isNew ? '보호자 등록' : '저장') + '</button>' +
-      '<div class="muted small" style="margin-top:8px">연락처는 010-XXXX-XXXX로 정규화되어 저장되며, 4슬롯 영상·등하원·리포트 알림톡의 수신 키로 쓰입니다.</div></div>';
+      '<div class="muted small" style="margin-top:8px">연락처는 010-XXXX-XXXX로 정규화되어 저장되며, 영상피드 영상·등하원·리포트 알림톡의 수신 키로 쓰입니다.</div></div>';
     $('#ofBody').outerHTML = '<div id="ofBody">' + html + '</div>';
     function val(k2) { var el = $('#' + k2); return el ? String(el.value || '').trim() : ''; }
     $('#ofPhone').addEventListener('blur', function () {
@@ -4243,7 +4229,7 @@ function viewStaffCard(sid) {
           '<div><b>' + esc(x.dog || '개체') + '</b> <span class="muted small">' + esc(x.slotLabel) + '</span> ' +
           '<span class="who">' + esc(x.피드백작성자) + '</span></div>' +
           '<div class="small">' + esc(x.내부피드백) + '</div></div></div>';
-      }).join('') : '<div class="empty">아직 피드백이 없습니다. 4슬롯 승인함·포토제닉 화면에서 남길 수 있습니다.</div>') + '</div>';
+      }).join('') : '<div class="empty">아직 피드백이 없습니다. 영상피드 승인함·포토제닉 화면에서 남길 수 있습니다.</div>') + '</div>';
     var notes = d.서술평가 || [];
     h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>대표이사 · 대표원장 서술평가</div>' +
       (notes.length ? notes.map(function (n) {
@@ -5157,11 +5143,11 @@ function viewMediaReview() {
   });
 }
 
-/* 11. 4슬롯 상황판 */
+/* 11. 영상피드 (옛 4슬롯 상황판 — 라우트 #/media/board 유지) */
 function viewMediaBoard() {
   var dept = localStorage.getItem('petko_dept') || '유치원';
   var v = $('#view');
-  v.innerHTML = pageHead('훈련영상 상황판', '견 × 필수 4슬롯 · 미촬영이 바로 보입니다',
+  v.innerHTML = pageHead('영상피드', '견 × 필수 슬롯 · 미촬영이 바로 보입니다',
     (state.user && state.user.canPhoto ? '<a class="btn sm" href="#/photogenic">⭐ 포토제닉</a>' : '') +
     dateNav('mbDate', state.date)) + '<div id="mbBody" class="empty">불러오는 중…</div>';
   bindDateNav('mbDate', viewMediaBoard);
@@ -5175,7 +5161,7 @@ function viewMediaBoard() {
   }).catch(function () { });
 }
 
-/** 4슬롯 표(캐시·실시간 공통). */
+/** 영상피드 표(캐시·실시간 공통). */
 function mbPaint(d, meta) {
   var html = '<div class="row" style="margin-bottom:10px">' +
     d.depts.map(function (x) {
@@ -5394,7 +5380,7 @@ function viewPhotogenic() {
   var cur = state.pgStatus || '전체';
   var v = $('#view');
   v.innerHTML = pageHead('⭐ 포토제닉 후보함', '게시 후보 · 촬영동의·SNS동의가 확인된 자료만 모입니다',
-    '<a class="btn sm" href="#/media/board">4슬롯 상황판</a><a class="btn sm" href="#/media/review">승인함</a>') +
+    '<a class="btn sm" href="#/media/board">영상피드</a><a class="btn sm" href="#/media/review">승인함</a>') +
     '<div id="pgBody" class="empty">불러오는 중…</div>';
   api('photogenic', { 게시상태: cur }).then(function (d) {
     if (!d) return;
@@ -5411,7 +5397,7 @@ function viewPhotogenic() {
       '<a class="btn sm ghost" style="margin-left:auto" href="https://www.instagram.com/" target="_blank" rel="noopener">인스타 열기 ↗</a></div>';
     if (!d.items.length) {
       html += '<div class="card empty">아직 ⭐ 포토제닉으로 올린 자료가 없습니다.<br>' +
-        '4슬롯 업로드·승인 화면에서 <b>⭐ 포토제닉 추천</b>을 체크하면 여기로 모입니다.</div>';
+        '영상피드 업로드·승인 화면에서 <b>⭐ 포토제닉 추천</b>을 체크하면 여기로 모입니다.</div>';
     } else {
       html += '<div class="pg-grid">';
       d.items.forEach(function (it) {
@@ -6590,7 +6576,7 @@ function viewTasks() {
       if (fb && fb.items && fb.items.length) {
         var box = '<div class="card" style="margin-bottom:12px;border-color:#F0D89A;background:#FFFDF7"><div class="card-t"><span class="dot" style="background:#C98A00"></span>' +
           '선생님 피드백 ' + fb.total + '건 <span class="fb-tag">내부 전용</span>' +
-          '<a class="btn sm ghost" style="margin-left:auto" href="#/media/board">4슬롯 상황판</a></div>' +
+          '<a class="btn sm ghost" style="margin-left:auto" href="#/media/board">영상피드</a></div>' +
           fb.items.map(function (it) {
             return '<div class="fb-line"><div class="d">' + esc(String(it.날짜).substring(5)) + '</div><div style="flex:1">' +
               '<div><b>' + esc(it.dog || '개체') + '</b> <span class="muted small">' + esc(it.slotLabel) + '</span> ' +
@@ -6817,7 +6803,7 @@ function viewMore() {
     ['📸 영상촬영', [
       ['#/capture', '📹 인앱 촬영'],
       ['#/capture/drafts', '🗂 드래프트 · 편집함'],
-      ['#/media/board', '4슬롯 상황판'],
+      ['#/media/board', '영상피드'],
       ['#/media/review', '영상 승인함', 'canLead'],
       ['#/photogenic', '⭐ 포토제닉 후보함', 'canPhoto']
     ]],
@@ -10007,8 +9993,8 @@ var V161_MANUAL = [
     use: ['#/capture에서 아이·슬롯을 고르고 아래 원형 셔터를 누릅니다(영상은 최대 15초, 다시 누르면 정지).',
           '찍은 영상은 이 기기에만 저장되고, [드래프트 · 편집함]에서 다시 봅니다.',
           '[편집]에서 구간·음소거·크롭·밝기를 조정하고 한마디를 적은 뒤 [승인 요청]을 누릅니다.'] },
-  { id: 'manual-media', title: '4슬롯 · 포토제닉', icon: '▤', link: '#/media/board',
-    desc: '영상 1·2, 훈련, 식사 등 4슬롯 촬영 상황과 승인 상태를 한눈에 봅니다. ⭐ 포토제닉은 SNS 동의가 확인된 아이만 지정할 수 있습니다.',
+  { id: 'manual-media', title: '영상피드 · 포토제닉', icon: '▤', link: '#/media/board',
+    desc: '영상 1·2, 훈련, 식사 등 영상피드 촬영 상황과 승인 상태를 한눈에 봅니다. ⭐ 포토제닉은 SNS 동의가 확인된 아이만 지정할 수 있습니다.',
     why: '슬롯을 비워 두면 보호자 알림장이 빕니다. 촬영·승인·발송 상태를 같은 판에서 보여 주어 누가 무엇을 해야 하는지 즉시 보이게 했습니다.',
     use: ['슬롯 셀을 눌러 촬영·승인·발송 상태를 확인합니다.', '팀장은 영상 승인함에서 반려 사유를 남길 수 있습니다.', '포토제닉 지정은 동의 미확인 아이에게는 막힙니다.'] },
   { id: 'manual-pickdrop', title: '픽드랍 라이브맵 · 자체 내비', icon: '🚐', link: '#/pickdrop',
@@ -10061,6 +10047,11 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.19', date: '2026-12-10', items: [
+    '⚙️ 홈 편집 — 첫 화면(경영·팀장·메디컬·내 홈)의 블록을 직접 켜고 끄고 ▲▼로 순서 변경',
+    '빠른 바로가기·하단 메뉴바 탭도 내가 고르기 · 기본값 복원 버튼',
+    '직무별 하단 메뉴바 — 경영지원은 영상피드·케어노트 대신 결재·근무·채팅·AI',
+    '4슬롯 → 영상피드 로 이름 변경(라우트 #/media/board 그대로)' ] },
   { v: '1.7.17', date: '2026-12-10', items: [
     '🐶 코비 AI 비서 — 3D 코비 아바타를 상단 헤더·사이드바·#/ai·말풍선에 적용',
     '아바타 이미지 icons/coby-assistant.png(256px) — 흰 원형 프레임 그대로 원형 처리'] },
@@ -10079,7 +10070,7 @@ var V161_CHANGELOG = [
     '경영진 보안 현황 — 경영지원 홈 카드 · #/security · 인사카드 서약 상태' ] },
   { v: '1.7.12', date: '2026-12-10', items: [
     '보호자용 펫코도니아 파스텔 톤 — 크루·경영 화면(#C80808)과 완전 분리',
-    '오늘 알림장 한 화면: 우리 아이 상태 · 오늘의 4슬롯 · 선생님 케어노트',
+    '오늘 알림장 한 화면: 우리 아이 상태 · 오늘의 영상피드 · 선생님 케어노트',
     '오늘의 등·하원 배차·인증샷 타임라인(20초 자동 갱신)',
     '내일 등원 원터치 요청 · 시간·픽드랍 지정 · 이용권 잔여/유효기간',
     '이번 달 멍바디 요약(체중·체온·판정) · 센터 안내(02-512-2575)'] },
@@ -10178,6 +10169,676 @@ function viewManual() {
   }
 }
 
+
+/* ============================================================================
+ * v1.7.19 — 첫 화면 직접 편집 · 직무별 하단 메뉴바
+ *  ① #/exec · #/lead · #/medical-home · #/home 을 이루는 실제 블록(섹션 컨테이너 div)을
+ *     레지스트리로 구조화한다. 화면은 이 목록의 '내 순서·내 ON/OFF' 대로만 그린다.
+ *  ② 편집은 localStorage 에 (staff_id + homeKind) 로 먼저 저장 → 새로고침·재진입 0ms 반영.
+ *  ③ 백엔드(home_layout_get/save)와는 화면을 그린 뒤 백그라운드로만 주고받는다(체감 속도 무관).
+ *  ④ 하단 메뉴바도 직무별 기본값을 갖고, 편집 모달에서 가운데 탭 4개를 바꿀 수 있다.
+ * ========================================================================== */
+
+var V1719_LS = 'petko_home_v1719:';
+var V1719_TABS_LS = 'petko_home_tabs_v1719:';
+var V1719_CACHE = {};
+var V1719_TABS_CACHE = {};
+
+/** 첫 화면 블록 레지스트리 — h 는 데이터가 채워지기 전의 컨테이너 HTML 그대로. */
+var V1719_SEC = {
+  exec: [
+    { id: 'quick', t: '빠른 바로가기', i: '⚡' },
+    { id: 'exQueue', t: '팀장 미처리 · 결재 큐', i: '📌', h: '<div id="exQueue"></div>' },
+    { id: 'exAttBoard', t: '출퇴근 현황판', i: '🕘', h: '<div id="exAttBoard"></div>' },
+    { id: 'exAtt', t: '당일 출퇴근 현황', i: '👥', h: '<div id="exAtt"></div>' },
+    { id: 'exRoot', t: '오늘 매출 · 운영 · 결재', i: '📊', h: '<div id="exRoot"><div class="empty">불러오는 중…</div></div>' },
+    { id: 'exReport', t: '업무 보고서 제출 현황', i: '✎', h: '<div id="exReport"></div>' },
+    { id: 'exBrief', t: '대표 보고용 일일보고', i: '📝', h: '<div id="exBrief"></div>' }
+  ],
+  lead: [
+    { id: 'quick', t: '빠른 바로가기', i: '⚡' },
+    { id: 'ldNav', t: '오늘 내 임무', i: '🧭', h: '<div id="ldNav"></div>' },
+    { id: 'ldQueue', t: '팀장 미처리 · 일과', i: '📌', h: '<div id="ldQueue"></div>' },
+    { id: 'ldTrain', t: '오늘의 훈련 지정', i: '🎯', h: '<div id="ldTrain"></div>' },
+    { id: 'ldBrief', t: '오늘 브리핑', i: '🗞', h: '<div id="ldBrief"></div>' },
+    { id: 'ldTeam', t: '팀 근무 현황', i: '👥', h: '<div id="ldTeam"></div>' },
+    { id: 'ldReport', t: '업무 보고서 현황', i: '✎', h: '<div id="ldReport"></div>' },
+    { id: 'ldChalk', t: '오늘 칠판', i: '🖍', h: '<div id="ldChalk"></div>' }
+  ],
+  medical: [
+    { id: 'quick', t: '빠른 바로가기', i: '⚡' },
+    { id: 'mdNav', t: '오늘 내 임무', i: '🧭', h: '<div id="mdNav"></div>' },
+    { id: 'mdShift', t: '메디컬 근무 · 교대', i: '🩺', h: '<div id="mdShift"></div>' },
+    { id: 'mdBrief', t: '일일업무계획 · 메디컬', i: '🗒', h: '<div id="mdBrief"></div>' },
+    { id: 'mdClose', t: '마감 Checklist · 3층', i: '✅', h: '<div id="mdClose"></div>' },
+    { id: 'mdMeds', t: '오늘 투약 · 관찰', i: '💊', h: '<div id="mdMeds"></div>' },
+    { id: 'mdHand', t: '수의 테크니션 인수인계', i: '🔁', h: '<div id="mdHand"></div>' }
+  ],
+  home: [
+    { id: 'quick', t: '빠른 바로가기', i: '⚡' },
+    { id: 'hmNav', t: '오늘 내 임무', i: '🧭', h: '<div id="hmNav"></div>' },
+    { id: 'hmDuty', t: '내가 쓸 기록', i: '✎', h: '<div id="hmDuty"></div>' },
+    { id: 'hmBrief', t: '오늘 브리핑', i: '🗞', h: '<div id="hmBrief"></div>' },
+    { id: 'hmNoti', t: '확인할 일 · 알림', i: '🔔', h: '<div id="hmNoti"></div>' },
+    { id: 'hmDogs', t: '오늘 등원견', i: '🐶', h: '<div id="hmDogs"></div>' },
+    { id: 'hmMine', t: '내 업무 타임테이블', i: '⏱', h: '<div id="hmMine"></div>' },
+    { id: 'hmAll', t: '전체 타임테이블', i: '▤', h: '<div id="hmAll"></div>' }
+  ]
+};
+
+/* ---------------- 사용자·키 ---------------- */
+
+function v1719Sid() {
+  var u = (typeof state !== 'undefined' && state && state.user) || {};
+  return String(u.staff_id || u.이름 || 'anon');
+}
+function v1719Key(kind) { return V1719_LS + v1719Sid() + ':' + kind; }
+function v1719TabsKey() { return V1719_TABS_LS + v1719Sid(); }
+function v1719KindLabel(kind) {
+  return ({ exec: '경영총괄 홈', lead: '팀장 홈', medical: '메디컬 홈', home: '내 홈' })[kind] || '첫 화면';
+}
+function v1719ViewFn(kind) {
+  return ({ exec: viewExec, lead: viewLead, medical: viewMedicalHome, home: viewHome })[kind] || null;
+}
+
+/* ---------------- 메뉴 카탈로그(권한 통과한 것만) ---------------- */
+
+function v1719SplitLabel(s) {
+  s = String(s || '').trim();
+  var m = s.match(/^([^\w가-힣]+)\s*(.+)$/);
+  if (m && m[2]) return { i: m[1].trim(), label: m[2].trim() };
+  return { i: '', label: s };
+}
+var V1719_MENU_CACHE = null;
+function v1719Menu() {
+  if (V1719_MENU_CACHE) return V1719_MENU_CACHE;
+  var out = [], seen = {};
+  function add(href, label, perm) {
+    if (!href || seen[href]) return;
+    if (perm && !v173Perm(perm)) return;
+    seen[href] = 1;
+    var p = v1719SplitLabel(label);
+    out.push({ href: href, label: p.label, i: p.i, perm: perm || '' });
+  }
+  /* 직군 홈·결재함은 메뉴 트리에 없으므로 먼저 넣는다. */
+  add('#/exec', '📊 경영총괄 홈', 'exec');
+  add('#/approvals', '✅ 결재 · 확인', 'exec');
+  add('#/lead', '🧭 팀장 홈', 'lead');
+  add('#/medical-home', '🏥 메디컬 홈', '');
+  add('#/home', '🏠 내 홈', '');
+  var i, j, k;
+  for (i = 0; i < V173_MENU.length; i++) {
+    var mids = V173_MENU[i].mids || [];
+    for (j = 0; j < mids.length; j++) {
+      var leaves = mids[j].leaves || [];
+      for (k = 0; k < leaves.length; k++) add(leaves[k].href, leaves[k].label, leaves[k].perm);
+    }
+  }
+  V1719_MENU_CACHE = out;
+  return out;
+}
+function v1719MenuMap() {
+  var m = {}, list = v1719Menu();
+  for (var i = 0; i < list.length; i++) m[list[i].href] = list[i];
+  return m;
+}
+function v1719MenuPerm(href) {
+  var m = v1719MenuMap()[href];
+  return m ? !!m.perm : false;
+}
+function v1719MenuOk(href) {
+  var list = v1719Menu();
+  for (var i = 0; i < list.length; i++) if (list[i].href === href) return true;
+  return false;
+}
+function v1719MenuLabel(href, fallback) {
+  var m = v1719MenuMap()[href];
+  return m ? { label: m.label, i: m.i } : { label: fallback || String(href || '').replace('#/', ''), i: '•' };
+}
+
+/* ---------------- 빠른 바로가기 기본값 ---------------- */
+
+function v1719DutyTab() {
+  var wd = writeDuty();
+  if (wd['보고']) return '#/report-form';
+  if (wd.ojt) return '#/onboarding';
+  if (wd['케어노트']) return '#/carenote';
+  return '#/report-form';
+}
+function v1719QuickDefault(kind) {
+  var pool = ({
+    exec: ['#/approvals', '#/report-form/status', '#/supplies', '#/media/review', '#/org'],
+    lead: ['#/board', '#/shift', '#/carenote', '#/handover', '#/chat'],
+    medical: ['#/handover', '#/dogs', '#/bodycheck', '#/report-form/close', '#/chat'],
+    home: ['#/tasks', '#/board', '#/capture', '#/handover', '#/chat']
+  })[kind] || [];
+  var mm = v1719MenuMap(), out = [];
+  for (var i = 0; i < pool.length; i++) {
+    var m = mm[pool[i]];
+    if (m) out.push({ href: m.href, label: m.label, i: m.i });
+  }
+  return out;
+}
+
+/* ---------------- 레이아웃 읽기/쓰기 (localStorage = 0ms) ---------------- */
+
+function v1719Ids(kind) {
+  var out = [], sec = V1719_SEC[kind] || [];
+  for (var i = 0; i < sec.length; i++) out.push(sec[i].id);
+  return out;
+}
+function v1719Default(kind) {
+  return { v: 1, order: v1719Ids(kind), off: {}, quick: null, ts: 0 };
+}
+function v1719Get(kind) {
+  var k = v1719Key(kind);
+  if (V1719_CACHE[k]) return V1719_CACHE[k];
+  var ids = v1719Ids(kind), lay = v1719Default(kind), raw = null;
+  try { raw = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { raw = null; }
+  if (raw && typeof raw === 'object') {
+    var order = [], i;
+    var src = raw.order || [];
+    for (i = 0; i < src.length; i++) {
+      if (ids.indexOf(src[i]) >= 0 && order.indexOf(src[i]) < 0) order.push(src[i]);
+    }
+    for (i = 0; i < ids.length; i++) if (order.indexOf(ids[i]) < 0) order.push(ids[i]);  /* 새 블록은 뒤에 */
+    lay.order = order;
+    var off = {}, ro = raw.off || {};
+    for (var key in ro) {
+      if (ro.hasOwnProperty(key) && ro[key] && ids.indexOf(key) >= 0) off[key] = 1;
+    }
+    lay.off = off;
+    if (raw.quick && typeof raw.quick.length === 'number') {
+      var q = [];
+      for (i = 0; i < raw.quick.length; i++) {
+        var t = raw.quick[i];
+        if (t && t.href) q.push({ href: String(t.href), label: String(t.label || ''), i: String(t.i || '') });
+      }
+      lay.quick = q;
+    }
+    lay.ts = raw.ts || 0;
+  }
+  if (!lay.quick) lay.quick = v1719QuickDefault(kind);
+  V1719_CACHE[k] = lay;
+  return lay;
+}
+function v1719Put(kind, lay) {
+  lay = lay || v1719Get(kind);
+  lay.ts = Date.now();
+  V1719_CACHE[v1719Key(kind)] = lay;
+  var blob = { v: 1, order: lay.order, off: lay.off, quick: lay.quick, ts: lay.ts };
+  try { localStorage.setItem(v1719Key(kind), JSON.stringify(blob)); } catch (e) { }
+  v1719Push(kind, blob);
+  return lay;
+}
+function v1719Reset(kind) {
+  try { localStorage.removeItem(v1719Key(kind)); } catch (e) { }
+  delete V1719_CACHE[v1719Key(kind)];
+  var lay = v1719Get(kind);
+  var blob = { v: 1, order: lay.order, off: lay.off, quick: lay.quick, ts: 0, reset: 1 };
+  v1719Push(kind, blob);
+  return lay;
+}
+
+/* ---------------- 백엔드 동기화(화면을 막지 않는다) ---------------- */
+
+var V1719_PUSH_T = {}, V1719_PULLED = 0;
+function v1719Push(kind, blob) {
+  if (!state.token) return;
+  clearTimeout(V1719_PUSH_T[kind]);
+  V1719_PUSH_T[kind] = setTimeout(function () {
+    try {
+      api('home_layout_save', { kind: kind, blob: JSON.stringify(blob) }).catch(function () { });
+    } catch (e) { }
+  }, 1200);
+}
+function v1719PullSoon() {
+  if (V1719_PULLED || !state.token) return;
+  V1719_PULLED = 1;
+  setTimeout(v1719Pull, 1500);
+}
+/** 다른 기기(APK·PC)에서 저장한 레이아웃을 뒤늦게 가져와, 이 기기 것보다 새로울 때만 적용한다. */
+function v1719Pull() {
+  try {
+    api('home_layout_get', {}).then(function (d) {
+      if (!d || !d.layouts) return;
+      var changed = [], kind;
+      for (kind in d.layouts) {
+        if (!d.layouts.hasOwnProperty(kind)) continue;
+        var remote = d.layouts[kind];
+        if (!remote || typeof remote !== 'object') continue;
+        var lk = (kind === 'tabs') ? v1719TabsKey() : (V1719_SEC[kind] ? v1719Key(kind) : '');
+        if (!lk) continue;
+        var local = null;
+        try { local = JSON.parse(localStorage.getItem(lk) || 'null'); } catch (e) { local = null; }
+        var lts = 0;
+        if (local) lts = (kind === 'tabs') ? (local.ts || 0) : (local.ts || 0);
+        if (remote.reset) { lts = 0; }
+        if (lts >= (remote.ts || 0) && !remote.reset) continue;
+        if (remote.reset) { try { localStorage.removeItem(lk); } catch (e2) { } continue; }
+        try { localStorage.setItem(lk, JSON.stringify(remote)); } catch (e3) { }
+        if (kind === 'tabs') { V1719_TABS_CACHE[v1719Sid()] = null; }
+        else delete V1719_CACHE[lk];
+        changed.push(kind);
+      }
+      for (var i = 0; i < changed.length; i++) {
+        if (changed[i] === 'tabs') v1719TabsPaint(state.user);
+        else v1719Rerender(changed[i]);
+      }
+    }).catch(function () { });
+  } catch (e) { }
+}
+
+/* ---------------- 첫 화면 그리기 ---------------- */
+
+function v1719QuickHtml(kind) {
+  var lay = v1719Get(kind), list = lay.quick || [];
+  if (!list.length) return '';
+  var h = '<div class="card v1719-qw"><div class="card-t"><span class="dot"></span>빠른 바로가기' +
+    '<span class="spacer"></span><button type="button" class="btn sm ghost" data-hl-edit="' + esc(kind) + '">⚙️ 편집</button></div>' +
+    '<div class="v1719-qw-list">';
+  for (var i = 0; i < list.length; i++) {
+    h += '<a class="v1719-q" href="' + esc(list[i].href) + '">' +
+      (list[i].i ? '<span class="v1719-qi">' + esc(list[i].i) + '</span>' : '') + esc(list[i].label) + '</a>';
+  }
+  return h + '</div></div>';
+}
+/** 이 화면의 블록들을 '내 순서 · 내 ON/OFF' 대로 이어 붙인 HTML. 저장값이 없으면 직군 기본. */
+function v1719Body(kind) {
+  var lay = v1719Get(kind), sec = V1719_SEC[kind] || [], map = {}, i, n = 0, h = '';
+  for (i = 0; i < sec.length; i++) map[sec[i].id] = sec[i];
+  for (i = 0; i < lay.order.length; i++) {
+    var id = lay.order[i], s = map[id];
+    if (!s || lay.off[id]) continue;
+    if (id === 'quick') {
+      var q = v1719QuickHtml(kind);
+      if (q) { h += q; n++; }
+      continue;
+    }
+    h += s.h || ('<div id="' + id + '"></div>');
+    n++;
+  }
+  if (!n) {
+    h = '<div class="card empty">표시할 블록이 없습니다. <button type="button" class="btn sm" data-hl-edit="' +
+      esc(kind) + '">⚙️ 홈 편집</button> 에서 다시 켜 주세요.</div>';
+  }
+  return '<div class="v1719-home" data-hl-kind="' + esc(kind) + '">' + h + '</div>';
+}
+function v1719Mount(kind) {
+  var btns = document.querySelectorAll('[data-hl-edit]');
+  for (var i = 0; i < btns.length; i++) {
+    (function (b, k) {
+      b.onclick = function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        v1719EditOpen(k);
+        return false;
+      };
+    })(btns[i], kind);
+  }
+}
+function v1719Rerender(kind) {
+  var hash = location.hash || '';
+  var map = { exec: '#/exec', lead: '#/lead', medical: '#/medical-home', home: '#/home' };
+  if (hash.indexOf(map[kind] || '#/none') === 0) {
+    var fn = v1719ViewFn(kind);
+    if (fn) fn();
+  }
+  v1719TabsPaint(state.user);
+}
+
+/* ---------------- 하단 메뉴바(직무별) ---------------- */
+
+/* 하단 탭은 폭이 좁아 메뉴 정식 이름 대신 짧은 이름·아이콘을 쓴다(390px 6칸). */
+var V1719_TAB_NAME = {
+  '#/exec': ['경영', '🏢'], '#/lead': ['팀장', '🧭'], '#/medical-home': ['메디컬', '🏥'], '#/home': ['홈', '🏠'],
+  '#/approvals': ['결재', '✅'], '#/schedule': ['근무', '◷'], '#/shift': ['근무', '◷'], '#/shift/me': ['근무', '◷'],
+  '#/chat': ['채팅', '💬'], '#/ai': ['AI', '🤖'], '#/dogs': ['아이들', '🐾'],
+  '#/media/board': ['영상피드', '▤'], '#/carenote': ['케어노트', '🐾'], '#/report-form': ['보고', '✎'],
+  '#/report-form/status': ['제출현황', '📋'], '#/report-form/close': ['마감', '🧮'],
+  '#/tasks': ['내 업무', '✅'], '#/handover': ['인수인계', '🔁'], '#/attendance': ['근태', '⏱'],
+  '#/org': ['조직도', '🏢'], '#/board': ['보드', '◧'], '#/media/review': ['승인함', '🎬'],
+  '#/supplies': ['소모품', '🧾'], '#/leave/new': ['연차', '🗓'], '#/break': ['휴게', '☕'],
+  '#/salon': ['살롱', '✂️'], '#/cart': ['결제', '🛒'], '#/inventory': ['재고', '📦'],
+  '#/eval': ['인사평가', '📝'], '#/onboarding': ['OJT', '🎓'], '#/manual': ['설명서', '📘'],
+  '#/capture': ['촬영', '📹'], '#/admit': ['등원배치', '🐶'], '#/bodycheck': ['멍바디', '🩺'],
+  '#/more': ['더보기', '⋯']
+};
+function v1719TabName(href, fallback) {
+  var n = V1719_TAB_NAME[href];
+  if (n) return { label: n[0], i: n[1] };
+  var m = v1719MenuMap()[href];
+  if (m) {
+    var lab = String(m.label || '');
+    return { label: lab.length > 6 ? lab.slice(0, 6) : lab, i: m.i || '•' };
+  }
+  return { label: fallback || '', i: '•' };
+}
+function v1719TabsPool(u) {
+  var hk = v170Role(u || state.user || {});
+  return ({
+    exec: ['#/approvals', '#/schedule', '#/chat', '#/ai', '#/attendance', '#/report-form/status', '#/org'],
+    lead: ['#/media/board', '#/shift', '#/carenote', '#/chat', '#/report-form/status', '#/dogs', '#/handover'],
+    medical: ['#/dogs', '#/shift', '#/chat', '#/ai', '#/report-form/close', '#/handover', '#/board'],
+    crew: ['#/dogs', '#/media/board', '#/shift/me', v1719DutyTab(), '#/tasks', '#/chat', '#/handover']
+  })[hk] || [];
+}
+/** 직무 기본 하단 메뉴바(중간 4칸) — 권한 없는 메뉴는 자동으로 빠지고 다음 후보가 채운다. */
+function v1719TabsDefault(u) {
+  var mm = v1719MenuMap(), out = [], seen = {}, i;
+  var pool = v1719TabsPool(u);
+  for (i = 0; i < pool.length; i++) {
+    var h = pool[i], m = mm[h];
+    if (out.length >= 4 || !m || seen[h]) continue;
+    seen[h] = 1;
+    var nm = v1719TabName(h);
+    out.push({ href: h, label: nm.label, i: nm.i });
+  }
+  if (out.length < 4) {
+    var all = v1719Menu();
+    for (i = 0; i < all.length && out.length < 4; i++) {
+      if (seen[all[i].href]) continue;
+      seen[all[i].href] = 1;
+      var n2 = v1719TabName(all[i].href);
+      out.push({ href: all[i].href, label: n2.label, i: n2.i });
+    }
+  }
+  return out;
+}
+function v1719TabsGet(u) {
+  u = u || state.user || {};
+  var sid = v1719Sid();
+  if (V1719_TABS_CACHE[sid]) return V1719_TABS_CACHE[sid];
+  var def = v1719TabsDefault(u), out = [], seen = {}, i;
+  var raw = null;
+  try { raw = JSON.parse(localStorage.getItem(v1719TabsKey()) || 'null'); } catch (e) { raw = null; }
+  var list = (raw && typeof raw.list !== 'undefined') ? raw.list : raw;
+  if (list && typeof list.length === 'number' && list.length) {
+    var mm = v1719MenuMap();
+    for (i = 0; i < list.length && out.length < 4; i++) {
+      var t = list[i] || {}, h = t.href;
+      if (!h || seen[h] || !mm[h]) continue;      /* 권한이 없어진 메뉴는 자동 제외 */
+      seen[h] = 1;
+      var nm = v1719TabName(h, t.label);
+      out.push({ href: h, label: nm.label, i: nm.i });
+    }
+  }
+  for (i = 0; i < def.length && out.length < 4; i++) {
+    if (seen[def[i].href]) continue;
+    seen[def[i].href] = 1;
+    out.push(def[i]);
+  }
+  V1719_TABS_CACHE[sid] = out;
+  return out;
+}
+function v1719TabsPut(list) {
+  V1719_TABS_CACHE[v1719Sid()] = null;
+  var blob = { v: 1, list: list || [], ts: Date.now() };
+  try { localStorage.setItem(v1719TabsKey(), JSON.stringify(blob)); } catch (e) { }
+  v1719Push('tabs', blob);
+}
+function v1719TabsReset() {
+  try { localStorage.removeItem(v1719TabsKey()); } catch (e) { }
+  V1719_TABS_CACHE[v1719Sid()] = null;
+  v1719Push('tabs', { v: 1, list: [], ts: 0, reset: 1 });
+}
+function v1719NavKey(href) {
+  var h = String(href || '');
+  for (var i = 0; i < routes.length; i++) {
+    try { if (h.match(routes[i][0])) return routes[i][2]; } catch (e) { }
+  }
+  return 'v1719';
+}
+function v1719TabsHtml(u) {
+  u = u || state.user || {};
+  var hk = v170Role(u), home = v170HomeHash(u);
+  var hl = hk === 'exec' ? '경영' : hk === 'lead' ? '팀장' : hk === 'medical' ? '메디컬' : '홈';
+  var hi = hk === 'exec' ? '🏢' : hk === 'lead' ? '🧭' : hk === 'medical' ? '🏥' : '🏠';
+  var out = '<a href="' + esc(home) + '" data-nav="' + esc(v1719NavKey(home)) + '">' +
+    '<span class="ti">' + hi + '</span><span>' + esc(hl) + '</span></a>';
+  var list = v1719TabsGet(u);
+  for (var i = 0; i < list.length; i++) {
+    out += '<a href="' + esc(list[i].href) + '" data-nav="' + esc(v1719NavKey(list[i].href)) + '">' +
+      '<span class="ti">' + esc(list[i].i || '•') + '</span><span>' + esc(list[i].label) + '</span></a>';
+  }
+  out += '<a href="#/more" data-nav="more"><span class="ti">⋯</span><span>더보기</span></a>';
+  return out;
+}
+function v1719TabsPaint(u) {
+  var host = document.querySelector('#tabs');
+  if (!host) return;
+  try { host.innerHTML = v1719TabsHtml(u || state.user || {}); } catch (e) { }
+  try { setNav(v1719NavKey(location.hash)); } catch (e2) { }
+}
+
+/* ---------------- 편집 모달 ---------------- */
+
+var V1719_ED = null;
+
+function v1719EditOpen(kind) {
+  var lay = v1719Get(kind);
+  var tabs = v1719TabsGet(state.user);
+  V1719_ED = {
+    kind: kind,
+    order: lay.order.slice(0),
+    off: JSON.parse(JSON.stringify(lay.off || {})),
+    quick: (lay.quick || []).map(function (t) { return { href: t.href, label: t.label, i: t.i }; }),
+    tabs: tabs.map(function (t) { return { href: t.href, label: t.label, i: t.i }; })
+  };
+  v1719EditPaint();
+}
+function v1719EdRow(id) {
+  var ed = V1719_ED, sec = {}, list = V1719_SEC[ed.kind] || [], i;
+  for (i = 0; i < list.length; i++) sec[list[i].id] = list[i];
+  var s = sec[id];
+  if (!s) return '';
+  var on = !ed.off[id], idx = ed.order.indexOf(id), last = idx === ed.order.length - 1;
+  return '<div class="v1719-row' + (on ? '' : ' off') + '" data-hl-row="' + esc(id) + '">' +
+    '<span class="v1719-row-t">' + esc(s.i) + ' ' + esc(s.t) + '</span>' +
+    '<button type="button" class="v1719-tg' + (on ? ' on' : '') + '" data-hl-tg="' + esc(id) + '"' +
+    ' aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(s.t) + ' 표시"><span></span></button>' +
+    '<button type="button" class="v1719-mv" data-hl-mv="-1" data-hl-id="' + esc(id) + '"' +
+    (idx <= 0 ? ' disabled' : '') + ' aria-label="위로">▲</button>' +
+    '<button type="button" class="v1719-mv" data-hl-mv="1" data-hl-id="' + esc(id) + '"' +
+    (last ? ' disabled' : '') + ' aria-label="아래로">▼</button>' +
+    '</div>';
+}
+function v1719EditPaint() {
+  var ed = V1719_ED;
+  if (!ed) return;
+  var i, h = '';
+  h += '<h3>⚙️ 첫 화면 편집 <span class="muted small">' + esc(v1719KindLabel(ed.kind)) + '</span></h3>';
+  h += '<div class="muted small" style="margin-bottom:4px">켜고 끄기·순서 바꾸기는 저장을 누르면 바로 적용되고, 이 기기에는 즉시 남습니다.</div>';
+
+  /* ① 화면 블록 */
+  h += '<div class="v1719-sec-h">① 화면 블록 <span class="muted small" style="font-weight:600;color:var(--idle)">토글 = 표시, ▲▼ = 순서</span></div>';
+  for (i = 0; i < ed.order.length; i++) h += v1719EdRow(ed.order[i]);
+
+  /* ② 빠른 바로가기 */
+  h += '<div class="v1719-sec-h">② 빠른 바로가기 <span class="muted small" style="font-weight:600;color:var(--idle)">내 권한 메뉴만</span></div>';
+  h += '<div>' + (ed.quick.length ? ed.quick.map(function (t) {
+    return '<span class="v1719-qz">' + (t.i ? esc(t.i) + ' ' : '') + '<b>' + esc(t.label) + '</b>' +
+      '<button type="button" data-hl-qx="' + esc(t.href) + '" aria-label="' + esc(t.label) + ' 빼기">×</button></span>';
+  }).join('') : '<span class="muted small">없음 — 아래에서 추가하세요.</span>') + '</div>';
+  h += '<label class="f" style="margin-top:8px"><span class="l">바로가기 추가</span><select id="hlQAdd">' +
+    '<option value="">메뉴 선택…</option>' + v1719Menu().filter(function (m) {
+      for (var k = 0; k < ed.quick.length; k++) if (ed.quick[k].href === m.href) return false;
+      return true;
+    }).map(function (m) {
+      return '<option value="' + esc(m.href) + '">' + esc((m.i ? m.i + ' ' : '') + m.label) + '</option>';
+    }).join('') + '</select></label>';
+
+  /* ③ 하단 메뉴바 */
+  h += '<div class="v1719-sec-h">③ 하단 메뉴바 <span class="muted small" style="font-weight:600;color:var(--idle)">첫 탭·더보기는 고정</span></div>';
+  var hk = v170Role(state.user || {});
+  var hl = hk === 'exec' ? '경영' : hk === 'lead' ? '팀장' : hk === 'medical' ? '메디컬' : '홈';
+  var hi = hk === 'exec' ? '🏢' : hk === 'lead' ? '🧭' : hk === 'medical' ? '🏥' : '🏠';
+  h += '<div class="v1719-tabfx">' + hi + ' ' + esc(hl) + ' · 고정</div><div class="v1719-tabs-ed">';
+  var opts = v1719Menu().map(function (m) {
+    return '<option value="' + esc(m.href) + '">' + esc((m.i ? m.i + ' ' : '') + m.label) + '</option>';
+  }).join('');
+  for (i = 0; i < 4; i++) {
+    var cur = ed.tabs[i] ? ed.tabs[i].href : '';
+    h += '<select data-hl-tab="' + i + '" aria-label="하단 탭 ' + (i + 1) + '">' +
+      '<option value="">(비움)</option>' + opts.replace('value="' + esc(cur) + '"',
+        'value="' + esc(cur) + '" selected') + '</select>';
+  }
+  h += '</div><div class="v1719-tabfx">⋯ 더보기 · 고정</div>';
+
+  /* ④ 저장 */
+  h += '<div class="foot"><button type="button" class="btn sm ghost" id="hlReset">기본값 복원</button>' +
+    '<span class="spacer"></span><button type="button" class="btn" id="hlCancel">취소</button>' +
+    '<button type="button" class="btn primary" id="hlSave">저장</button></div>';
+
+  modal(h, 'v1719-modal');
+  v1719EdBind();
+}
+function v1719EdBind() {
+  var root = document.querySelector('#modalRoot');
+  if (!root) return;
+  function each(sel, fn) {
+    var list = root.querySelectorAll(sel);
+    for (var i = 0; i < list.length; i++) fn(list[i]);
+  }
+  each('[data-hl-tg]', function (b) {
+    b.onclick = function () { v1719EdToggle(b.getAttribute('data-hl-tg')); };
+  });
+  each('[data-hl-mv]', function (b) {
+    b.onclick = function () {
+      v1719EdMove(b.getAttribute('data-hl-id'), Number(b.getAttribute('data-hl-mv')));
+    };
+  });
+  each('[data-hl-qx]', function (b) {
+    b.onclick = function () { v1719EdQuickDel(b.getAttribute('data-hl-qx')); };
+  });
+  each('[data-hl-tab]', function (s) {
+    s.onchange = function () { v1719EdTabSet(Number(s.getAttribute('data-hl-tab')), s.value); };
+  });
+  var qa = root.querySelector('#hlQAdd');
+  if (qa) qa.onchange = function () { if (qa.value) v1719EdQuickAdd(qa.value); };
+  var sv = root.querySelector('#hlSave');
+  if (sv) sv.onclick = function () { v1719EdSave(); };
+  var cc = root.querySelector('#hlCancel');
+  if (cc) cc.onclick = function () { V1719_ED = null; closeModal(); };
+  var rs = root.querySelector('#hlReset');
+  if (rs) rs.onclick = function () { v1719EdReset(); };
+}
+
+/* 편집 동작(모달 없이도 호출 가능 — 테스트용) */
+function v1719EdToggle(id) {
+  var ed = V1719_ED;
+  if (!ed || !id) return;
+  if (ed.off[id]) delete ed.off[id]; else ed.off[id] = 1;
+  v1719EditPaint();
+}
+function v1719EdMove(id, dir) {
+  var ed = V1719_ED;
+  if (!ed || !id || !dir) return;
+  var i = ed.order.indexOf(id), j = i + (dir > 0 ? 1 : -1);
+  if (i < 0 || j < 0 || j >= ed.order.length) return;
+  var t = ed.order[i]; ed.order[i] = ed.order[j]; ed.order[j] = t;
+  v1719EditPaint();
+}
+function v1719EdQuickAdd(href) {
+  var ed = V1719_ED;
+  if (!ed || !href || !v1719MenuOk(href)) return;
+  for (var i = 0; i < ed.quick.length; i++) if (ed.quick[i].href === href) return;
+  var m = v1719MenuLabel(href);
+  ed.quick.push({ href: href, label: m.label, i: m.i });
+  v1719EditPaint();
+}
+function v1719EdQuickDel(href) {
+  var ed = V1719_ED;
+  if (!ed) return;
+  var out = [];
+  for (var i = 0; i < ed.quick.length; i++) if (ed.quick[i].href !== href) out.push(ed.quick[i]);
+  ed.quick = out;
+  v1719EditPaint();
+}
+function v1719EdTabSet(i, href) {
+  var ed = V1719_ED;
+  if (!ed) return;
+  if (!href) { ed.tabs[i] = { href: '', label: '', i: '' }; return; }
+  if (!v1719MenuOk(href)) return;
+  var nm = v1719TabName(href);
+  ed.tabs[i] = { href: href, label: nm.label, i: nm.i };
+  v1719EditPaint();
+}
+function v1719EdSave() {
+  var ed = V1719_ED;
+  if (!ed) return;
+  var lay = { v: 1, order: ed.order.slice(0), off: ed.off, quick: ed.quick };
+  v1719Put(ed.kind, lay);
+  var tabs = [], seen = {};
+  for (var i = 0; i < ed.tabs.length && tabs.length < 4; i++) {
+    var t = ed.tabs[i];
+    if (!t || !t.href || seen[t.href]) continue;
+    seen[t.href] = 1;
+    tabs.push({ href: t.href, label: t.label, i: t.i });
+  }
+  v1719TabsPut(tabs);
+  V1719_ED = null;
+  closeModal();
+  v1719Rerender(ed.kind);
+  toast('첫 화면과 하단 메뉴를 저장했습니다');
+}
+function v1719EdReset() {
+  var ed = V1719_ED;
+  if (!ed) return;
+  v1719Reset(ed.kind);
+  v1719TabsReset();
+  V1719_ED = null;
+  closeModal();
+  v1719Rerender(ed.kind);
+  toast('직군 기본 화면으로 되돌렸습니다');
+}
+
+/* ---------------- 결재 · 확인함 (#/approvals) ---------------- */
+/*  경영지원·센터장 하단 '결재' 탭. exec_home 이 계산한 대기·영상·보고를 그대로 보여 준다. */
+
+function viewApprovals() {
+  var u = state.user || {};
+  if (!u.canExec) {
+    $('#view').innerHTML = pageHead('결재 · 확인', '권한이 없습니다') +
+      '<div class="empty">이 화면은 <b>경영지원 · 센터장 · 대표 · 대표원장</b> 전용입니다.<br>' +
+      '연차·보고 확인은 <a href="#/leave/check">연차 확인</a> · <a href="#/report-form/status">제출 현황</a>에서 합니다.</div>';
+    return;
+  }
+  var v = $('#view');
+  v.innerHTML = pageHead('결재 · 확인', dateKo(state.date) + ' · 연차·퇴직원·소모품·일일결산·영상·보고',
+    dateNav('apDate', state.date)) + '<div id="apBody"><div class="empty">불러오는 중…</div></div>';
+  bindDateNav('apDate', viewApprovals);
+  swr('exec_home', { date: state.date }, function (d) { v1719ApPaint(d); });
+}
+function v1719ApPaint(d) {
+  var box = $('#apBody');
+  if (!box || !d) return;
+  var p = d.대기 || {}, o = d.운영 || {}, md = o.영상 || {}, rp = o.보고 || {};
+  var items = p.항목 || [];
+  var h = '<div class="grid g3" style="margin-bottom:12px">' +
+    execKpi('결재·확인 대기', (p.총 || 0) + '건', items.map(function (x) { return x.label + ' ' + x.n; }).join(' · ') || '대기 없음', (p.총 || 0) > 0) +
+    execKpi('영상 승인 대기', (md.미승인 || 0) + '건', '반려 ' + (md.반려 || 0) + ' · 미촬영 ' + (md.미촬영 || 0), (md.미승인 || 0) > 0) +
+    execKpi('보고 미제출', (rp.미제출 || 0) + '명', '대상 ' + (rp.대상 || 0) + '명', (rp.미제출 || 0) > 0) + '</div>';
+  h += '<div class="card"><div class="card-t"><span class="dot"></span>대기 항목</div>';
+  if (!items.length) h += '<div class="empty">지금 결재·확인할 항목이 없습니다.</div>';
+  else h += items.map(function (x) {
+    return '<a class="v1719-ap" href="' + esc(x.hash || '#/exec') + '">' +
+      '<span class="v1719-ap-t">' + esc(x.label) + '</span>' +
+      '<span class="chip warn">' + x.n + '건</span><span class="v1719-ap-go">열기 ›</span></a>';
+  }).join('');
+  h += '</div>';
+  h += '<div class="card"><div class="card-t"><span class="dot" style="background:#2B4C7E"></span>바로 가기</div>' +
+    '<div class="row" style="gap:8px;flex-wrap:wrap">' +
+    '<a class="btn sm" href="#/media/review">영상 승인함</a>' +
+    '<a class="btn sm" href="#/report-form/status">업무보고 제출 현황</a>' +
+    '<a class="btn sm" href="#/leave/check">연차 확인</a>' +
+    '<a class="btn sm" href="#/supplies">소모품 구매</a>' +
+    '<a class="btn sm" href="#/report-form/close">일일결산 · 마감</a>' +
+    '<a class="btn sm" href="#/exec">경영총괄 홈</a></div></div>';
+  box.innerHTML = h;
+}
+routes.push([/^#\/approvals\/?$/, viewApprovals, 'approvals']);
+/* ===== v1.7.19 END ===== */
+
 /* 라우터 · 사이드 메뉴 연결 */
 routes.push([/^#\/manual\/?$/, viewManual, 'manual']);
 routes.push([/^#\/chat\/?(?:\?[^]*)?$/, viewChat, 'chat']);
@@ -10215,7 +10876,7 @@ var GNOTE = { tok: '', timer: null, lastTs: '', data: null, weather: null };
  * v1.7.12 — 펫코도니아(보호자) 파스텔 톤 · 펫코 버전
  *   크루용 펫코웍스·경영용 펫코포탈(#C80808)은 그대로 두고,
  *   보호자 화면(body[data-app="guardian"])에서만 파스텔 테마를 쓴다.
- *   구성: 히어로 → 오늘의 케어(4슬롯) → 선생님 케어노트 → 오늘의 등·하원
+ *   구성: 히어로 → 오늘의 케어(영상피드) → 선생님 케어노트 → 오늘의 등·하원
  *         → 내일 등원·이용권 → 이번 달 멍바디 → 이용권·쿠폰 → 결제 → 센터 안내
  * ============================================================ */
 
@@ -10398,7 +11059,7 @@ function pnGreeting(dog) {
   return n + '의 오늘 소식이 아직 없어요. 곧 전해 드릴게요.';
 }
 
-/* 오늘의 케어 — 4슬롯 사진·영상 */
+/* 오늘의 케어 — 영상피드 사진·영상 */
 function pnCareHtml(dog) {
   var list = dog.오늘케어 || [];
   var h = '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🎬</span>오늘의 케어' +
@@ -11031,10 +11692,10 @@ function v161GuardianChat(first) {
 /* ---------------- 고객용 이용 가이드 ---------------- */
 
 var V161_GUIDE = [
-  { id: 'g-timeline', title: '오늘 하루 타임라인 · 4슬롯 영상', icon: '🎬', link: '#gNoteBody',
+  { id: 'g-timeline', title: '오늘 하루 타임라인 · 영상피드 영상', icon: '🎬', link: '#gNoteBody',
     desc: '오늘 아이가 어떤 활동을 했는지, 선생님이 남긴 영상·사진과 말풍선 코멘트를 시간 순서로 봅니다.',
     why: '보호자가 가장 궁금한 것은 “오늘 우리 아이가 어땠는지”입니다. 하루 흐름과 선생님의 말을 한 화면에 모았습니다.',
-    use: ['위 알림장에서 아이를 고릅니다.', '선생님 말풍선과 4슬롯(영상 1·2, 훈련, 식사) 기록을 확인합니다.', '영상은 승인된 것만 보호자에게 공개됩니다.'] },
+    use: ['위 알림장에서 아이를 고릅니다.', '선생님 말풍선과 영상피드(영상 1·2, 훈련, 식사) 기록을 확인합니다.', '영상은 승인된 것만 보호자에게 공개됩니다.'] },
   { id: 'g-body', title: '멍바디 건강체크 · 특이사항', icon: '🐾', link: '#gNoteBody',
     desc: '체중·체온·심박·호흡과 그날의 판정, 특이사항을 확인합니다.',
     why: '집에서 놓치기 쉬운 작은 변화를 센터에서 매일 같은 기준으로 기록해 보호자와 공유합니다.',
@@ -12290,7 +12951,7 @@ var TP = { date: '', data: null };
 function viewTrainingPlan() {
   var v = $('#view');
   v.innerHTML = pageHead('집중·재활훈련 · 영상검토', '집중훈련 촬영 누적 + 재활훈련(아쿠아·일반) + 영상검토/발송 · 직원 휴게는 별도 화면',
-    '<button class="btn sm primary" id="tpAdd">+ 배정</button><a class="btn sm" href="#/media/board">4슬롯</a>' +
+    '<button class="btn sm primary" id="tpAdd">+ 배정</button><a class="btn sm" href="#/media/board">영상피드</a>' +
     '<a class="btn sm ghost" href="#/break">☕ 직원 휴게</a>') +
     dateNav('tpDate', state.date) + '<div id="tpBody" class="empty">불러오는 중…</div>';
   bindDateNav('tpDate', viewTrainingPlan);
@@ -12337,7 +12998,7 @@ function viewTrainingPlan() {
     }
     html += '</div>';
 
-    html += '<div class="card"><div class="card-t"><span class="dot"></span>오늘 4슬롯' +
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>오늘 영상피드' +
       '<a class="btn sm ghost" style="margin-left:auto" href="#/break">☕ 직원 휴게 ' + (c.휴게 || 0) + '건</a></div>' +
       (d.슬롯.length ? '<div class="row">' + d.슬롯.map(function (s) {
         return '<span class="chip ' + (s.승인상태 === 'pending' ? 'warn' : s.승인상태 === 'approved' ? 'ok' : 'mini') + '">' +
@@ -12458,7 +13119,7 @@ function tpAddModal() {
   });
 }
 
-/* 4슬롯 상황판 위에 오늘의 훈련/휴게 요약을 붙인다. */
+/* 영상피드 위에 오늘의 훈련/휴게 요약을 붙인다. */
 function v161MediaBoardWrap() {
   viewMediaBoard();
   setTimeout(function () {
@@ -15212,7 +15873,7 @@ function v170NavHtml(board) {
   });
   h += '<a class="btn sm v170-nav-btn" href="#/capture">📹 인앱 촬영</a>' +
     '<a class="btn sm v170-nav-btn" href="#/me">✅ 내 업무</a>' +
-    '<a class="btn sm v170-nav-btn" href="#/media/board">▤ 4슬롯</a>';
+    '<a class="btn sm v170-nav-btn" href="#/media/board">▤ 영상피드</a>';
   h += '</div></div>';
   return h;
 }
@@ -15223,10 +15884,11 @@ function viewHome() {
   var u = state.user || {};
   var v = $('#view');
   v.innerHTML = pageHead('오늘의 홈', (u.호칭 || u.이름 || '') + ' · ' + dateKo(state.date) + ' · 내 하루를 한 화면에',
-    dateNav('hmDate', state.date)) +
-    '<div id="hmNav"></div><div id="hmDuty"></div><div id="hmBrief"></div><div id="hmNoti"></div>' +
-    '<div id="hmDogs"></div><div id="hmMine"></div><div id="hmAll"></div>';
+    dateNav('hmDate', state.date) +
+    '<button class="btn sm v1719-ebtn" id="hmEdit" data-hl-edit="home">⚙️ 홈 편집</button>') +
+    v1719Body('home');          /* v1.7.19 — 내가 켜고 끈 블록만, 내가 정한 순서로 */
   bindDateNav('hmDate', viewHome);
+  v1719Mount('home');
   dutyPaint('#hmDuty');
   v170LoadHome();
 }
@@ -15569,10 +16231,12 @@ function viewLead() {
   var u = state.user || {};
   var v = $('#view');
   v.innerHTML = pageHead('팀장 홈', (u.호칭 || u.이름 || '') + ' · 미처리 업무부터 처리하세요 · ' + dateKo(state.date),
-    dateNav('ldDate', state.date) + '<a class="btn sm" href="#/board">타임라인 보드</a>') +
-    '<div id="ldNav"></div><div id="ldQueue"></div><div id="ldTrain"></div>' +
-    '<div id="ldBrief"></div><div id="ldTeam"></div><div id="ldReport"></div><div id="ldChalk"></div>';
+    dateNav('ldDate', state.date) +
+    '<button class="btn sm v1719-ebtn" id="ldEdit" data-hl-edit="lead">⚙️ 홈 편집</button>' +
+    '<a class="btn sm" href="#/board">타임라인 보드</a>') +
+    v1719Body('lead');          /* v1.7.19 — 내가 켜고 끈 블록만, 내가 정한 순서로 */
   bindDateNav('ldDate', viewLead);
+  v1719Mount('lead');
   v170LoadLead();
 }
 
@@ -15711,7 +16375,7 @@ function v170LeadQueue() {
     { k: 'train', label: '③ 오늘의 훈련 지정', sub: v170TrainState(state.date).plan && (v170TrainState(state.date).plan.items || []).length ? '지정 완료' : '아직 지정 전', n: (v170TrainState(state.date).plan && (v170TrainState(state.date).plan.items || []).length) ? 0 : 1, href: '#/lead' },
     { k: 'video', label: '④ 영상 승인 · 리포트 검수', sub: '영상 미승인 ' + (sum.승인대기 || 0) + ' · 보고 미제출 ' + (sum.보고미제출 || 0) + '/' + (sum.보고대상 || 0), n: (sum.승인대기 || 0) + (fs ? fs.미제출 + fs.반려 : 0), href: '#/media/review' },
     { k: 'body', label: '⑤ 멍바디 체크', sub: bodyToday(sum) ? ('미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0)) : '매주 금요일 진행', n: bodyToday(sum) ? (sum.멍바디미체크 || 0) : 0, href: '#/bodycheck' },
-    { k: 'slot', label: '⑥ 4슬롯 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board' }
+    { k: 'slot', label: '⑥ 영상피드 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board' }
   ];
   /* ⑦ 마감 Checklist — 본인 담당 층(케어 팀장 2·4층 / 염지원 팀장 1층)만 일과에 올린다(지시 #20811·#20822·#20853).
    *    마감 준비 시간대(17시 이후)에 남아 있을 때만 '오늘 안 끝낸 일'로 센다 — 아침부터 재촉하지 않는다. */
@@ -15800,9 +16464,12 @@ function viewMedicalHome() {
   var u = state.user || {};
   var v = $('#view');
   v.innerHTML = pageHead('메디컬 홈', (u.호칭 || u.이름 || '') + ' · 일일업무계획 · 교대 인수인계 · ' + dateKo(state.date),
-    dateNav('mdDate', state.date) + '<a class="btn sm" href="#/handover">인수인계 전체</a>') +
-    '<div id="mdNav"></div><div id="mdShift"></div><div id="mdBrief"></div><div id="mdClose"></div><div id="mdMeds"></div><div id="mdHand"></div>';
+    dateNav('mdDate', state.date) +
+    '<button class="btn sm v1719-ebtn" id="mdEdit" data-hl-edit="medical">⚙️ 홈 편집</button>' +
+    '<a class="btn sm" href="#/handover">인수인계 전체</a>') +
+    v1719Body('medical');       /* v1.7.19 — 내가 켜고 끈 블록만, 내가 정한 순서로 */
   bindDateNav('mdDate', viewMedicalHome);
+  v1719Mount('medical');
   v170LoadMedical();
 }
 
@@ -15977,7 +16644,7 @@ function v170ExecQueue() {
     { label: '영상 승인 대기', sub: '미승인 ' + ((d.summary || {}).승인대기 || 0), n: sum.승인대기 || 0, href: '#/media/review', who: '팀장' },
     { label: '업무보고 미제출·반려', sub: fs ? '미제출 ' + fs.미제출 + ' · 반려 ' + fs.반려 : '현황 불러오는 중', n: fs ? fs.미제출 + fs.반려 : 0, href: '#/report-form/status', who: '팀장' },
     { label: '멍바디 미체크', sub: bodyToday(sum) ? ('미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0)) : '매주 금요일 진행', n: bodyToday(sum) ? (sum.멍바디미체크 || 0) : 0, href: '#/bodycheck', who: '팀장' },
-    { label: '4슬롯 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board', who: '크루' }
+    { label: '영상피드 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board', who: '크루' }
   ];
   /* 마감 Checklist 6층 — 지은석 센터장 업무(지시 #20831·#20853·#20866). 17시 이후 미완료만 미처리로 센다. */
   var exClose = V170_CLOSE ? closeZoneStat(V170_CLOSE, CLOSE_EXEC_FLOORS) : null;
@@ -16150,7 +16817,7 @@ function v170BriefText() {
   lines.push('■ 운영');
   lines.push('- 등원 ' + (de.입실 || 0) + '/' + (de.예정 || 0) + ' (유치원 ' + (de.유치원 || 0) + ' · 호텔 ' + (de.호텔 || 0) + ')' +
     (de.미등원 ? ' · 미등원 ' + de.미등원 : '') + (de.지연 ? ' · 지연 ' + de.지연 : ''));
-  lines.push('- 4슬롯 영상 미승인 ' + (md.미승인 || 0) + ' · 미촬영 ' + (md.미촬영 || 0));
+  lines.push('- 영상피드 영상 미승인 ' + (md.미승인 || 0) + ' · 미촬영 ' + (md.미촬영 || 0));
   lines.push('- 멍바디 ' + ((o.멍바디 && o.멍바디.미체크) || 0) + '건 미체크 · 이슈 열림/확인 ' + ((is.열림 || 0) + (is.확인 || 0)) + ' (높음 ' + (is.높음 || 0) + ')');
   lines.push('- 펫살롱 ' + ((o.펫살롱 && o.펫살롱.완료) || 0) + '/' + ((o.펫살롱 && o.펫살롱.건수) || 0) + '건');
   lines.push('');
@@ -16874,7 +17541,7 @@ var V173_MENU = [
     { k: 'media/make', label: '촬영 · 제작', leaves: [
       { nav: 'capture', href: '#/capture', label: '📹 인앱 촬영' },
       { nav: 'capture-drafts', href: '#/capture/drafts', label: '🗂 드래프트 · 편집함' },
-      { nav: 'media', href: '#/media/board', label: '▤ 4슬롯 상황판' }
+      { nav: 'media', href: '#/media/board', label: '▤ 영상피드' }
     ] },
     { k: 'media/ok', label: '승인 · 아카이브', leaves: [
       { nav: 'review', href: '#/media/review', label: '영상 승인함', perm: 'lead' },
@@ -16903,6 +17570,7 @@ var V173_MENU = [
       { nav: 'shiftedit', href: '#/shift/edit', label: '근무표 설정', perm: 'lead' }
     ] },
     { k: 'mg/sys', label: '시스템 · 권한', leaves: [
+      { nav: 'approvals', href: '#/approvals', label: '✅ 결재 · 확인', perm: 'exec' },
       { nav: 'exec', href: '#/exec', label: '경영총괄', perm: 'exec' },
       { nav: 'admin', href: '#/admin', label: '경영지원 홈', perm: 'admin' },
       { nav: 'master', href: '#/master', label: '마스터 설계', perm: 'master' }
@@ -17147,7 +17815,7 @@ function v1715AiHashLabel(href) {
   var map = {
     'admit': '등원견 배치', 'board': '타임라인 보드', 'dogs': '아이들 목록', 'cart': '장바구니·결제',
     'shift': '근무표', 'shift/me': '내 근무', 'leave/new': '연차 신청', 'attendance': '근태',
-    'media/review': '영상 승인함', 'media/board': '4슬롯 상황판', 'report-form': '업무보고',
+    'media/review': '영상 승인함', 'media/board': '영상피드', 'report-form': '업무보고',
     'report-form/status': '제출 현황', 'tasks': '내 업무', 'home': '내 홈', 'exec': '경영총괄',
     'org': '조직도', 'pickdrop': '배차·라이브맵', 'pickdrop/timetable': '운행 타임테이블',
     'carenote': '훈련사 케어노트', 'manual': '기능 설명서', 'chat': '채팅·알림', 'eval': '인사평가',
