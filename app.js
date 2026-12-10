@@ -3263,7 +3263,7 @@ function viewOwnerForm(id) {
 function viewOrg() {
   var v = $('#view');
   var canAdmin = state.user && state.user.canAdmin;
-  v.innerHTML = pageHead('조직도', '대표원장 · 대표이사 · GECKODONIA → Medical · HQ · Lifestyle · Grooming (드래그로 조 이동)',
+  v.innerHTML = pageHead('조직도', '대표 그룹 · GECKODONIA 경영혁신TF(센터장) → Medical · HQ · Lifestyle · Grooming (드래그로 조 이동)',
     canAdmin ? '<button class="btn sm primary" id="orgNew">+ 직원 등록</button>' : '') + '<div id="orgBody" class="empty">불러오는 중…</div>';
   loadOrg();
 }
@@ -3323,11 +3323,25 @@ function renderOrg(list) {
   var gone = list.filter(function (s) { return !!s.상태 && s.상태 !== '재직' && s.상태 !== '승인'; });
   var TOP_ROLES = ['대표원장', '대표', '센터장'];
   var top = act.filter(function (s) { return TOP_ROLES.indexOf(s.역할) >= 0 || TOP_ROLES.indexOf(s.직위) >= 0; });
+  /* v1.7.5 — 상단 구조 분리(2026-12-10 지시): 대표 그룹은 천성욱(대표이사)·장진회(대표원장) 둘만,
+   * 지은석 센터장은 'GECKODONIA 경영혁신TF · 센터장' 독립 블록으로 따로 보여 준다. */
+  var isRepGroup = function (s) {
+    return s.역할 === '대표' || s.역할 === '대표원장' || s.직위 === '대표이사' || s.직위 === '대표원장';
+  };
+  var repGroup = top.filter(isRepGroup);
+  var tfGroup = top.filter(function (s) { return !isRepGroup(s); });
   var others = act.filter(function (s) { return top.indexOf(s) < 0; });
-  var h = '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>대표원장 · 대표이사 · GECKODONIA 경영혁신TF</div>' +
-    '<div class="row" style="gap:10px;flex-wrap:wrap">' + top.map(function (s) {
-      return '<div style="flex:1;min-width:200px">' + staffChip(s, canAdmin) + '</div>';
-    }).join('') + '</div></div>';
+  var topCard = function (title, sub, members) {
+    if (!members.length) return '';
+    return '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>' + esc(title) +
+      (sub ? ' <span class="muted small">' + esc(sub) + '</span>' : '') +
+      '<span class="chip" style="margin-left:auto">' + members.length + '명</span></div>' +
+      '<div class="row" style="gap:10px;flex-wrap:wrap">' + members.map(function (s) {
+        return '<div style="flex:1;min-width:200px">' + staffChip(s, canAdmin) + '</div>';
+      }).join('') + '</div></div>';
+  };
+  var h = topCard('대표 그룹', '대표이사 · 대표원장', repGroup) +
+    topCard('GECKODONIA 경영혁신TF · 센터장', '경영혁신TF · TF 센터장', tfGroup);
   ORG_DIVISIONS.forEach(function (dv) {
     var members = others.filter(function (s) { return orgDivOf(s).key === dv.key; });
     var extra = '';
@@ -3481,7 +3495,11 @@ function staffModalForm(st, onSaved) {
 /* 6-6. 온보딩 · OJT */
 function viewOnboarding() {
   var v = $('#view');
-  v.innerHTML = pageHead('온보딩 · OJT', '1~4주차 + 수습 1개월 종합 · 팀장 확인 → 경영지원 제출', '') + '<div id="ojtBody" class="empty">불러오는 중…</div>';
+  var mineOn = ojtIsMine();
+  v.innerHTML = pageHead(mineOn ? '내 OJT' : '신입 OJT 현황',
+    mineOn ? '1~4주차 + 수습 1개월 종합 · 팀장 확인 → 경영지원 제출'
+           : '입사 3개월 이내 신입 크루만 작성 · 팀장 확인 → 경영지원 제출', '') +
+    '<div id="ojtBody" class="empty">불러오는 중…</div>';
   api('onboarding', {}).then(function (d) {
     if (!d) return;
     window._ojt = d;
@@ -3495,10 +3513,14 @@ function ojtStatusChip(st) {
 }
 function renderOjt(d, week) {
   window._ojtWeek = week;
+  var mineOn = ojtIsMine();
   var mine = d.mine.filter(function (x) { return x.주차 === week; })[0] || null;
   var items = d.checklist[week] || [];
   var checked = (mine && mine.체크) || {};
-  var h = '<div class="card"><div class="card-t"><span class="dot"></span>내 OJT 보고서 <span class="muted small">' + esc(d.me.이름) + ' · ' + esc(d.me.팀 || d.me.파트 || '') + ' · ' + esc(d.me.등급 || '') + '</span></div>';
+  var h = '';
+  /* 내 OJT — 입사 3개월 이내 신입 본인만. 기존 직원·센터장 화면에는 그리지 않는다(지시 #20878). */
+  if (mineOn) {
+  h = '<div class="card"><div class="card-t"><span class="dot"></span>내 OJT 보고서 <span class="muted small">' + esc(d.me.이름) + ' · ' + esc(d.me.팀 || d.me.파트 || '') + ' · ' + esc(d.me.등급 || '') + '</span></div>';
   h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + d.weeks.map(function (w) {
     var has = d.mine.filter(function (x) { return x.주차 === w; }).length;
     return '<button class="btn sm' + (w === week ? ' primary' : '') + '" data-ojtw="' + esc(w) + '">' + esc(w) + (has ? ' ●' : '') + '</button>';
@@ -3511,6 +3533,7 @@ function renderOjt(d, week) {
   });
   h += '<label class="f" style="margin-top:10px"><span class="l">보고 내용 (배운 점·과제·건의)</span><textarea id="ojtBodyIn" rows="4">' + esc(mine ? mine.보고내용 : '') + '</textarea></label>' +
     '<div class="row"><button class="btn" id="ojtSave">임시저장</button><button class="btn primary" id="ojtSubmit">제출 (팀장 확인 요청)</button></div></div>';
+  }
 
   if (d.canLead) {
     var pend = d.team.filter(function (x) { return x.상태 === '팀장대기' || x.상태 === '작성중'; });
@@ -3540,7 +3563,8 @@ function renderOjt(d, week) {
     });
     h += '</div>';
   }
-  $('#ojtBody').outerHTML = '<div id="ojtBody">' + h + '</div>';
+  $('#ojtBody').outerHTML = '<div id="ojtBody">' + (h || '<div class="card"><div class="empty">표시할 OJT 내용이 없습니다. ' +
+    'OJT 는 입사 3개월 이내 신입 크루만 작성합니다.</div></div>') + '</div>';
   bindOjt(d, week);
 }
 function ojtCollectItems() {
@@ -3555,8 +3579,9 @@ function bindOjt(d, week) {
       .then(function (r) { if (r) { toast(submit ? '제출 완료 · 팀장 확인 대기' : '저장 완료'); viewOnboarding(); } })
       .catch(function (e) { toast(e.message || '저장 실패'); });
   };
-  $('#ojtSave').onclick = function () { save(false); };
-  $('#ojtSubmit').onclick = function () { save(true); };
+  var sv = $('#ojtSave'), sb = $('#ojtSubmit');
+  if (sv) sv.onclick = function () { save(false); };
+  if (sb) sb.onclick = function () { save(true); };
   $$('[data-ojt-ok], [data-ojt-rw]').forEach(function (b) {
     b.onclick = function () {
       var id = b.getAttribute('data-ojt-ok') || b.getAttribute('data-ojt-rw');
@@ -3758,9 +3783,10 @@ function viewStaffCard(sid) {
       '<a class="idcard-prev" href="' + staffPhotoURL(sid, 'card') + '" target="_blank" rel="noopener" title="내 ID 카드 크게 보기">' +
       '<img src="' + staffPhotoURL(sid, 'card') + '" alt="ID 카드" loading="lazy" onerror="this.parentNode.style.display=\'none\'">' +
       '<span>ID 카드</span></a></div>';
-    h += '<div class="grid g2"><div class="card"><div class="card-t"><span class="dot"></span>인사정보' +
+    /* v1.7.6 — 인사정보는 기본정보(프로필·ID카드) 바로 아래 풀폭 1순위(2026-12-10 지시 #20902·#20913). */
+    h += '<div class="card sc-info" style="margin-top:12px"><div class="card-t"><span class="dot"></span>인사정보' +
       (d.canEdit ? '<button class="btn sm primary" id="scEditTop" style="margin-left:auto">인사정보 수정</button>' : '') +
-      '</div><div class="kv">' +
+      '</div><div class="kv sc-kv">' +
       kv('이름', esc(s.이름)) + kv('호칭', esc(s.호칭)) + kv('직위', esc(s.직위)) +
       kv('역할(권한)', esc(s.역할)) + kv('직급군', esc(s.직급군)) + kv('운용등급', esc(s.등급)) +
       kv('파트(부서)', esc(s.파트)) + kv('팀(조)', esc(s.팀)) +
@@ -3771,23 +3797,44 @@ function viewStaffCard(sid) {
       kv('고용형태', esc(s.고용형태)) + kv('연락처', esc(s.연락처)) +
       kv('PIN', esc(s.PIN)) + kv('세부권한', esc(s.세부권한 || '일반')) +
       kv('메모', esc(s.메모 || '-')) + '</div></div>';
-    h += '<div class="card"><div class="card-t"><span class="dot"></span>집계</div><div class="grid g3">' +
+    /* 인사평가 · 집계 — 집계 + 인사평가 총점 + 상호평가를 한 섹션으로 묶고 중복 수치를 뺄다(지시 #20924·#20930). */
+    var t50 = d.총점 || { 상호50: 0, 회사50: 0, 총점: 0 };
+    var pe = d.상호평가 || {}, itemAvg = pe.항목평균 || {};
+    var vocN = (d.VOC && d.VOC.건수) || 0, vocGood = (d.VOC && d.VOC.칭찬) || 0;
+    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>인사평가 · 집계' +
+      '<span class="chip ' + (d.평정점수 < 0 ? 'bad' : (d.평정점수 > 0 ? 'ok' : '')) + '" style="margin-left:auto">평정 ' + (d.평정점수 > 0 ? '+' : '') + d.평정점수 + '</span></div>' +
+      '<div class="grid g3 sc-kpi">' +
       stat('연차 사용', d.leave.사용일수 + '일') + stat('연차 잔여', (d.leave.잔여 && d.leave.잔여.잔여 !== undefined ? d.leave.잔여.잔여 : '-') + '일') +
-      stat('대체근무', d.대체횟수 + '회') + stat('평정점수', d.평정점수, d.평정점수 < 0) + stat('사안', d.사안.length, d.사안.length > 0) +
-      stat('VOC', ((d.VOC && d.VOC.건수) || 0) + '건 (칭찬 ' + ((d.VOC && d.VOC.칭찬) || 0) + ')') + '</div>' +
-      '<div class="muted small" style="margin-top:8px">평정점수 = 사안평가 가점(+1)·감점(-1) 합계 · 대체근무는 대체로그 기준</div></div></div>';
+      stat('대체근무', d.대체횟수 + '회') + stat('사안', d.사안.length + '건', d.사안.length > 0) +
+      stat('VOC', vocN + '건') + stat('평가 응답', (pe.건수 || 0) + '건') + '</div>' +
+      '<div class="dotline"></div>' +
+      '<div class="grid g3 sc-kpi">' +
+      stat('상호평가 (50)', t50.상호50) + stat('회사평가 (50)', t50.회사50) + stat('총점 (100)', t50.총점) + '</div>' +
+      '<div class="muted small" style="margin-top:8px">' +
+      (d.회사평가 && d.회사평가.기간 ? '회사평가 ' + esc(d.회사평가.기간) + ' · ' + esc(d.회사평가.사유 || '') : '회사평가 미확정 — 경영지원·센터장이 사안평가 화면에서 확정합니다.') +
+      '<br>평정점수 = 사안 가점(+1)·감점(-1) 합계 · 대체근무는 대체로그 · VOC 칭찬 ' + vocGood + '건</div>' +
+      (Object.keys(itemAvg).length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + Object.keys(itemAvg).map(function (k) {
+        return '<span class="chip">' + esc(k) + ' ' + itemAvg[k] + '</span>';
+      }).join('') + '</div>' : '') +
+      ((pe.코멘트 || []).length ? (pe.코멘트 || []).map(function (c) {
+        return '<div class="list-item"><span class="chip">' + esc(c.관계) + '</span><div style="flex:1">' + esc(c.코멘트) + '</div><span class="muted small">' + esc(c.기간) + '</span></div>';
+      }).join('') : '<div class="muted small" style="margin-top:8px">상호평가 없음</div>') + '</div>';
     var ta = d.오늘근태 || {};
     var taShift = ta.예정 || {};
     var taAtt = (ta.출근시각 || '-') + (ta.출근상태 ? ' · ' + ta.출근상태 : '') +
       (ta.출근거리m !== null && ta.출근거리m !== undefined ? ' · ' + ta.출근거리m + 'm' : '');
-    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>오늘 근태' +
+    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>근태' +
       ' <span class="muted small">' + esc(ta.날짜 || '') + ' · ' + esc(ta.상태 || '-') + '</span>' +
       '<a class="btn sm ghost" style="margin-left:auto" href="#/attendance">근태 화면</a></div>' +
-      '<div class="kv">' +
+      '<div class="grid g3 sc-kpi">' + stat('오늘 출근', ta.출근시각 || '미출근') +
+      stat('오늘 퇴근', ta.퇴근시각 || (ta.상태 === '근무중' ? '근무중' : '-')) +
+      stat('출근 상태', ta.출근상태 || ta.상태 || '-') + '</div>' +
+      '<div class="kv" style="margin-top:10px">' +
       kv('근무 예정', esc((taShift.코드 ? taShift.코드 + ' ' : '') + (taShift.시작 ? taShift.시작 + '~' + taShift.종료 : '-'))) +
       kv('출근', esc(taAtt)) +
       kv('퇴근', esc((ta.퇴근시각 || '-') + (ta.퇴근상태 ? ' · ' + ta.퇴근상태 : ''))) +
       kv('사유', esc(ta.사유 || '-')) + '</div>' +
+      '<div class="dotline"></div><div id="scAtt"><div class="muted small">이번 달 근태 불러오는 중…</div></div>' +
       '<div class="muted small" style="margin-top:6px">출퇴근은 상단 위젯의 GPS 체크(센터 30m)로 기록됩니다.</div></div>';
     var ct = d.계약 || {}, sv = d.퇴직금 || {};
     h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>계약 · 법정 퇴직금' +
@@ -3807,15 +3854,14 @@ function viewStaffCard(sid) {
       }).join('') : '') +
       '<div class="muted small" style="margin-top:6px">' + esc(sv.안전문구 || '') + '</div>' +
       (d.canEdit ? '<button class="btn sm ghost" id="scContract" style="margin-top:8px">계약·급여 정보 수정</button>' : '') + '</div>';
-    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>온보딩 OJT 이력</div>';
-    h += (d.ojt.length ? d.ojt.map(function (x) {
-      return '<div class="list-item"><div style="flex:1"><b>' + esc(x.주차) + '</b> <span class="muted small">' + esc(x.작성시각) + '</span>' +
-        (x.팀장코멘트 ? '<div class="muted small">팀장: ' + esc(x.팀장코멘트) + '</div>' : '') + '</div>' + ojtStatusChip(x.상태) + '</div>';
-    }).join('') : '<div class="empty">OJT 기록 없음</div>') + '</div>';
-    var t50 = d.총점 || { 상호50: 0, 회사50: 0, 총점: 0 };
-    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>인사평가 총점 (100점)</div><div class="grid g3">' +
-      stat('상호평가 (50)', t50.상호50) + stat('회사평가 (50)', t50.회사50) + stat('총점 (100)', t50.총점) + '</div>' +
-      ((d.회사평가 && d.회사평가.기간) ? '<div class="muted small" style="margin-top:6px">회사평가 ' + esc(d.회사평가.기간) + ' · ' + esc(d.회사평가.사유 || '') + '</div>' : '<div class="muted small" style="margin-top:6px">회사평가 미확정 — 경영지원·센터장이 사안평가 화면에서 확정합니다.</div>') + '</div>';
+    /* OJT 이력 — 기록이 있을 때만 보여 준다(신입 아닌 직원에게 빈 OJT 섹션을 띄우지 않음 — 지시 #20878). */
+    if (d.ojt.length) {
+      h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>온보딩 OJT 이력</div>';
+      h += d.ojt.map(function (x) {
+        return '<div class="list-item"><div style="flex:1"><b>' + esc(x.주차) + '</b> <span class="muted small">' + esc(x.작성시각) + '</span>' +
+          (x.팀장코멘트 ? '<div class="muted small">팀장: ' + esc(x.팀장코멘트) + '</div>' : '') + '</div>' + ojtStatusChip(x.상태) + '</div>';
+      }).join('') + '</div>';
+    }
     var mfb = d.미디어피드백 || [];
     h += '<div class="card" style="margin-top:12px;border-color:#F0D89A"><div class="card-t"><span class="dot" style="background:#C98A00"></span>미디어 코칭 피드백 ' +
       '<span class="muted small">촬영·영상 피드백 ' + (d.미디어피드백수 || 0) + '건 · 내부 전용</span></div>' +
@@ -3825,14 +3871,6 @@ function viewStaffCard(sid) {
           '<span class="who">' + esc(x.피드백작성자) + '</span></div>' +
           '<div class="small">' + esc(x.내부피드백) + '</div></div></div>';
       }).join('') : '<div class="empty">아직 피드백이 없습니다. 4슬롯 승인함·포토제닉 화면에서 남길 수 있습니다.</div>') + '</div>';
-    var pe = d.상호평가 || {};
-    var itemAvg = pe.항목평균 || {};
-    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>상호평가 (다면평가 · 50점 환산)</div><div class="grid g3">' +
-      stat('응답', (pe.건수 || 0) + '건') + stat('환산 50', pe.환산50 || 0) + stat('회사평가 50', (d.회사평가 && d.회사평가.점수) || 0) + '</div>' +
-      (Object.keys(itemAvg).length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + Object.keys(itemAvg).map(function (k) {
-        return '<span class="chip">' + esc(k) + ' ' + itemAvg[k] + '</span>';
-      }).join('') + '</div>' : '') +
-      ((pe.코멘트 || []).length ? (pe.코멘트 || []).map(function (c) { return '<div class="list-item"><span class="chip">' + esc(c.관계) + '</span><div style="flex:1">' + esc(c.코멘트) + '</div><span class="muted small">' + esc(c.기간) + '</span></div>'; }).join('') : '<div class="empty">상호평가 없음</div>') + '</div>';
     var notes = d.서술평가 || [];
     h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>대표이사 · 대표원장 서술평가</div>' +
       (notes.length ? notes.map(function (n) {
@@ -3850,6 +3888,27 @@ function viewStaffCard(sid) {
         '<div class="small">' + esc(c.내용) + '</div></div>' + (c.평가 ? '<span class="chip ' + (c.평가 === '감점' ? 'bad' : c.평가 === '가점' ? 'ok' : 'warn') + '">' + esc(c.평가) + '</span>' : '<span class="chip">미확정</span>') + '</div>';
     }).join('') : '<div class="empty">사안 없음</div>') + '</div>';
     $('#scBody').outerHTML = '<div id="scBody">' + h + '</div>';
+    /* 이번 달 근태 요약 — 본인 또는 팀장만 볼 수 있는 attendance 를 그대로 쓴다(권한 없으면 조용히 생략). */
+    var mnow = String(ta.날짜 || todayStr()).substring(0, 7);
+    api('attendance', { month: mnow, staff_id: sid }).then(function (a) {
+      var box = $('#scAtt');
+      if (!box || !a) return;
+      var rows = (a.rows || []).filter(function (r) { return r.출근 || r.퇴근; });
+      var worked = rows.filter(function (r) { return r.출근; }).length;
+      var late = a.지각횟수 || 0, used = a.연차사용 || 0;
+      var recent = rows.slice(-6).reverse();
+      box.innerHTML = '<div class="grid g3 sc-kpi" style="margin-top:10px">' +
+        stat('이번 달 출근', worked + '일') + stat('지각', late + '회', late > 0) + stat('연차 사용', used + '일') + '</div>' +
+        (recent.length ? '<div class="muted small" style="margin:10px 0 4px">최근 근태 로그</div>' + recent.map(function (r) {
+          return '<div class="list-item"><span class="chip mini">' + esc(String(r.날짜).substring(5)) + ' ' + esc(r.요일 || '') + '</span>' +
+            '<div style="flex:1" class="small">' + esc((r.출근 || '미출근') + (r.퇴근 ? ' → ' + r.퇴근 : '')) +
+            (r.지각분 ? ' · 지각 ' + r.지각분 + '분' : '') + (r.코드 ? ' · ' + r.코드 : '') + '</div>' +
+            '<span class="chip mini ' + (r.지각분 ? 'bad' : (r.출근 ? 'ok' : '')) + '">' + esc(r.출근상태 || (r.출근 ? '출근' : '미출근')) + '</span></div>';
+        }).join('') : '<div class="muted small" style="margin-top:8px">이번 달 근태 기록이 없습니다.</div>');
+    }).catch(function () {
+      var box = $('#scAtt');
+      if (box) box.innerHTML = '<div class="muted small" style="margin-top:8px">이번 달 근태는 본인·팀장만 볼 수 있습니다.</div>';
+    });
     var ntGo = $('#ntGo');
     if (ntGo) ntGo.onclick = function () {
       api('narrative_save', { staff_id: sid, period: $('#ntPeriod').value, body: $('#ntBody').value })
@@ -5331,6 +5390,10 @@ function writeDuty() {
   return { 보고: !!w['보고'], ojt: !!w['ojt'], 케어노트: !!w['케어노트'],
            label: w.label || '', href: w.href || '', 필수: !!w['필수'], 자율: !!w['자율'] };
 }
+/** OJT — 입사 3개월 이내 신입 본인만 대상(서버 write.ojt). 기존 직원·센터장에게는 "내 OJT" 화면을 그리지 않는다. */
+function ojtIsMine() { return !!(state.user && state.user.write && state.user.write['ojt']); }
+function ojtCanManage() { var u = state.user || {}; return !!(u.canLead || u.canAdmin); }
+function ojtMenuLabel() { return ojtIsMine() ? '내 OJT' : '신입 OJT 현황'; }
 function dutyGateHtml() {
   var w = writeDuty(), out = [];
   if (w['보고']) out.push({ href: '#/report-form', label: '일일업무보고서', sub: '팀장급 · 경영지원 종합 · 미용', tone: 'primary' });
@@ -5831,25 +5894,64 @@ function fsLoad() {
   });
 }
 
-/* 24. 마감 Checklist */
+/* 24. 마감 Checklist — 층별 담당 정본(v1.7.5 · 2026-12-10 지시 #20822·#20831·#20853·#20866)
+ *   1층(GF)=염지원 팀장 · 2층/4층=케어 팀장 · 3층=수의테크니션 · 6층=지은석 센터장 (5층 제외)
+ *   로그인한 본인 담당 층을 맨 위에 강조해 보여 준다. */
 function viewFormClose() {
   var v = $('#view');
-  v.innerHTML = pageHead('마감 Checklist', '2~6층 · 책임근무자 서명') + '<div id="clBody" class="empty">불러오는 중…</div>';
+  v.innerHTML = pageHead('마감 Checklist', '층별 담당 — 1층 염지원 팀장 · 2·4층 케어 팀장 · 3층 수의테크니션 · 6층 지은석 센터장',
+    '<a class="btn sm" href="#/lead">팀장 홈</a>') +
+    '<div id="clHead"></div><div id="clBody" class="empty">불러오는 중…</div>';
   api('close_checklist', { date: state.date }).then(function (d) {
     if (!d) return;
+    var saved = d.saved || {}, mine = closeMyFloors(), stat = v170CloseStat(d);
+    /* 5층은 마감 대상에서 제외 — 서버가 내려도 화면·집계에서 빼다. */
+    var floors = (d.floors || []).filter(function (f) { return !closeIsOffFloor(f.floor); });
+    function zoneRank(fl) {
+      var zs = closeZones();
+      for (var i = 0; i < zs.length; i++) if (zs[i].floors.indexOf(fl) >= 0) return i;
+      return 99;
+    }
+    /* 본인 담당 층 → 구역 순서(1층·2·4층·3층·6층). */
+    floors.sort(function (a, b) {
+      var ma = mine.indexOf(a.floor) >= 0 ? 0 : 1, mb = mine.indexOf(b.floor) >= 0 ? 0 : 1;
+      return ma - mb || zoneRank(a.floor) - zoneRank(b.floor);
+    });
+    /* 구역 안내 — 본인 담당은 붉게 강조 */
+    var head = '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>층별 담당' +
+      '<span class="chip" style="margin-left:auto">' + esc(dateKo(d.date)) + '</span></div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap">' + closeZones().map(function (z) {
+        var isMine = z.floors.some(function (f) { return mine.indexOf(f) >= 0; });
+        var st = closeZoneStat(stat, z.floors);
+        return '<span class="chip ' + (isMine ? 'pink' : '') + '">' + esc(z.label) + ' · ' + esc(z.owner) +
+          (st.total ? ' · ' + st.done + '/' + st.total : '') + (isMine ? ' · 내 담당' : '') + '</span>';
+      }).join('') + '</div>' +
+      (mine.length ? '<div class="muted small" style="margin-top:6px">내 담당 : <b>' + esc(mine.map(closeFloorName).join('·')) + '</b> — 맨 위에 표시됩니다.</div>'
+                   : '<div class="muted small" style="margin-top:6px">당신의 담당 층은 없습니다 — 층별 담당자에게 확인하세요.</div>') +
+      '</div>';
+    $('#clHead').innerHTML = head;
     var html = '';
-    d.floors.forEach(function (f) {
-      html += '<div class="card"><div class="card-t"><span class="dot"></span>' + esc(f.floor) + '</div>';
+    floors.forEach(function (f) {
+      var isMine = mine.indexOf(f.floor) >= 0, done = 0;
+      f.items.forEach(function (it, i) { if (saved[f.floor + '|' + i]) done++; });
+      html += '<div class="card"' + (isMine ? ' style="border-color:#F3C6C6;background:#FFFBFB"' : '') + '>' +
+        '<div class="card-t"><span class="dot"' + (isMine ? ' style="background:#C80808"' : '') + '></span>' +
+        esc(closeFloorName(f.floor)) + ' <span class="muted small">' + esc(f.floor) + '</span>' +
+        '<span class="chip ' + (isMine ? 'pink' : '') + '">' + esc(closeOwner(f.floor)) + '</span>' +
+        (isMine ? '<span class="chip bad">내 담당</span>' : '') +
+        '<span class="chip ' + (done === f.items.length ? 'ok' : '') + '" style="margin-left:auto">' + done + '/' + f.items.length + '</span></div>';
       f.items.forEach(function (it, i) {
         var key = f.floor + '|' + i;
-        var on = d.saved[key];
+        var on = saved[key];
         html += '<label class="list-item" style="cursor:pointer"><input type="checkbox" data-ck="' + esc(key) + '" style="width:auto"' + (on ? ' checked' : '') + '>' +
           '<span style="flex:1">' + esc(it) + '</span></label>';
       });
       html += '</div>';
     });
     html += '<button class="btn primary block" id="clGo" style="margin-top:12px">마감 저장 · 서명(' + esc(d.sign.마감책임자) + ')</button>';
-    $('#clBody').outerHTML = html;
+    var body = $('#clBody');
+    body.className = '';
+    body.innerHTML = html;
     $('#clGo').onclick = function () {
       var o = {};
       $$('[data-ck]').forEach(function (c) { o[c.getAttribute('data-ck')] = c.checked; });
@@ -6085,7 +6187,11 @@ function hoList(arr) {
 function viewMore() {
   var v = $('#view');
   var u = state.user || {};
-  var can = function (k) { return !k || !!(state.user && state.user[k]); };
+  var can = function (k) {
+    if (!k) return true;
+    if (k === 'ojtview') return !!(ojtIsMine() || ojtCanManage());
+    return !!(state.user && state.user[k]);
+  };
   var SECTIONS = [
     ['🏠 첫 화면', [
       ['#/home', '내 홈'], ['#/lead', '팀장 홈', 'canLead'], ['#/medical-home', '메디컬 홈'],
@@ -6119,7 +6225,7 @@ function viewMore() {
     ]],
     ['일지 · 인사', [
       ['#/report-form', '업무보고서'], ['#/report-form/status', '제출 현황', 'canLead'], ['#/report-form/close', '마감 Checklist'],
-      ['#/eval', '인사평가'], ['#/org', '조직도'], ['#/onboarding', '온보딩·OJT'], ['#/billing', '가격·견적'],
+      ['#/eval', '인사평가'], ['#/org', '조직도'], ['#/onboarding', ojtMenuLabel, 'ojtview'], ['#/billing', '가격·견적'],
       ['#/inventory', '용품 재고'], ['#/hrcase', '사안평가', 'canAdmin'], ['#/admin', '경영지원 홈', 'canAdmin'],
       ['#/master', '마스터 설계', 'canMaster'], ['#/shift/edit', '근무표 설정', 'canLead']
     ]]
@@ -6129,7 +6235,7 @@ function viewMore() {
     var links = sec[1].filter(function (l) { return can(l[2]); });
     if (!links.length) return;
     html += '<div class="card more-sec"><div class="more-sec-t">' + sec[0] + '</div><div class="grid g2">' +
-      links.map(function (l) { return '<a class="btn" href="' + l[0] + '">' + esc(l[1]) + '</a>'; }).join('') + '</div></div>';
+      links.map(function (l) { var lab = typeof l[1] === 'function' ? l[1]() : l[1]; return '<a class="btn" href="' + l[0] + '">' + esc(lab) + '</a>'; }).join('') + '</div></div>';
   });
   html += '<div class="card"><div class="row"><button class="btn" id="moreApi">웹앱 주소 설정</button>' +
     '<button class="btn" id="moreOut">로그아웃</button></div></div>';
@@ -13386,10 +13492,110 @@ function v170LoadLead() {
   swr('admit', { date: day }, function (d) { if (d) { V170_ADMIT = d; v170LeadQueue(); v170TrainPanel(); } });
   swr('pickdrop_map', { date: day }, function (d) { if (d) { V170_PDSUM = d.stats || {}; v170LeadQueue(); } });
   swr('form_status', { date: day }, function (d) { if (d) { V170_FS = d; v170LeadQueue(); v170LeadReport(d); } });
+  /* v1.7.5 — 마감 Checklist 진행률(2·4층 팀장 업무)을 일과 항목에 바로 보여 준다. */
+  swr('close_checklist', { date: day }, function (d) { if (d) { V170_CLOSE = v170CloseStat(d); v170LeadQueue(); } });
   v170Handover(day, function () { v170TrainPanel(); });
   v170TrainPanel();
 }
-var V170_PDSUM = null, V170_FS = null;
+var V170_PDSUM = null, V170_FS = null, V170_CLOSE = null;   /* V170_CLOSE = 마감 Checklist 진행(층별) */
+
+/* ---------------------------- 마감 Checklist 층별 담당 정본 (v1.7.5 · 2026-12-10 지시) ----------------------------
+ * GF(1층)      = 염지원 팀장(S015)        → 로그인하면 일과에 1층 마감이 뜬다
+ * 2층·4층       = 케어 팀장                 → 팀장 홈(#/lead) 일과
+ * 3층          = 수의테크니션(메디컬)   → 메디컬 홈(#/medical-home) 일과
+ * 6층          = 지은석 센터장               → 경영총괄 홈(#/exec) 큐
+ * 5층은 마감 대상에서 제외(지시 #20866) — 서버가 내려도 화면에서는 감지고 집계에서 뺀다. */
+var CLOSE_LEAD_FLOORS = ['2F', '4F'];      // 케어 팀장
+var CLOSE_MED_FLOORS = ['3F'];             // 수의테크니션
+var CLOSE_EXEC_FLOORS = ['6F'];            // 지은석 센터장
+var CLOSE_GF_FLOORS = ['GF'];              // 염지원 팀장
+var CLOSE_OFF_FLOORS = ['5F'];             // 제외
+var CLOSE_FLOOR_ORDER = ['GF', '2F', '4F', '3F', '6F'];
+var CHIEF_STAFF_ID = 'S015';               // 염지원 팀장 — 1층(GF)
+var DIRECTOR_STAFF_ID = 'S001';            // 지은석 센터장 — 6층
+
+function closeIsLeadFloor(f) { return CLOSE_LEAD_FLOORS.indexOf(String(f)) >= 0; }
+function closeIsMedFloor(f) { return CLOSE_MED_FLOORS.indexOf(String(f)) >= 0; }
+function closeIsExecFloor(f) { return CLOSE_EXEC_FLOORS.indexOf(String(f)) >= 0; }
+function closeIsGfFloor(f) { return CLOSE_GF_FLOORS.indexOf(String(f)) >= 0; }
+function closeIsOffFloor(f) { return CLOSE_OFF_FLOORS.indexOf(String(f)) >= 0; }
+/** '2F' → '2층', 'GF' → '1층' */
+function closeFloorName(f) {
+  f = String(f || '');
+  if (f === 'GF' || f === '1F') return '1층';
+  if (f === 'B1') return '지하 1층';
+  var m = f.match(/^(\d+)F$/i);
+  return m ? m[1] + '층' : f;
+}
+/** 층별 담당자 라벨 — 체크리스트 카드·일과 배지에 쓴다. */
+function closeOwner(f) {
+  if (closeIsLeadFloor(f)) return '케어 팀장';
+  if (closeIsMedFloor(f)) return '수의테크니션';
+  if (closeIsExecFloor(f)) return '지은석 센터장';
+  if (closeIsGfFloor(f)) return '염지원 팀장';
+  return '책임근무자';
+}
+/** 마감 체크리스트 구역 4개(표시·강조 순서). */
+function closeZones() {
+  return [
+    { key: 'gf', label: '1층 (GF)', floors: CLOSE_GF_FLOORS, owner: '염지원 팀장' },
+    { key: 'lead', label: '2층 · 4층', floors: CLOSE_LEAD_FLOORS, owner: '케어 팀장' },
+    { key: 'med', label: '3층', floors: CLOSE_MED_FLOORS, owner: '수의테크니션' },
+    { key: 'exec', label: '6층', floors: CLOSE_EXEC_FLOORS, owner: '지은석 센터장' }
+  ];
+}
+/** 로그인한 본인이 맡은 층 — 1층(염지원) · 6층(센터장) · 3층(수의) · 2·4층(케어 팀장) 순으로 판단. */
+function closeMyFloors() {
+  var u = state.user || {};
+  var sid = String(u.staff_id || '');
+  if (sid === CHIEF_STAFF_ID) return CLOSE_GF_FLOORS.slice();
+  if (sid === DIRECTOR_STAFF_ID) return CLOSE_EXEC_FLOORS.slice();
+  if (String(u.파트 || '') === '메디컬' || String(u.팀 || '') === '메디컬' ||
+      String(u.역할 || '').indexOf('수의') >= 0) return CLOSE_MED_FLOORS.slice();
+  if (u.canLead) return CLOSE_LEAD_FLOORS.slice();
+  if (u.canExec) return CLOSE_EXEC_FLOORS.slice();      // 그 밖의 경영진은 6층 현황만 본다
+  return [];
+}
+/** close_checklist 응답 → 층별·구역별 진행률(5층 제외). */
+function v170CloseStat(d) {
+  if (!d || !d.floors) return null;
+  var saved = d.saved || {}, per = {}, all = { done: 0, total: 0 };
+  d.floors.forEach(function (f) {
+    if (closeIsOffFloor(f.floor)) return;                 // 5층은 마감 대상 아님
+    var box = { done: 0, total: 0 };
+    (f.items || []).forEach(function (it, i) {
+      var on = !!saved[f.floor + '|' + i];
+      box.total++; all.total++;
+      if (on) { box.done++; all.done++; }
+    });
+    box.left = box.total - box.done;
+    per[f.floor] = box;
+  });
+  all.left = all.total - all.done;
+  return { date: d.date || '', per: per, all: all };
+}
+/** 층 목록 합계(여러 층 → 하나의 진행률). */
+function closeZoneStat(stat, floors) {
+  var out = { done: 0, total: 0, left: 0 };
+  (floors || []).forEach(function (f) {
+    var b = stat && stat.per && stat.per[f];
+    if (!b) return;
+    out.done += b.done; out.total += b.total;
+  });
+  out.left = out.total - out.done;
+  return out;
+}
+/** 본인 담당 진행률 — 일과·큐 행에 N/M 표시. */
+function v170CloseMine() {
+  var fs = closeMyFloors();
+  if (!fs.length || !V170_CLOSE) return null;
+  var s = closeZoneStat(V170_CLOSE, fs);
+  if (!s.total) return null;
+  s.floors = fs;
+  s.label = fs.map(closeFloorName).join('·');
+  s.owner = closeOwner(fs[0]);
+  return s;
+}
 
 function v170LeadQueue() {
   var box = $('#ldQueue');
@@ -13407,14 +13613,28 @@ function v170LeadQueue() {
     { k: 'body', label: '⑤ 멍바디 체크', sub: bodyToday(sum) ? ('미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0)) : '매주 금요일 진행', n: bodyToday(sum) ? (sum.멍바디미체크 || 0) : 0, href: '#/bodycheck' },
     { k: 'slot', label: '⑥ 4슬롯 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board' }
   ];
+  /* ⑦ 마감 Checklist — 본인 담당 층(케어 팀장 2·4층 / 염지원 팀장 1층)만 일과에 올린다(지시 #20811·#20822·#20853).
+   *    마감 준비 시간대(17시 이후)에 남아 있을 때만 '오늘 안 끝낸 일'로 센다 — 아침부터 재촉하지 않는다. */
+  var clm = v170CloseMine();
+  if (clm) {
+    var lateClose = nowHM() >= '17:00';
+    items.push({
+      k: 'close', label: '⑦ 마감 Checklist · ' + clm.label, prog: clm.done + '/' + clm.total,
+      sub: clm.owner + ' 업무 · ' + (clm.left ? '남은 ' + clm.left + '개 · 서명 대기' : '체크 완료'),
+      n: (lateClose && clm.left) ? clm.left : 0, tone: clm.left ? (lateClose ? 'bad' : '') : 'ok',
+      hot: clm.left > 0, href: '#/report-form/close'
+    });
+  }
   var open = items.filter(function (x) { return x.n > 0; });
   var h = '<div class="card v170-queue' + (open.length ? ' alert' : '') + '">' +
     '<div class="card-t"><span class="dot" style="background:' + (open.length ? '#C80808' : '#0E7C66') + '"></span>오늘 안 끝낸 일' +
     '<span class="chip ' + (open.length ? 'bad' : 'ok') + '" style="margin-left:auto">' + (open.length ? open.length + '건 남음' : '모두 완료') + '</span></div>';
   h += items.map(function (x) {
-    return '<a class="v170-q-row' + (x.n > 0 ? ' on' : ' done') + '" href="' + x.href + '">' +
-      '<span class="v170-q-l">' + esc(x.label) + '<i>' + esc(x.sub) + '</i></span>' +
-      '<span class="chip ' + (x.n > 0 ? 'bad' : 'ok') + '">' + (x.n > 0 ? x.n + '건' : '완료') + '</span></a>';
+    var chip = x.prog
+      ? '<span class="chip ' + (x.tone || '') + '">' + esc(x.prog) + '</span>'
+      : '<span class="chip ' + (x.n > 0 ? 'bad' : 'ok') + '">' + (x.n > 0 ? x.n + '건' : '완료') + '</span>';
+    return '<a class="v170-q-row' + ((x.n > 0 || x.hot) ? ' on' : ' done') + '" href="' + x.href + '">' +
+      '<span class="v170-q-l">' + esc(x.label) + '<i>' + esc(x.sub) + '</i></span>' + chip + '</a>';
   }).join('');
   h += '</div>';
   box.innerHTML = h;
@@ -13481,7 +13701,7 @@ function viewMedicalHome() {
   var v = $('#view');
   v.innerHTML = pageHead('메디컬 홈', (u.호칭 || u.이름 || '') + ' · 일일업무계획 · 교대 인수인계 · ' + dateKo(state.date),
     dateNav('mdDate', state.date) + '<a class="btn sm" href="#/handover">인수인계 전체</a>') +
-    '<div id="mdNav"></div><div id="mdShift"></div><div id="mdBrief"></div><div id="mdMeds"></div><div id="mdHand"></div>';
+    '<div id="mdNav"></div><div id="mdShift"></div><div id="mdBrief"></div><div id="mdClose"></div><div id="mdMeds"></div><div id="mdHand"></div>';
   bindDateNav('mdDate', viewMedicalHome);
   v170LoadMedical();
 }
@@ -13497,11 +13717,28 @@ function v170LoadMedical() {
     v170MedMeds(d);
   });
   v170Handover(day, function (d) { v170MedHand(d); });
+  /* v1.7.5 — 3층 마감 Checklist(수의테크니션 업무)를 메디컬 홈 일과에 바로 보여 준다. */
+  swr('close_checklist', { date: day }, function (d) { if (d) { V170_CLOSE = v170CloseStat(d); v170MedClose(); } });
   swr('dogs', { q: '' }, function (d) {
     if (!d) return;
     V170_DOGS = {};
     (d.dogs || []).forEach(function (x) { V170_DOGS[x.dog_id] = x; });
   });
+}
+
+/* v1.7.5 — 3층 마감 Checklist (수의테크니션 업무, 지시 #20831·#20866). 17시 이후 미완료만 붉게 재촉한다. */
+function v170MedClose() {
+  var box = $('#mdClose');
+  if (!box) return;
+  var s = V170_CLOSE ? closeZoneStat(V170_CLOSE, CLOSE_MED_FLOORS) : null;
+  if (!s || !s.total) { box.innerHTML = ''; return; }
+  var late = nowHM() >= '17:00';
+  var h = '<div class="card"><div class="card-t"><span class="dot" style="background:' + (late && s.left ? '#C80808' : '#0E7C66') + '"></span>' +
+    '마감 Checklist · 3층 <span class="muted small">수의테크니션 업무</span>' +
+    '<span class="chip ' + (s.left ? (late ? 'bad' : 'warn') : 'ok') + '" style="margin-left:auto">' + s.done + '/' + s.total + ' 체크</span></div>' +
+    '<div class="muted small" style="margin-bottom:8px">' + (s.left ? '남은 ' + s.left + '개 — 메디컬 장비 전원·약품 냉장고 온도·진료실 정리' : '3층 마감 체크 완료') + '</div>' +
+    '<a class="btn sm primary block" href="#/report-form/close">3층 마감 체크 · 서명하기</a></div>';
+  box.innerHTML = h;
 }
 
 function v170MedShift(d) {
@@ -13621,6 +13858,7 @@ function v170ExecLoad() {
   swr('board', { date: day }, function (d) { if (d) { V170_BOARD = d; v170ExecQueue(); v170ExecAtt(d); v170ExecBrief(); } });
   swr('admit', { date: day }, function (d) { if (d) { V170_ADMIT = d; v170ExecQueue(); v170ExecBrief(); } });
   swr('form_status', { date: day }, function (d) { if (d) { V170_FS = d; v170ExecQueue(); v170ExecReport(d); v170ExecBrief(); } });
+  swr('close_checklist', { date: day }, function (d) { if (d) { V170_CLOSE = v170CloseStat(d); v170ExecQueue(); } });
   v170Handover(day, function () { v170ExecBrief(); });
 }
 
@@ -13641,14 +13879,27 @@ function v170ExecQueue() {
     { label: '멍바디 미체크', sub: bodyToday(sum) ? ('미체크 ' + (sum.멍바디미체크 || 0) + '/' + (sum.멍바디대상 || 0)) : '매주 금요일 진행', n: bodyToday(sum) ? (sum.멍바디미체크 || 0) : 0, href: '#/bodycheck', who: '팀장' },
     { label: '4슬롯 촬영 누락', sub: '미촬영 ' + (sum.미촬영 || 0) + '칸', n: sum.미촬영 || 0, href: '#/media/board', who: '크루' }
   ];
+  /* 마감 Checklist 6층 — 지은석 센터장 업무(지시 #20831·#20853·#20866). 17시 이후 미완료만 미처리로 센다. */
+  var exClose = V170_CLOSE ? closeZoneStat(V170_CLOSE, CLOSE_EXEC_FLOORS) : null;
+  if (exClose && exClose.total) {
+    var lateEx = nowHM() >= '17:00';
+    rows.push({
+      label: '마감 Checklist · 6층', prog: exClose.done + '/' + exClose.total,
+      sub: '지은석 센터장 업무 · ' + (exClose.left ? '남은 ' + exClose.left + '개 · 서명 대기' : '체크 완료'),
+      n: (lateEx && exClose.left) ? exClose.left : 0, tone: exClose.left ? (lateEx ? 'bad' : '') : 'ok',
+      hot: exClose.left > 0, href: '#/report-form/close', who: '센터장'
+    });
+  }
   var warn = rows.filter(function (x) { return x.n > 0; });
   var h = '<div class="card v170-queue' + (warn.length ? ' alert' : '') + '">' +
     '<div class="card-t"><span class="dot" style="background:' + (warn.length ? '#C80808' : '#0E7C66') + '"></span>① 팀장 미처리 항목 점검' +
     '<span class="chip ' + (warn.length ? 'bad' : 'ok') + '" style="margin-left:auto">' + (warn.length ? warn.length + '건 미처리' : '이상 없음') + '</span></div>' +
     rows.map(function (x) {
-      return '<a class="v170-q-row' + (x.n > 0 ? ' on' : ' done') + '" href="' + x.href + '">' +
-        '<span class="v170-q-l">' + esc(x.label) + '<i>' + esc(x.sub) + ' · ' + esc(x.who) + '</i></span>' +
-        '<span class="chip ' + (x.n > 0 ? 'bad' : 'ok') + '">' + (x.n > 0 ? x.n + '건' : '완료') + '</span></a>';
+      var chip = x.prog
+        ? '<span class="chip ' + (x.tone || '') + '">' + esc(x.prog) + '</span>'
+        : '<span class="chip ' + (x.n > 0 ? 'bad' : 'ok') + '">' + (x.n > 0 ? x.n + '건' : '완료') + '</span>';
+      return '<a class="v170-q-row' + ((x.n > 0 || x.hot) ? ' on' : ' done') + '" href="' + x.href + '">' +
+        '<span class="v170-q-l">' + esc(x.label) + '<i>' + esc(x.sub) + ' · ' + esc(x.who) + '</i></span>' + chip + '</a>';
     }).join('') + '</div>';
   box.innerHTML = h;
 }
@@ -14541,7 +14792,7 @@ var V173_MENU = [
     { k: 'mg/hr', label: '인사 · 조직', leaves: [
       { nav: 'org', href: '#/org', label: '조직도' },
       { nav: 'eval', href: '#/eval', label: '인사평가' },
-      { nav: 'onboarding', href: '#/onboarding', label: '온보딩 · OJT' },
+      { nav: 'onboarding', href: '#/onboarding', label: '온보딩 · OJT', perm: 'ojtview' },
       { nav: 'hrcase', href: '#/hrcase', label: '사안평가', perm: 'admin' }
     ] },
     { k: 'mg/shift', label: '근무 운영', leaves: [
@@ -14578,7 +14829,9 @@ function v173Perm(k) {
   var w = u.write || {};
   var map = { lead: u.canLead, admin: u.canAdmin, master: u.canMaster, exec: u.canExec,
               photo: u.canPhoto, batch: u.canBatch,
-              report: !!w['보고'], carenote: !!w['케어노트'], ojt: !!w['ojt'] };
+              /* ojtview — 신입 본인(내 OJT) 또는 팀장·관리자(신입 OJT 현황)만 */
+              report: !!w['보고'], carenote: !!w['케어노트'], ojt: !!w['ojt'],
+              ojtview: !!(w['ojt'] || u.canLead || u.canAdmin) };
   return !!map[k];
 }
 function v173LeafOk(a) {
@@ -14691,6 +14944,12 @@ function v173NavPrune() {
     var ms = tops[i].querySelectorAll('.nv-mid'), v2 = false;
     for (var x = 0; x < ms.length; x++) if (!ms[x].hidden) { v2 = true; break; }
     tops[i].hidden = !v2;
+  }
+  /* 온보딩 메뉴 이름 — 신입 본인에게는 '내 OJT', 팀장·관리자에게는 '신입 OJT 현황' */
+  var ob = side.querySelector('.nv-leaf[data-nav="onboarding"]');
+  if (ob) {
+    var lab = ojtMenuLabel();
+    if (ob.textContent !== lab) { ob.textContent = lab; ob.title = lab; }
   }
 }
 
