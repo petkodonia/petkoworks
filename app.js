@@ -9296,8 +9296,8 @@ function pnShellHtml(d) {
       '<div class="pn-top-row">' +
         '<div class="pn-brand">PETKO<span>NOTE</span></div>' +
         '<div class="pn-top-act">' +
-          '<button class="pn-icon" id="gGuide" title="이용 가이드">📘</button>' +
-          '<button class="pn-icon" id="gInstall" title="홈 화면에 추가">📱</button>' +
+          '<button class="pn-pill" id="gGuide">이용 가이드</button>' +
+          '<button class="pn-pill" id="gInstall">홈 화면</button>' +
         '</div>' +
       '</div>' +
       '<div class="pn-hello">' + (own ? '<b>' + esc(own) + '</b> 보호자님, ' : '') + '안녕하세요' +
