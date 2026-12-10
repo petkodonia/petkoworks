@@ -3948,7 +3948,7 @@ function attDiscipline(a) {
   return out;
 }
 /** 연차 5종 — 발생·이월·가용·사용·잔여 */
-function attLeave5(d, settings) {
+function attLeave5(d, settings, absentArg) {
   var bal = (d && d.leave && d.leave.잔여) || {};
   var 발생 = (bal.발생 !== undefined) ? bal.발생 : ((bal.부여 !== undefined) ? bal.부여 : 0);
   var 이월 = 0, hasCarry = false;
@@ -3958,14 +3958,23 @@ function attLeave5(d, settings) {
     var v = settings[k] !== undefined ? settings[k] : settings['연차이월'];
     if (v !== undefined && v !== '') { 이월 = Number(v) || 0; hasCarry = true; }
   }
-  var 사용 = (bal.사용 !== undefined) ? bal.사용 : ((d && d.leave && d.leave.사용일수) || 0);
+  var 실제 = (bal.사용 !== undefined) ? bal.사용 : ((d && d.leave && d.leave.사용일수) || 0);
+  실제 = Number(실제) || 0;
   var 가용 = Number(발생 || 0) + 이월;
-  return { 발생: 발생, 이월: 이월, 가용: 가용, 사용: 사용, 잔여: Math.round((가용 - 사용) * 10) / 10, hasCarry: hasCarry };
+  /* 사규(2026-12-10 #20975): 무단결석 1회 = 연차 1일 삭감(가용 한도 내), 가용 소진 초과분은 무급휴가. */
+  var absent = Math.max(0, Number(absentArg) || 0);
+  var 여유 = Math.max(0, 가용 - 실제);
+  var 삭감 = Math.min(absent, 여유);
+  var 사용 = Math.round((실제 + 삭감) * 10) / 10;
+  var 잔여 = Math.round((가용 - 사용) * 10) / 10;
+  var 무급 = Math.max(0, Math.round((실제 + absent - 가용) * 10) / 10);
+  return { 발생: 발생, 이월: 이월, 가용: 가용, 사용: 사용, 실제사용: 실제, 삭감: 삭감,
+           잔여: 잔여, 무급: 무급, hasCarry: hasCarry };
 }
 function attPanelHtml(d, ta, a, settings, sid) {
   var st = attDiscipline(a), lv = attLeave5(d, settings && settings.settings ? (function () {
     var m = {}; (settings.settings || []).forEach(function (x) { m[x.키] = x.값; }); return m;
-  })() : null);
+  })() : null, st.무단합계);
   var rows = (a && a.rows) || [];
   var recent = rows.filter(function (r) { return r.출근 || r.퇴근; }).slice(-6).reverse();
   var lates = rows.filter(function (r) { return (Number(r.지각분) || 0) > 0; })
@@ -3986,7 +3995,10 @@ function attPanelHtml(d, ta, a, settings, sid) {
     '<div class="muted small" style="margin:10px 0 4px">연차 (올해)</div>' +
     '<div class="grid g3 sc-kpi">' +
     stat('올해 발생', lv.발생 + '일') + stat('이월', lv.이월 + '일') + stat('가용 연차', lv.가용 + '일') +
-    stat('사용 연차', lv.사용 + '일') + stat('잔여 연차', lv.잔여 + '일', lv.잔여 < 0) + '</div>' +
+    stat('사용 연차', lv.사용 + '일') + stat('잔여 연차', lv.잔여 + '일', lv.잔여 < 0) +
+    stat('무급휴가', lv.무급 + '일', lv.무급 > 0) + '</div>' +
+    '<div class="muted small" style="margin-top:6px">무단결석 ' + esc(String(st.무단합계)) + '회 → 사용 연차 +' + esc(String(lv.삭감)) + '일 삭감(가용 한도 내)' +
+    (lv.무급 > 0 ? ' · 초과 ' + lv.무급 + '일은 <b style="color:#C80808">무급휴가</b>(급여 미인정 · 일할 계산 삭감)' : '') + '</div>' +
     (lates.length ? '<div class="muted small" style="margin:10px 0 4px">지각 기록 <span class="muted">(기준 출근 대비 초과분)</span></div>' + lates.map(function (r) {
       var m = Number(r.지각분) || 0;
       return '<div class="list-item"><span class="chip mini">' + esc(String(r.날짜).substring(5)) + ' (' + esc(r.요일 || '') + ')</span>' +
@@ -4000,7 +4012,8 @@ function attPanelHtml(d, ta, a, settings, sid) {
       '<button class="btn sm" id="scCarryGo" style="align-self:flex-end">이월 저장</button></div>' : '') +
     '<div class="muted small" style="margin-top:8px;line-height:1.6;background:#FAF7F8;border:1px solid var(--line);border-radius:10px;padding:9px 11px">' +
     '<b>사규 · 근태</b><br>지각 3회 = 무단결석 1회 환산 · 30분 이상 지각은 즉시 무단결석 1회<br>' +
-    '<b>무단결석 3회 시 인사고과 반영 / 5회 시 퇴사</b>' +
+    '<b>무단결석 3회 시 인사고과 반영 / 5회 시 퇴사</b><br>' +
+    '무단결석 1회 = 연차 1일 삭감 · 연차 소진 시 무급휴가(급여 미인정 · 일할 계산 삭감)' +
     (st.조퇴확인 ? '<br>조퇴는 퇴근 기록과 근무 예정 종료를 비교해 30분 이상 이른 퇴근을 셀다.' : '<br>조퇴 집계는 근태 기록에 퇴근 상태(종료 시각)가 쌓이면 자동으로 표시됩니다.') +
     '</div>' +
     (recent.length ? '<div class="muted small" style="margin:10px 0 4px">최근 근태 로그</div>' + recent.map(function (r) {
