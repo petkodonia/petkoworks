@@ -3910,7 +3910,8 @@ function viewStaffCard(sid) {
       kv('퇴근', esc((ta.퇴근시각 || '-') + (ta.퇴근상태 ? ' · ' + ta.퇴근상태 : ''))) +
       kv('사유', esc(ta.사유 || '-')) + '</div>' +
       '<div class="dotline"></div><div id="scAtt"><div class="muted small">이번 달 근태 불러오는 중…</div></div>' +
-      '<div class="muted small" style="margin-top:6px">출퇴근은 상단 위젯의 GPS 자동 체크(센터 50m)로 기록됩니다.</div></div>';
+      (ta.출퇴근제외 ? '<div class="muted small" style="margin-top:6px">임원·경영진 — 출퇴근 체크 제외 대상입니다(기록·미출근 집계 없음).</div>'
+        : '<div class="muted small" style="margin-top:6px">출퇴근은 상단 위젯의 GPS 자동 체크(센터 50m)로 기록됩니다.</div>') + '</div>';
     h += scoreH;
     /* 학력 · 경력 · 자격증 · 상벌 · 면담 — 인사이력 한 탭에서 구분해 그린다(v1.7.6) */
     h += '<div id="scHr"><div class="muted small">인사이력 불러오는 중…</div></div>';
@@ -9698,6 +9699,25 @@ function v161InstallGuide() {
 
 var ATT = { state: null, timer: null, busy: false };
 
+/* v1.7.11 — 출퇴근 체크 제외 대상(2026-12-10 지시 #22075).
+ * 지은석·천성욱·김영상·장진희·염지원은 임원·경영진으로 출퇴근 체크 대상이 아니다.
+ * 서버가 내려주는 user.attExempt 를 1차로 쓰고, 재로그인 전 옛 세션은 이름·staff_id 로도 가린다. */
+var ATT_EXEMPT_IDS = ['S001', 'S002', 'S012', 'S015', 'S018'];
+var ATT_EXEMPT_NAMES = ['지은석', '천성욱', '김영상', '장진희', '염지원'];
+function attExemptUser() {
+  var u = (typeof state !== 'undefined' && state && state.user) ? state.user : null;
+  if (!u) return false;
+  if (u.attExempt === true || u.출퇴근체크대상 === false) return true;
+  if (ATT_EXEMPT_IDS.indexOf(String(u.staff_id || '')) >= 0) return true;
+  return ATT_EXEMPT_NAMES.indexOf(String(u.이름 || '')) >= 0;
+}
+function attExemptStaff(x) {
+  if (!x) return false;
+  if (x.출퇴근제외 === true) return true;
+  if (ATT_EXEMPT_IDS.indexOf(String(x.staff_id || '')) >= 0) return true;
+  return ATT_EXEMPT_NAMES.indexOf(String(x.이름 || '')) >= 0;
+}
+
 function v161Geo() {
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
     return Promise.reject(new Error('이 기기에서 위치를 사용할 수 없습니다. 브라우저 위치 권한을 허용해 주세요.'));
@@ -9830,6 +9850,11 @@ function v161AttInit() {
     v161AttDo(b.textContent.indexOf('퇴근') >= 0 ? 'checkout' : 'checkin');
   };
   v161AttRefresh();
+  /* v1.7.11 — 제외 대상은 60초 자동 갱신·?action 원터치 출근도 걸지 않는다. */
+  if (attExemptUser()) {
+    if (ATT.timer) { clearInterval(ATT.timer); ATT.timer = null; }
+    return;
+  }
   if (ATT.timer) clearInterval(ATT.timer);
   ATT.timer = setInterval(v161AttRefresh, 60000);
   /* ?action=checkin 원터치 딥링크 */
@@ -9848,6 +9873,13 @@ function v161AttRefresh() {
   if (!state.token) { bar.hidden = true; return; }
   var kind = v161AppKind();
   if (kind === 'guardian' || (location.hash || '').indexOf('#/login') === 0) { bar.hidden = true; return; }
+  /* v1.7.11 — 출퇴근 체크 제외 대상은 상단 바·자동 출근 워처를 돌리지 않는다. */
+  if (attExemptUser()) {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    if (ATT.timer) { clearInterval(ATT.timer); ATT.timer = null; }
+    return;
+  }
   bar.hidden = false;
   api('att_widget', {}).then(function (d) {
     if (!d) return;
@@ -9860,7 +9892,7 @@ function v161AttRefresh() {
 function v161AttOnRoute() {
   var bar = document.querySelector('#attBar');
   if (!bar) return;
-  if (!state.token || v161AppKind() === 'guardian') { bar.hidden = true; return; }
+  if (!state.token || v161AppKind() === 'guardian' || attExemptUser()) { bar.hidden = true; return; }
   bar.hidden = false;
   v161AttRefresh();
 }
@@ -9914,8 +9946,24 @@ function v161AttReasonModal(mode, r) {
 
 /* ---------------- 근태 화면 ---------------- */
 
+/* v1.7.11 — 출퇴근 체크 제외 대상의 근태 화면. 체크 버튼·개인 근태 표를 그리지 않는다. */
+function v161AttendanceExemptView(v) {
+  var u = state.user || {};
+  v.innerHTML = pageHead('근태', '출퇴근 체크 제외 대상') +
+    '<div class="card"><div class="card-t"><span class="dot"></span>출퇴근 체크 제외</div>' +
+    '<div class="muted">' + esc(u.이름 || '') + ' 님은 임원·경영진으로 <b>출퇴근 체크 대상이 아닙니다</b>. ' +
+    '상단 출근 바와 GPS 자동 출퇴근(150m 예비·50m 승인)이 뜨지 않고, 출근 기록·미출근/지각/무단결석 집계에도 잡히지 않습니다.</div>' +
+    '<div class="muted small" style="margin-top:6px">근무 일정은 근무표에서 확인하세요. ' +
+    '<a href="#/shift/me">내 근무</a> · <a href="#/shift">근무표</a></div></div>' +
+    (u.canAttBoard ? '<div id="attBoard"></div>' : '');
+  if (u.canAttBoard) v161AttBoardLoad();
+  if (ATT.timer) { clearInterval(ATT.timer); ATT.timer = null; }
+}
+
 function v161AttendanceView() {
   var v = $('#view');
+  /* v1.7.11 — 출퇴근 체크 제외 대상: 체크 버튼·개인 근태 대신 제외 안내(권한 있으면 인원 근태 보드). */
+  if (attExemptUser()) { v161AttendanceExemptView(v); return; }
   v.innerHTML = pageHead('근태', 'GPS 50m 자동 출퇴근 · 정상/지각/무단결석 · 오늘과 이번 달',
     '<button class="btn sm primary" id="attIn">출근 체크</button><button class="btn sm" id="attOut">퇴근 체크</button>' +
     '<a class="btn sm" href="#/manual#manual-att">사용법</a>') +
@@ -10033,6 +10081,12 @@ function v161AttBoardCard(d) {
     ((d.휴무 || []).length ? d.휴무.map(function (r) {
       return '<span class="chip mini">' + esc(r.이름) + ' · ' + esc(r.구분 || '휴무') + '</span>';
     }).join('') : '<span class="muted small">없음</span>') + '</div>';
+  /* v1.7.11 — 출퇴근 체크 제외 인원(임원·경영진) 안내. 보드 집계에는 들어가지 않는다. */
+  if ((d.제외인원 || []).length) {
+    h += '<div class="muted small" style="margin-top:10px">🚫 출퇴근 체크 제외 ' + d.제외인원.length + '명 — ' +
+      d.제외인원.map(function (x) { return esc(x.이름); }).join(' · ') +
+      ' <span class="muted">(임원·경영진 · 미출근/지각/무단결석 집계 없음)</span></div>';
+  }
   h += '</div>';
   return h;
 }
@@ -14544,7 +14598,8 @@ function v170ExecQueue() {
 /* ② 당일 출퇴근 현황 */
 function v170AttStats(d) {
   var now = nowHM();
-  var staff = (d && d.staff) || [];
+  /* v1.7.11 — 출퇴근 체크 제외 대상은 당일 출퇴근 현황·미출근 집계에서 뺀다. */
+  var staff = ((d && d.staff) || []).filter(function (x) { return !attExemptStaff(x); });
   var out = { 전체: staff.length, 출근: 0, 지각: 0, 미출근: 0, 퇴근: 0, rows: [] };
   staff.forEach(function (s) {
     var inT = s.출근 || '';
