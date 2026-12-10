@@ -9668,26 +9668,72 @@ function v161DistM(lat1, lng1, lat2, lng2) {
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
+/* v1.7.6 — 150m 예비신호(1차) → 50m 승인신호(2차) 2단계 접근인증.
+ * 상시 대기 업무폰이 50m 안에서만 켜져 있어도 자동 출근하지 않게 막는다(지시 #21357·#21362).
+ * 퇴근은 이미 50m 안에서 하는 것이라 예비신호 조건을 적용하지 않는다(지시 #21384). */
+var ATT_SCAN_AT = 0, ATT_SCAN_KEY = '';
+function v161ApproachKey(date) { return 'attApproach:' + (date || todayStr()); }
+function v161ApproachGet(date) {
+  try { var v = localStorage.getItem(v161ApproachKey(date)); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+}
+function v161ApproachSet(date, o) {
+  try { localStorage.setItem(v161ApproachKey(date), JSON.stringify(o)); } catch (e) { }
+}
+
 function v161AttAuto(d) {
-  if (!d || !d.자동 || !d.자동.가능 || !state.token || ATT.busy) return;
-  var kind = d.자동.구분;
-  var mode = kind === '퇴근' ? 'checkout' : 'checkin';
-  var key = (d.date || '') + ':' + mode;
-  if (ATT_AUTO_TRY[key]) return;
+  if (!d || !state.token || ATT.busy) return;
   var c = d.기준 || {};
   if (c.lat === undefined || c.lng === undefined) return;
-  ATT_AUTO_TRY[key] = true;
+  var phase = d.상태 || '';
+  if (phase !== '출근 전' && phase !== '근무중') return;
+  var auto = d.자동 || {};
+  var now = Date.now(), skey = (d.date || '') + ':' + phase;
+  if (ATT_SCAN_KEY === skey && now - ATT_SCAN_AT < 55000) return;
+  ATT_SCAN_KEY = skey; ATT_SCAN_AT = now;
   var radius = Number(d.반경 || c.반경 || 50);
+  var pre = Number(c.예비반경 || 150);
   v161Geo().then(function (pos) {
     var dist = v161DistM(pos.lat, pos.lng, Number(c.lat), Number(c.lng));
+    var ap = v161ApproachGet(d.date);
+    /* 1차 — 150m 안(아직 50m 밖)이면 예비신호를 남긴다. 자동 창과 무관하게 잡아 둔다. */
+    if (dist > radius && dist <= pre) {
+      if (!ap || !ap.시각) {
+        v161ApproachSet(d.date, { 시각: new Date().toISOString(), 거리m: dist });
+        api('att_presignal', { lat: pos.lat, lng: pos.lng }).catch(function () { });
+        toast('예비신호 감지 · ' + dist + 'm (센터로 접근 중)');
+      }
+      return null;
+    }
     if (dist > radius) return null;
-    return api('att_check', { mode: mode, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, 자동: 'Y' })
-      .then(function (r) {
-        if (!r || !r.ok) return;
-        toast('자동 ' + kind + ' 완료 · ' + (kind === '출근' ? (d.자동.기준 || '') + ' 기준' : (d.자동.종료 || '') + ' 이후') + ' · ' + dist + 'm');
-        v161AttRefresh();
-        if ((location.hash || '').indexOf('#/attendance') === 0) v161AttendanceView();
-      });
+    /* 2차 — 50m 안. 출근은 예비신호가 있을 때만 자동, 없으면 수동(기록에 예비신호없음). */
+    if (phase === '출근 전') {
+      if (!auto.가능) return null;
+      if (!ap || !ap.시각) return null;
+      var k1 = (d.date || '') + ':checkin';
+      if (ATT_AUTO_TRY[k1]) return null;
+      ATT_AUTO_TRY[k1] = true;
+      return api('att_check', { mode: 'checkin', lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, 자동: 'Y', 접근: '통과' })
+        .then(function (r) {
+          if (!r || !r.ok) return;
+          v161ApproachSet(d.date, { 시각: ap.시각, 승인: new Date().toISOString(), 승인거리m: dist });
+          toast('접근 이동 확인 → 자동 출근 완료 · ' + (auto.기준 || '') + ' 기준 · ' + dist + 'm');
+          v161AttRefresh();
+          if ((location.hash || '').indexOf('#/attendance') === 0) v161AttendanceView();
+        });
+    }
+    /* 퇴근은 예비신호 예외 — 50m 안이고 종료 시각 이후면 바로 자동. */
+    if (phase === '근무중' && auto.구분 === '퇴근' && auto.가능) {
+      var k2 = (d.date || '') + ':checkout';
+      if (ATT_AUTO_TRY[k2]) return null;
+      ATT_AUTO_TRY[k2] = true;
+      return api('att_check', { mode: 'checkout', lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, 자동: 'Y' })
+        .then(function (r) {
+          if (!r || !r.ok) return;
+          toast('자동 퇴근 완료 · ' + (auto.종료 || '') + ' 이후 · ' + dist + 'm');
+          v161AttRefresh();
+          if ((location.hash || '').indexOf('#/attendance') === 0) v161AttendanceView();
+        });
+    }
   }).catch(function () { });
 }
 
@@ -9758,8 +9804,9 @@ function v161AttDo(mode) {
   if (ATT.busy) return;
   ATT.busy = true;
   toast('위치 확인 중…', 1500);
+  var 접근 = mode === 'checkin' ? (v161ApproachGet(todayStr()) ? '통과' : '예비신호없음') : '';
   v161Geo().then(function (pos) {
-    return api('att_check', { mode: mode, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy });
+    return api('att_check', { mode: mode, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, 접근: 접근 });
   }).then(function (r) {
     if (r && r.need_reason) {
       ATT.busy = false;
@@ -9769,6 +9816,7 @@ function v161AttDo(mode) {
     ATT.busy = false;
     var label = mode === 'checkin' ? '출근' : '퇴근';
     if (r && r.반경내 === false) toast(label + ' ' + r.시각 + ' · 반경외 ' + r.거리m + 'm (팀장님께 알림)');
+    else if (mode === 'checkin' && 접근 === '예비신호없음') toast(label + ' ' + (r.시각 || '') + ' · 예비 접근신호 없음(50m 내 최초 감지)으로 기록');
     else toast(label + ' ' + (r.시각 || '') + (r.상태 === '지각' ? ' · 지각' : '') + (r.거리m !== undefined && r.거리m !== null ? ' · ' + r.거리m + 'm' : ''));
     v161AttRefresh();
     if ((location.hash || '').indexOf('#/attendance') === 0) v161AttendanceView();
