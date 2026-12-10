@@ -360,8 +360,14 @@ function showShell(on) {
 
 function paintShell(user) {
   if (!user) return;
-  $('#hdrName').textContent = user.호칭 || user.이름;
-  $('#hdrDate').textContent = dateKo(state.date);
+  /* v1.7.6 — 모바일 1줄: 날짜는 '12/10(목)', 직책은 괄호 안 호칭을 떼어 짧게(지시 #21065). */
+  var shortRole = String(user.호칭 || user.이름 || '').replace(/\([^)]*\)/g, '').trim() || String(user.이름 || '');
+  $('#hdrName').textContent = shortRole;
+  $('#hdrName').setAttribute('title', user.호칭 || user.이름 || '');
+  var dk = dateKo(state.date);                       /* '12월 10일(목)' */
+  var dm = String(dk || '').match(/^(\d+)월\s*(\d+)일(.*)$/);
+  $('#hdrDate').textContent = dm ? (dm[1] + '/' + dm[2] + (dm[3] || '')) : dk;
+  $('#hdrDate').setAttribute('title', dk);
   var eg = $('#sideExec');
   if (eg) eg.style.display = user.canExec ? '' : 'none';
   /* v1.7.3 — 사이드바 3단(대·중·소) 메뉴를 이 사용자 기준으로 그린다. */
@@ -3810,7 +3816,7 @@ function viewStaffCard(sid) {
       stat('대체근무', d.대체횟수 + '회') + stat('사안', d.사안.length + '건', d.사안.length > 0) +
       stat('VOC', vocN + '건') + stat('평가 응답', (pe.건수 || 0) + '건') + '</div>' +
       '<div class="dotline"></div>' +
-      '<div class="grid g3 sc-kpi">' +
+      '<div class="grid g3 sc-kpi sc-kpi3">' +
       stat('상호평가 (50)', t50.상호50) + stat('회사평가 (50)', t50.회사50) + stat('총점 (100)', t50.총점) + '</div>' +
       '<div class="muted small" style="margin-top:8px">' +
       (d.회사평가 && d.회사평가.기간 ? '회사평가 ' + esc(d.회사평가.기간) + ' · ' + esc(d.회사평가.사유 || '') : '회사평가 미확정 — 경영지원·센터장이 사안평가 화면에서 확정합니다.') +
@@ -3828,7 +3834,7 @@ function viewStaffCard(sid) {
     h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>근태' +
       ' <span class="muted small">' + esc(ta.날짜 || '') + ' · ' + esc(ta.상태 || '-') + '</span>' +
       '<a class="btn sm ghost" style="margin-left:auto" href="#/attendance">근태 화면</a></div>' +
-      '<div class="grid g3 sc-kpi">' + stat('오늘 출근', ta.출근시각 || '미출근') +
+      '<div class="grid g3 sc-kpi sc-kpi3">' + stat('오늘 출근', ta.출근시각 || '미출근') +
       stat('오늘 퇴근', ta.퇴근시각 || (ta.상태 === '근무중' ? '근무중' : '-')) +
       stat('출근 상태', ta.출근상태 || ta.상태 || '-') + '</div>' +
       '<div class="kv" style="margin-top:10px">' +
