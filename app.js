@@ -9268,6 +9268,12 @@ function pnCompany(d) {
   return { 이름: txtOr(c.이름, '펫코도니아 토탈케어센터'), 전화: txtOr(c.전화, '02-512-2575'), 계좌: c.계좌 || '' };
 }
 function txtOr(v, dflt) { return (v === null || v === undefined || String(v).trim() === '') ? dflt : String(v); }
+/* 보호자 이름에 이미 '보호자'가 붙어 있으면(예: 금강 보호자) 한 번만 적는다. */
+function pnOwnerName(d) {
+  var n = txtOr((d && d.보호자 && d.보호자.이름) || '', '보호자');
+  n = n.replace(/\s*보호자\s*$/, '').trim();
+  return n === '보호자' ? '' : n;
+}
 function pnDogOf(d, id) {
   var list = (d && d.개체) || [];
   for (var i = 0; i < list.length; i++) if (list[i].dog_id === id) return list[i];
@@ -9280,16 +9286,18 @@ function pnTel(t) { return String(t || '').replace(/[^0-9]/g, ''); }
 /* ---------- 상단 · 껍데기 ---------- */
 
 function pnShellHtml(d) {
-  var co = pnCompany(d), own = (d && d.보호자) || {};
+  var co = pnCompany(d), own = pnOwnerName(d);
   return '<div class="pn-wrap">' +
     '<div class="pn-top">' +
-      '<div class="pn-brand">PETKO<span>NOTE</span></div>' +
-      '<div class="pn-hello"><b>' + esc(txtOr(own.이름, '보호자')) + '</b> 보호자님, 안녕하세요' +
-        '<div class="pn-hello-s">' + esc(co.이름) + ' · 보호자 알림장</div></div>' +
-      '<div class="pn-top-act">' +
-        '<button class="pn-icon" id="gGuide" title="이용 가이드">📘</button>' +
-        '<button class="pn-icon" id="gInstall" title="홈 화면에 추가">📱</button>' +
+      '<div class="pn-top-row">' +
+        '<div class="pn-brand">PETKO<span>NOTE</span></div>' +
+        '<div class="pn-top-act">' +
+          '<button class="pn-icon" id="gGuide" title="이용 가이드">📘</button>' +
+          '<button class="pn-icon" id="gInstall" title="홈 화면에 추가">📱</button>' +
+        '</div>' +
       '</div>' +
+      '<div class="pn-hello">' + (own ? '<b>' + esc(own) + '</b> 보호자님, ' : '') + '안녕하세요' +
+        '<div class="pn-hello-s">' + esc(co.이름) + ' · 보호자 알림장</div></div>' +
     '</div>' +
     '<div class="gn-tabs pn-tabs" id="gnTabs">' +
       '<button class="on" data-gtab="note">오늘 알림장</button>' +
