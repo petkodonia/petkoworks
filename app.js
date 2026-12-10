@@ -248,7 +248,8 @@ function swr(action, params, apply, opts) {
 /** 로그인 직후 주요 탭을 조용히 데워 둔다 — 다음 탭 클릭이 0ms 가 되도록. */
 var PREFETCHED = '';
 function prefetchCore() {
-  if (!state.token || !state.user) return;
+  /* v1.7.14 — 서약 게이트 전에는 화면을 미리 받지 않는다. */
+  if (!state.token || !state.user || state.user.ndaSigned === false) return;
   /* 같은 사용자·같은 날짜에 두 번 돌지 않는다(탭 이동마다 재요청 방지). */
   var sig = cacheUser() + '|' + state.date;
   if (PREFETCHED === sig) return;
@@ -417,6 +418,234 @@ function setNav(key) {
   });
 }
 
+/* ------------------------------ v1.7.14 사내 비밀유지 서약(NDA) 게이트 ------------------------------
+ * 최초 1회: 로그인 직후 「사내 업무내용 유출 금지 및 비밀유지 서약서」를 전면에 띄우고
+ *   동의 체크 + 전자서명(캔버스 또는 성명 확인)을 받는다. 서명은 서버(보안서약 탭)에 남고,
+ *   이후 로그인부터는 게이트가 뜨지 않는다(state.user.ndaSigned).
+ * 서약 본문이 바뀌면 NDA_DOC.version 과 CONFIG.NDA_VERSION 을 함께 올린다(구 서명자는 다시 서명).
+ */
+var NDA_DOC = {
+  version: '1.0',
+  title: '사내 업무내용 유출 금지 및 비밀유지 서약서',
+  org: '주식회사 게코도니아 · 펫코도니아 토탈케어센터',
+  intro: '본인은 주식회사 게코도니아(펫코도니아 토탈케어센터)의 구성원으로서, 재직 중과 퇴직 후에도 아래 사항을 준수할 것을 서약합니다.',
+  items: [
+    ['비밀유지의 범위',
+     '업무상 알게 된 다음 정보를 업무상 비밀로 하며 재직 중은 물론 퇴직 후에도 누설하지 않습니다. 사내 운영 정보(근무표·인사·급여·평가·매출·거래처·계약 조건), 그룹웨어(펫코웍스·펫코포탈·펫코노트)의 화면과 자료, 보호자 및 반려견의 개인정보(연락처·주소·출입정보·건강·진료·촬영물), 진료·훈련·미용·재무·영업비밀과 미공개 사업 계획'],
+    ['금지 행위',
+     '위 정보를 무단으로 촬영·화면 캡처·복제·전송·게시하거나 외부에 유출하지 않고, 제3자에게 제공하지 않습니다. SNS·블로그·커뮤니티·메신저 게시도 포함합니다.'],
+    ['업무 목적 외 사용 금지',
+     '업무 수행에 필요한 범위에서만 사용하며, 승인 없이 개인 기기나 개인 클라우드·외부 저장소에 보관하지 않습니다.'],
+    ['자료의 반납과 삭제',
+     '퇴직 시 보유한 자료와 파일을 지체 없이 반납하거나 삭제하고, 그 사실을 회사에 확인합니다.'],
+    ['예외',
+     '법령에 따라 수사기관 등이 요구하는 경우와 회사의 사전 서면 승인을 받은 경우는 예외로 합니다.'],
+    ['위반 시 책임',
+     '위반 시 관련 법령(부정경쟁방지 및 영업비밀보호법, 개인정보 보호법)과 취업규칙에 따른 징계·손해배상 책임을 집니다.'],
+    ['서약의 효력',
+     '본 서약은 재직 기간과 퇴직 후에도 유효하며, 아래 전자서명으로 서약 사실을 확인합니다.']
+  ]
+};
+
+function ndaGateNeeded() {
+  return !!(state.token && state.user && state.user.ndaSigned === false);
+}
+
+function ndaGateHtml() {
+  var u = state.user || {};
+  var who = String(u.이름 || '') + ((u.팀 || u.파트) ? ' · ' + (u.팀 || u.파트) : '');
+  return '<div class="nda-gate" id="ndaGate" role="dialog" aria-modal="true" aria-labelledby="ndaTitle">' +
+    '<div class="nda-sheet">' +
+    '<div class="nda-head"><div class="nda-org">' + esc(NDA_DOC.org) + '</div>' +
+    '<h1 id="ndaTitle">' + esc(NDA_DOC.title) + '</h1>' +
+    '<div class="nda-who">' + esc(who) + '<span class="nda-ver">v' + esc(NDA_DOC.version) + '</span></div></div>' +
+    '<div class="nda-body"><div class="nda-intro">' + esc(NDA_DOC.intro) + '</div>' +
+    '<ol class="nda-list">' + NDA_DOC.items.map(function (it) {
+      return '<li><b>' + esc(it[0]) + '</b><span>' + esc(it[1]) + '</span></li>';
+    }).join('') + '</ol>' +
+    '<div class="nda-note">서명은 최초 1회만 받으며, 서명일시·서약버전과 함께 보안서약 기록에 보관됩니다. 서명하지 않으면 앱을 사용할 수 없습니다.</div></div>' +
+    '<div class="nda-sign">' +
+    '<label class="nda-agree"><input type="checkbox" id="ndaAgree"><span>위 서약 내용을 읽고 이해했으며, 이에 동의합니다.</span></label>' +
+    '<div class="nda-canvas-wrap"><canvas id="ndaPad" height="150"></canvas>' +
+    '<div class="nda-ph" id="ndaPh">여기에 서명해 주세요 (손가락 또는 마우스)</div>' +
+    '<button class="btn sm ghost nda-clear" id="ndaClear" type="button">지우기</button></div>' +
+    '<div class="nda-row"><label class="f" style="flex:1"><span class="l">성명 확인 (서명 대신 입력해도 됩니다)</span>' +
+    '<input id="ndaName" type="text" value="' + esc(u.이름 || '') + '" autocomplete="off"></label>' +
+    '<button class="btn primary nda-submit" id="ndaGo" type="button">서명하고 시작하기</button></div>' +
+    '<div class="nda-err" id="ndaErr"></div>' +
+    '<button class="btn sm ghost nda-out" id="ndaOut" type="button">다른 계정으로 로그인</button>' +
+    '</div></div></div>';
+}
+
+function ndaGateShow() {
+  if (!ndaGateNeeded()) { ndaGateHide(); return; }
+  if ($('#ndaGate')) return;
+  showShell(false);
+  var host = document.createElement('div');
+  host.innerHTML = ndaGateHtml();
+  document.body.appendChild(host.firstChild);
+  document.body.classList.add('nda-lock');
+  ndaBindPad();
+}
+
+function ndaGateHide() {
+  var g = $('#ndaGate');
+  if (g && g.parentNode) g.parentNode.removeChild(g);
+  document.body.classList.remove('nda-lock');
+}
+
+/** 서명 캔버스 — 포인터/터치, 지우기. 캔버스에 잉크가 있으면 캔버스 서명으로 제출한다. */
+function ndaBindPad() {
+  var cv = $('#ndaPad');
+  if (!cv) return;
+  var h = 150;
+  var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  var w = cv.clientWidth || cv.parentNode.clientWidth || 520;
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  cv.style.height = h + 'px';
+  var ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1F1F1F';
+  var drawing = false, last = null, ink = false;
+  cv._ndaInk = function () { return ink; };
+
+  function pos(e) {
+    var r = cv.getBoundingClientRect();
+    var t = (e.touches && e.touches.length) ? e.touches[0] : ((e.changedTouches && e.changedTouches.length) ? e.changedTouches[0] : e);
+    return { x: t.clientX - r.left, y: t.clientY - r.top };
+  }
+  function down(e) { e.preventDefault(); drawing = true; last = pos(e); }
+  function move(e) {
+    if (!drawing) return;
+    e.preventDefault();
+    var p = pos(e);
+    ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    last = p; ink = true;
+    var ph = $('#ndaPh'); if (ph) ph.style.display = 'none';
+  }
+  function up(e) { if (e && e.cancelable) e.preventDefault(); drawing = false; last = null; }
+  cv.addEventListener('mousedown', down);
+  cv.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', up);
+  cv.addEventListener('touchstart', down, { passive: false });
+  cv.addEventListener('touchmove', move, { passive: false });
+  cv.addEventListener('touchend', up);
+  cv.addEventListener('touchcancel', up);
+  var clr = $('#ndaClear');
+  if (clr) clr.onclick = function () {
+    ctx.clearRect(0, 0, w, h); ink = false;
+    var ph = $('#ndaPh'); if (ph) ph.style.display = '';
+  };
+  var go = $('#ndaGo');
+  if (go) go.onclick = ndaSubmit;
+  var out = $('#ndaOut');
+  if (out) out.onclick = function () { signOut(); };
+}
+
+/** 서명 이미지 — 시트 셀(50,000자) 안에 들어가도록 흰 배경 위에 다시 그려 PNG/JPEG 로 줄인다. */
+function ndaExport(cv) {
+  var w = cv.clientWidth || 520, h = 150, maxW = 560;
+  var s = Math.min(1, maxW / w);
+  var t = document.createElement('canvas');
+  t.width = Math.max(120, Math.round(w * s));
+  t.height = Math.max(60, Math.round(h * s));
+  var c = t.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, t.width, t.height);
+  c.drawImage(cv, 0, 0, t.width, t.height);
+  var url = t.toDataURL('image/png');
+  if (url.length > 40000) url = t.toDataURL('image/jpeg', 0.7);
+  return url;
+}
+
+function ndaSubmit() {
+  var err = function (m) { var e = $('#ndaErr'); if (e) e.textContent = m; };
+  var ag = $('#ndaAgree');
+  if (!ag || !ag.checked) { err('서약 내용에 동의해 주세요.'); return; }
+  var cv = $('#ndaPad'), ink = !!(cv && cv._ndaInk && cv._ndaInk());
+  var typed = (($('#ndaName') || {}).value || '').trim();
+  var me = (state.user && state.user.이름) || '';
+  var payload;
+  if (ink) {
+    payload = { version: NDA_DOC.version, agree: 'Y', sign_type: 'canvas', signature: ndaExport(cv), name: typed };
+  } else if (typed && typed === me) {
+    payload = { version: NDA_DOC.version, agree: 'Y', sign_type: 'name', name: typed, signature: '' };
+  } else {
+    err('서명란에 서명하거나, 성명을 정확히 입력해 주세요.');
+    return;
+  }
+  var btn = $('#ndaGo');
+  if (btn) { btn.disabled = true; btn.textContent = '저장 중…'; }
+  err('');
+  api('nda_save', payload).then(function (d) {
+    if (!d || !d.서명완료) throw new ApiError('save_failed', '서약 저장에 실패했습니다.');
+    state.user.ndaSigned = true;
+    state.user.서약일시 = d.서약일시 || '';
+    ndaGateHide();
+    toast('서약서 서명이 완료되었습니다. 감사합니다.');
+    route();
+    prefetchCore();
+  }).catch(function (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '서명하고 시작하기'; }
+    err((e && e.message) ? e.message : '서약 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+  });
+}
+
+/* 경영진 — 경영지원 홈 카드(요약) */
+function ndaAdminLoad() {
+  var box = $('#ndaAdmin');
+  if (!box) return;
+  api('nda_report', {}).then(function (d) {
+    if (!d || !$('#ndaAdmin')) return;
+    var miss = (d.목록 || []).filter(function (x) { return !x.서명완료; });
+    box.innerHTML = '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>보안 · 비밀유지 서약' +
+      '<span class="chip ' + (d.미서명 ? 'warn' : 'ok') + '" style="margin-left:auto">서명 ' + d.서명 + '/' + d.전체 + '</span></div>' +
+      '<div class="muted small" style="margin-bottom:8px">서약서 v' + esc(d.서약버전) + ' · 최초 로그인 시 1회 서명 · 서명 전에는 앱 이용이 잠깁니다.</div>' +
+      (miss.length
+        ? '<div class="row" style="gap:6px;flex-wrap:wrap">' + miss.map(function (x) {
+            return '<a class="chip warn" href="#/staff/' + esc(x.staff_id) + '">' + esc(x.이름) + (x.팀 || x.파트 ? ' · ' + esc(x.팀 || x.파트) : '') + '</a>';
+          }).join('') + '</div>'
+        : '<span class="chip ok">전 구성원 서명 완료</span>') +
+      '<div class="row" style="margin-top:10px"><a class="btn sm" href="#/security">전체 현황 · 서약서 본문</a></div></div>';
+  }).catch(function () { });
+}
+
+/* 경영진 — 전체 현황(#/security) */
+function viewSecurity() {
+  var v = $('#view');
+  var u = state.user || {};
+  if (!(u.canAdmin || u.canExec)) {
+    v.innerHTML = pageHead('보안 · 비밀유지 서약', '권한이 없습니다') +
+      '<div class="empty">경영지원 · 센터장 · 대표 · 대표원장만 볼 수 있습니다.</div>';
+    return;
+  }
+  v.innerHTML = pageHead('보안 · 비밀유지 서약', '전 구성원 서명 현황 · 서약서 v' + NDA_DOC.version,
+    '<button class="btn sm" id="secReload">새로고침</button>') + '<div id="secBody" class="empty">불러오는 중…</div>';
+  var rl = $('#secReload');
+  if (rl) rl.onclick = function () { cacheBustAction('nda_report'); viewSecurity(); };
+  api('nda_report', {}).then(function (d) {
+    if (!d || !$('#secBody')) return;
+    var rows = d.목록 || [];
+    var h = '<div class="grid g3">' + stat('전체', d.전체 + '명') + stat('서명 완료', d.서명 + '명') +
+      stat('미서명', d.미서명 + '명', d.미서명 > 0) + '</div>' +
+      '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>직원별 서명 현황' +
+      '<span class="muted small" style="margin-left:auto">서약서 v' + esc(d.서약버전) + '</span></div>' +
+      '<div class="sec-list">' + rows.map(function (x) {
+        return '<a class="sec-row" href="#/staff/' + esc(x.staff_id) + '">' +
+          '<span class="nm">' + esc(x.이름) + '</span>' +
+          '<span class="mt">' + esc((x.팀 || x.파트 || '-') + ' · ' + (x.역할 || '-')) + '</span>' +
+          (x.서명완료 ? '<span class="chip ok">완료</span>' : '<span class="chip warn">미서명</span>') +
+          '<span class="dt">' + esc(x.서약일시 ? String(x.서약일시).substring(5, 16) : '-') + '</span></a>';
+      }).join('') + '</div></div>' +
+      '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>서약서 본문 (v' + esc(NDA_DOC.version) + ')</div>' +
+      '<div class="muted small" style="margin-bottom:4px">' + esc(NDA_DOC.intro) + '</div>' +
+      '<ol class="nda-list nda-list-read">' + NDA_DOC.items.map(function (it) {
+        return '<li><b>' + esc(it[0]) + '</b><span>' + esc(it[1]) + '</span></li>';
+      }).join('') + '</ol></div>';
+    $('#secBody').outerHTML = h;
+  }).catch(function () { });
+}
+
 /* ------------------------------ router ------------------------------ */
 var routes = [
   [/^#?\/?login$/, viewLogin, 'login'],
@@ -482,11 +711,14 @@ var routes = [
   [/^#\/me\/?$/, viewTasks, 'tasks'],
   [/^#\/tasks\/?$/, viewTasks, 'tasks'],
   [/^#\/admin\/?$/, viewAdmin, 'admin'],
+  [/^#\/security\/?$/, viewSecurity, 'admin'],
   [/^#\/handover\/?$/, viewHandover, 'handover'],
   [/^#\/more\/?$/, viewMore, 'more']
 ];
 
 function route() {
+  /* v1.7.14 — 사내 비밀유지 서약 미서명 계정은 게이트를 통과하기 전까지 앱 화면을 열지 않는다. */
+  if (ndaGateNeeded()) { ndaGateShow(); return; }
   /* v1.6.0 — 픽드랍 라이브맵을 벗어나면 20초 갱신을 멈춘다. */
   if (typeof PD !== 'undefined' && PD.poll && (location.hash || '').indexOf('#/pickdrop') !== 0) pdPollStop();
   var hash = location.hash || '';
@@ -697,13 +929,15 @@ function viewLogin() {
       state.user = d.user;
       state.date = todayStr();
       $('#lgErr').textContent = '';
+      /* v1.7.14 — 서약 미서명이면 route() 가 게이트를 띄운다. */
       /* v1.5.1 — me 를 기다리지 않고 바로 들어간다(첫 화면 4초 단축). me 는 뒤에서 채운다. */
       location.hash = defaultRouteForUser(state.user);
       route();
       prefetchCore();
       apiOnce('me', {}).then(function (me) {
         state.me = me;
-        if (me && me.user) state.user = me.user;
+        /* v1.7.14 — ndaSigned 등 로그인 때 받은 값을 me 가 덮어써 잃지 않게 병합한다. */
+        if (me && me.user) state.user = Object.assign({}, state.user, me.user);
       }).catch(function () { });
     }).catch(function (e) {
       $('#lgGo').disabled = false;
@@ -3976,6 +4210,14 @@ function viewStaffCard(sid) {
       }).join('') + '</div>';
     }
     var mfb = d.미디어피드백 || [];
+    /* v1.7.14 — 보안 · 비밀유지 서약 상태(경영진·본인) */
+    var nd = d.서약 || {};
+    h += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>보안 · 비밀유지 서약' +
+      '<span class="chip ' + (nd.서명완료 ? 'ok' : 'warn') + '" style="margin-left:auto">' + (nd.서명완료 ? '서명 완료' : '미서명') + '</span></div>' +
+      '<div class="kv">' + kv('서약서 버전', esc(nd.서약버전 || NDA_DOC.version)) +
+      kv('서명일시', esc(nd.서약일시 || '-')) + kv('서명방식', esc(nd.서명방식 || '-')) + '</div>' +
+      (nd.서명완료 ? '' : '<div class="muted small">본인이 앱에 로그인하면 서약서 화면이 뜨고, 서명 전에는 앱을 쓸 수 없습니다.</div>') +
+      '</div>';
     h += '<div class="card" style="margin-top:12px;border-color:#F0D89A"><div class="card-t"><span class="dot" style="background:#C98A00"></span>미디어 코칭 피드백 ' +
       '<span class="muted small">촬영·영상 피드백 ' + (d.미디어피드백수 || 0) + '건 · 내부 전용</span></div>' +
       (mfb.length ? mfb.map(function (x) {
@@ -6446,7 +6688,10 @@ function viewAdmin() {
       '<button class="btn sm" id="clWeek">주간</button><button class="btn sm" id="clMonth">월간</button>' +
       '<span style="flex:1"></span><a class="btn sm ghost" href="#/hrcase">사안평가</a><a class="btn sm ghost" href="#/billing">견적·결제</a></div>' +
       '<div id="clPanel" class="empty">불러오는 중…</div></div>';
+    /* v1.7.14 — 보안 · 비밀유지 서약 현황 카드 */
+    html += '<div id="ndaAdmin"></div>';
     $('#adBody').outerHTML = html;
+    ndaAdminLoad();
     closeRender('day');
     $('#clDay').onclick = function () { closeRender('day'); };
     $('#clWeek').onclick = function () { closeRender('week'); };
@@ -6581,6 +6826,7 @@ function viewMore() {
       ['#/report-form', '업무보고서'], ['#/report-form/status', '제출 현황', 'canLead'], ['#/report-form/close', '마감 Checklist'],
       ['#/eval', '인사평가'], ['#/org', '조직도'], ['#/onboarding', ojtMenuLabel, 'ojtview'], ['#/billing', '가격·견적'],
       ['#/inventory', '용품 재고'], ['#/hrcase', '사안평가', 'canAdmin'], ['#/admin', '경영지원 홈', 'canAdmin'],
+      ['#/security', '🔐 비밀유지 서약', 'canAdmin'],
       ['#/master', '마스터 설계', 'canMaster'], ['#/shift/edit', '근무표 설정', 'canLead']
     ]]
   ];
@@ -9620,6 +9866,10 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.14', date: '2026-12-10', items: [
+    '사내 업무내용 유출 금지 및 비밀유지 서약서 — 최초 로그인 1회 전자서명 게이트',
+    '동의 체크 + 캔버스 서명(또는 성명 확인) → 보안서약 기록(서명일시·서약버전·서명데이터)',
+    '경영진 보안 현황 — 경영지원 홈 카드 · #/security · 인사카드 서약 상태' ] },
   { v: '1.7.12', date: '2026-12-10', items: [
     '보호자용 펫코노트 파스텔 톤 — 크루·경영 화면(#C80808)과 완전 분리',
     '오늘 알림장 한 화면: 우리 아이 상태 · 오늘의 4슬롯 · 선생님 케어노트',
