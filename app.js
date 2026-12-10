@@ -517,6 +517,7 @@ function route() {
       catch (e) { console.error(e); $('#view').innerHTML = '<div class="card">화면을 그리지 못했습니다: ' + esc(e.message) + '</div>'; }
       window.scrollTo(0, 0);
       $('#side').classList.remove('open');
+      try { v161FabSync(); } catch (eF) { }
       return;
     }
   }
@@ -3251,7 +3252,25 @@ function viewOwner(id) {
         '</a>';
     }).join('');
     html += '</div></div>';
+    /* v1.7.13 — 안내 채널: 앱(펫코노트) 기본 · 카카오톡 공식 채널(앱 미사용·어르신) */
+    var curCh = o.안내채널 === '카카오' ? '카카오' : (o.안내채널 === '문자' ? '문자' : '앱');
+    html += '<div class="card ow-ch"><div class="card-t"><span class="dot"></span>안내 채널</div>' +
+      '<div class="muted small" style="margin-bottom:6px">기본은 앱(펫코노트) 메시지입니다. 앱을 쓰지 않거나 쓰기 어려운 보호자(어르신)만 카카오톡 공식 채널·문자로 안내하세요.</div>' +
+      '<div class="ow-ch-opts">' +
+      [['앱', '앱(펫코노트) 기본'], ['카카오', '카카오톡 공식 채널 (앱 미사용·어르신)'], ['문자', '문자 안내']].map(function (kv) {
+        return '<button class="ow-ch-b' + (curCh === kv[0] ? ' on' : '') + '" data-owch="' + kv[0] + '">' + kv[1] + '</button>';
+      }).join('') + '</div></div>';
     $('#owD').outerHTML = '<div id="owD">' + html + '</div>';
+    $$('[data-owch]').forEach(function (b) {
+      b.onclick = function () {
+        var val = this.getAttribute('data-owch');
+        guard(api('owner_save', { owner_id: o.owner_id, '안내채널': val })).then(function (r) {
+          if (!r) return;
+          $$('[data-owch]').forEach(function (x) { x.classList.toggle('on', x === b); });
+          toast('안내 채널: ' + (val === '카카오' ? '카카오톡 공식 채널' : (val === '문자' ? '문자' : '앱(펫코노트)')));
+        }).catch(function () { });
+      };
+    });
   });
 }
 
@@ -3323,7 +3342,8 @@ function viewOrg() {
   var v = $('#view');
   var canAdmin = state.user && state.user.canAdmin;
   v.innerHTML = pageHead('조직도', '대표 그룹 · GECKODONIA 경영혁신TF(센터장) → Medical · HQ · Lifestyle · Grooming (드래그로 조 이동)',
-    canAdmin ? '<button class="btn sm primary" id="orgNew">+ 직원 등록</button>' : '') + '<div id="orgBody" class="empty">불러오는 중…</div>';
+    '<button class="btn sm" id="orgChat">💬 다인 채팅</button>' +
+    (canAdmin ? '<button class="btn sm primary" id="orgNew">+ 직원 등록</button>' : '')) + '<div id="orgBody" class="empty">불러오는 중…</div>';
   loadOrg();
 }
 /* 조직도 정본(2026-12-09 펫코도니아 조직도 출력용) — 파트를 사업부(Division)로 묶는다. */
@@ -3370,6 +3390,7 @@ function staffChip(s, canAdmin) {
   return '<div class="org-chip' + (isLeadRole(s.역할) ? ' lead' : '') + '" data-sid="' + esc(s.staff_id) + '"' + (canAdmin ? ' draggable="true"' : '') + '>' +
     '<div class="org-chip-in">' + staffAvatar(s, 48) + '<div class="org-chip-tx">' +
     '<div class="row" style="gap:6px"><b>' + esc(s.이름) + '</b>' +
+    '<button class="org-dm" type="button" data-dmchat="' + esc(s.staff_id) + '" title="1:1 채팅">💬</button>' +
     '<span class="who-tag">' + esc(s.직급군 || (isLeadRole(s.역할) ? '팀장급' : '일반사원')) + '</span>' +
     '<span class="muted small" style="margin-left:auto">' + esc(s.등급 || '') + '</span></div>' +
     '<div class="muted small">' + esc(s.호칭 || s.직위 || '-') + ' · ' + esc(s.파트 || '-') +
@@ -3433,6 +3454,19 @@ function renderOrg(list) {
 function bindOrg() {
   var canAdmin = state.user && state.user.canAdmin;
   $('#orgNew') && ($('#orgNew').onclick = function () { staffModal(null); });
+  /* v1.7.13 — 조직도에서 1:1·다인 채팅 */
+  var oc = $('#orgChat');
+  if (oc) oc.onclick = function () { v161ChatPickModal('new', ''); };
+  $$('[data-dmchat]').forEach(function (b) {
+    b.onclick = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var sid = this.getAttribute('data-dmchat');
+      guard(api('chat_open', { kind: 'DM', staff_id: sid })).then(function (r) {
+        if (!r || !r.room_id) return;
+        location.hash = '#/chat?room=' + encodeURIComponent(r.room_id);
+      });
+    };
+  });
   $$('.org-chip').forEach(function (chip) {
     chip.onclick = function () {
       location.hash = '#/staff/' + chip.getAttribute('data-sid');
@@ -6111,7 +6145,21 @@ function viewForm() {
     };
     $('#fmSubmit').onclick = function () {
       api('form_save', { date: d.date, sections: collect(), dept: d.dept, 책임: $('#fmResp').value, 부문담당: $('#fmDept').value, submit: true, hr: collectHr() })
-        .then(function (r) { if (r) { toast('제출 완료' + (r.사안건 ? ' · 사안 ' + r.사안건 + '건 접수' : '')); viewForm(); } }).catch(function () {});
+        .then(function (r) {
+          if (r) {
+            var msg = '제출 완료' + (r.사안건 ? ' · 사안 ' + r.사안건 + '건 접수' : '');
+            /* v1.7.13 — 팀장방·대표 보고방 인앱 채팅 전달 결과 안내 */
+            try {
+              var dl = r.전달 || {};
+              var bits = [];
+              if (dl.팀장방 && dl.팀장방.보냄) bits.push('팀장방');
+              if (dl.대표방 && dl.대표방.채팅 && dl.대표방.채팅.보냄) bits.push('경영진·대표 보고방');
+              if (bits.length) msg += ' · 인앱 채팅 전달(' + bits.join(', ') + ')';;
+              if (dl.대표방 && dl.대표방.알림) msg += ' · 알림센터 보고 알림';
+            } catch (eD) { }
+            toast(msg, 3400); viewForm();
+          }
+        }).catch(function () {});
     };
   });
 }
@@ -8769,9 +8817,52 @@ function v161EnsurePwa() {
   } catch (e) { }
 }
 
+
+/* ------------------------------ 플로팅 채팅 배너 ------------------------------ */
+
+function v161FabInit() {
+  if (!document.querySelector('#chatFab')) {
+    document.body.insertAdjacentHTML('beforeend',
+      '<button id="chatFab" class="chat-fab" type="button" aria-label="채팅" hidden>' +
+      '<span class="fab-i">💬</span><span class="fab-t">채팅</span>' +
+      '<span class="fab-badge" id="chatFabBadge" hidden>0</span></button>');
+  }
+  var el = document.querySelector('#chatFab');
+  if (el) el.onclick = function () {
+    if ((location.hash || '') === '#/chat') { v161ChatStop(); }
+    location.hash = '#/chat';
+  };
+  v161FabSync();
+}
+
+function v161FabSync() {
+  var el = document.querySelector('#chatFab');
+  if (!el) return;
+  var hash = location.hash || '';
+  var hide = !state.token;
+  try {
+    var body = document.body;
+    if (v161AppKind(hash) === 'guardian') hide = true;
+    if (hash.indexOf('#/capture') === 0) hide = true;
+    if (hash.indexOf('#/chat') === 0) hide = true;
+    if (hash.indexOf('#/login') === 0 || hash.indexOf('#/setup') === 0) hide = true;
+    if (body.classList.contains('cap-live')) hide = true;
+    if (body.classList.contains('sch-land')) hide = true;
+  } catch (e) { }
+  el.hidden = !!hide;
+}
+
+function v161FabBadge(n) {
+  var b = document.querySelector('#chatFabBadge');
+  if (!b) return;
+  n = Number(n) || 0;
+  b.textContent = n > 99 ? '99+' : String(n);
+  b.hidden = n === 0;
+}
+
 /* ------------------------------ 알림센터 ------------------------------ */
 
-var V161_NOTIF_LABEL = { 픽드랍특이사항: '픽드랍', 근태반경외: '근태', 영상검수: '영상', 영상반려: '반려', 연차결재: '연차', 채팅: '채팅' };
+var V161_NOTIF_LABEL = { 픽드랍특이사항: '픽드랍', 근태반경외: '근태', 영상검수: '영상', 영상반려: '반려', 연차결재: '연차', 채팅: '채팅', 보고: '보고', 브리핑: '브리핑', 근태: '근태' };
 
 function v161BellInit() {
   var right = document.querySelector('.hdr-right');
@@ -8793,6 +8884,8 @@ function v161BellRefresh() {
   if (!state.token) return;
   api('notif_center', { limit: 1 }).then(function (d) {
     if (!d) return;
+    /* v1.7.13 — 플로팅 채팅 배너 배지도 같은 응답의 채팅 안읽음으로 맞춘다(추가 호출 없음). */
+    try { v161FabBadge((d.counts && d.counts.채팅) || 0); } catch (e0) { }
     var badge = document.querySelector('#bellBadge');
     if (!badge) return;
     var n = d.안읽음 || 0;
@@ -8859,7 +8952,12 @@ function v161NotifOpen() {
 
 /* ------------------------------ 채팅 ------------------------------ */
 
-var CHAT = { rooms: [], room: '', messages: [], data: null, timer: null, lastTs: '' };
+/* 팀·전체방 · 직원 1:1/그룹 · 보호자 상담을 한 화면에서. 모바일은 목록↔대화 전환. */
+var CHAT = { rooms: [], room: '', messages: [], data: null, timer: null, lastTs: '', tab: 'staff', members: null, group: [], groupName: '' };
+
+function v161ChatMobile() {
+  try { return window.matchMedia('(max-width:819px)').matches; } catch (e) { return (window.innerWidth || 0) <= 819; }
+}
 
 function v161ChatStart() {
   v161ChatStop();
@@ -8874,40 +8972,233 @@ function v161ChatStop() { if (CHAT.timer) { clearInterval(CHAT.timer); CHAT.time
 
 function viewChat() {
   var q = (location.hash.split('?')[1] || '');
-  if (q.indexOf('room=') >= 0) CHAT.room = q.replace(/.*room=([^&]+).*/, '$1');
+  var m = q.match(/room=([^&]+)/);
+  if (m) CHAT.room = decodeURIComponent(m[1]);
   var v = $('#view');
-  v.innerHTML = pageHead('채팅', '사내 전체 · 팀방 · 직원 DM · 보호자 상담방',
+  v.innerHTML = pageHead('채팅', '구성원 우선 — 사내 전체 · 팀방 · 그룹 · 1:1 · 보호자 상담',
     '<button class="btn sm primary" id="chatNew">+ 새 대화</button>' +
-    '<a class="btn sm" href="#/manual#manual-chat">사용법</a>') +
-    '<div class="chat-wrap"><div class="chat-rooms" id="chatRooms"></div>' +
-    '<div class="chat-thread" id="chatThread"><div class="empty">왼쪽에서 대화방을 선택하세요.</div></div></div>';
+    '<a class="btn sm ghost" href="#/manual#manual-chat">사용법</a>') +
+    '<div class="chat-wrap' + (CHAT.room ? ' open' : '') + '" id="chatWrap">' +
+      '<div class="chat-rooms" id="chatRooms"><div class="empty">불러오는 중…</div></div>' +
+      '<div class="chat-thread" id="chatThread">' + v161ChatEmptyHtml() + '</div>' +
+    '</div>';
   var nw = $('#chatNew');
   if (nw) nw.onclick = v161ChatNewModal;
-  v161ChatRoomsLoad(false);
-  if (CHAT.room) v161ChatOpenRoom(CHAT.room);
+  v161ChatMembersLoad();
+  v161ChatRoomsLoad(false).then(function () {
+    if (CHAT.room) v161ChatPick(CHAT.room); else v161ChatEmptyThread();
+  });
   v161ChatStart();
+  v161FabSync();
+}
+
+function v161ChatEmptyHtml() {
+  return '<div class="chat-empty" id="chatEmpty"><div class="ce-i">💬</div>' +
+    '<b>대화방을 선택하세요</b>' +
+    '<div class="muted small">위 목록에서 방을 고르거나, 직원 이름을 눌러 1:1을 시작하세요.</div>' +
+    '<button class="btn sm primary" id="chatEmptyNew">새 대화 시작</button></div>';
+}
+function v161ChatEmptyThread() {
+  var t = document.querySelector('#chatThread');
+  if (t && !CHAT.room) t.innerHTML = v161ChatEmptyHtml();
+  var b = document.querySelector('#chatEmptyNew');
+  if (b) b.onclick = v161ChatNewModal;
+}
+
+function v161ChatMembersLoad() {
+  if (CHAT.members) { v161ChatRoomsRender(); return; }
+  api('chat_members', {}).then(function (d) {
+    CHAT.members = (d && d.members) || [];
+    v161ChatRoomsRender();
+  }).catch(function () { CHAT.members = CHAT.members || []; });
 }
 
 function v161ChatRoomsLoad(quiet) {
-  api('chat_rooms', {}).then(function (d) {
+  return api('chat_rooms', {}).then(function (d) {
     if (!d) return;
     CHAT.rooms = d.rooms || []; CHAT.data = d;
-    var box = document.querySelector('#chatRooms');
-    if (!box) return;
-    var html = '';
-    (d.rooms || []).forEach(function (r) {
-      html += '<div class="chat-room' + (r.room_id === CHAT.room ? ' on' : '') + '" data-room="' + esc(r.room_id) + '">' +
-        '<div class="cr-av">' + esc(r.유형 === '보호자상담방' ? '🐾' : r.유형 === '사내전체' ? '📢' : r.유형 === '팀방' ? '👥' : '💬') + '</div>' +
-        '<div class="cr-main"><div class="cr-top"><b>' + esc(r.이름) + '</b>' + (r.안읽음 ? '<span class="cr-badge">' + r.안읽음 + '</span>' : '') + '</div>' +
-        '<div class="cr-last">' + esc(r.최근메시지 || '대화를 시작해 보세요') + '</div></div></div>';
-    });
-    if (!html) html = '<div class="empty">대화방이 없습니다.</div>';
-    box.innerHTML = html;
-    var nodes = document.querySelectorAll('[data-room]');
-    for (var i = 0; i < nodes.length; i++) {
-      nodes[i].onclick = function () { CHAT.room = this.getAttribute('data-room'); v161ChatOpenRoom(CHAT.room); v161ChatRoomsLoad(true); };
-    }
+    v161ChatRoomsRender();
   }).catch(function () { });
+}
+
+function v161CurrentRoom() {
+  for (var i = 0; i < CHAT.rooms.length; i++) if (CHAT.rooms[i].room_id === CHAT.room) return CHAT.rooms[i];
+  return null;
+}
+function v161RoomIcon(r) {
+  if (r.유형 === '사내전체') return '📢';
+  if (r.유형 === '팀방') return r.room_id === 'R_LEAD' ? '🧑‍💼' : '👥';
+  if (r.유형 === '그룹채팅') return '👨‍👩‍👧';
+  if (r.유형 === '보호자상담방') return '🐾';
+  return '💬';
+}
+function v161RoomItem(r) {
+  var av = (r.유형 === '직원DM' && r.상대id)
+    ? staffAvatar({ staff_id: r.상대id, 이름: r.이름 }, 36, 10)
+    : '<div class="cr-av">' + v161RoomIcon(r) + '</div>';
+  var last = r.최근메시지 || (r.유형 === '직원DM' ? '1:1 대화를 시작해 보세요' : '대화를 시작해 보세요');
+  var t = String(r.최근시각 || '').substring(11, 16);
+  return '<div class="chat-room' + (r.room_id === CHAT.room ? ' on' : '') + '" data-room="' + esc(r.room_id) + '">' + av +
+    '<div class="cr-main"><div class="cr-top"><b>' + esc(r.이름 || '대화') + '</b>' +
+    (t ? '<span class="cr-time">' + esc(t) + '</span>' : '') +
+    (r.안읽음 ? '<span class="cr-badge">' + r.안읽음 + '</span>' : '') + '</div>' +
+    '<div class="cr-last">' + esc(last) + '</div></div></div>';
+}
+function v161QuickDms() {
+  var ms = CHAT.members || [], out = [], seen = {}, byId = {};
+  if (!ms.length) return out;
+  for (var i = 0; i < ms.length; i++) byId[ms[i].staff_id] = ms[i];
+  for (var j = 0; j < CHAT.rooms.length; j++) {
+    var r = CHAT.rooms[j];
+    if (r.유형 !== '직원DM' || !r.상대id || seen[r.상대id] || !byId[r.상대id]) continue;
+    seen[r.상대id] = 1; out.push(byId[r.상대id]);
+  }
+  for (var k = 0; k < ms.length && out.length < 8; k++) {
+    if (seen[ms[k].staff_id] || ms[k].역할 === '크루') continue;
+    seen[ms[k].staff_id] = 1; out.push(ms[k]);
+  }
+  for (var l = 0; l < ms.length && out.length < 8; l++) {
+    if (seen[ms[l].staff_id]) continue;
+    seen[ms[l].staff_id] = 1; out.push(ms[l]);
+  }
+  return out.slice(0, 8);
+}
+function v161DmBarHtml() {
+  var ms = CHAT.members;
+  var h = '<div class="cr-sec">직원에게 바로 1:1<button class="dm-all" id="dmAll">' +
+    (ms ? ms.length + '명 전체' : '불러오는 중') + '</button></div>';
+  if (!ms) return h + '<div class="cr-none">구성원 명단을 불러오는 중…</div>';
+  var top = v161QuickDms();
+  if (!top.length) return h + '<div class="cr-none">“전체”에서 직원을 골라 대화를 시작하세요.</div>';
+  h += '<div class="dm-bar">';
+  for (var i = 0; i < top.length; i++) {
+    var s = top[i];
+    h += '<button class="dm-chip" data-dm="' + esc(s.staff_id) + '" title="' + esc(s.이름 + ' · ' + (s.팀명 || '')) + '">' +
+      staffAvatar(s, 42, 13) + '<span>' + esc(s.이름) + '</span></button>';
+  }
+  return h + '</div>';
+}
+function v161ChatRoomsRender() {
+  var box = document.querySelector('#chatRooms');
+  if (!box) return;
+  var rooms = CHAT.rooms || [], staffRooms = [], guardRooms = [], i;
+  for (i = 0; i < rooms.length; i++) {
+    if (rooms[i].유형 === '보호자상담방') guardRooms.push(rooms[i]); else staffRooms.push(rooms[i]);
+  }
+  var tab = CHAT.tab || 'staff', gUnread = 0;
+  for (i = 0; i < guardRooms.length; i++) gUnread += (guardRooms[i].안읽음 || 0);
+  var html = '<div class="cr-tabs">' +
+    '<button data-ct="staff" class="' + (tab === 'staff' ? 'on' : '') + '">👥 구성원</button>' +
+    '<button data-ct="guardian" class="' + (tab === 'guardian' ? 'on' : '') + '">🐾 보호자' +
+    (gUnread ? '<span class="cr-tbadge">' + gUnread + '</span>' : '') + '</button></div>';
+  if (tab === 'staff') {
+    var teams = [], dms = [];
+    for (i = 0; i < staffRooms.length; i++) {
+      if (staffRooms[i].유형 === '직원DM') dms.push(staffRooms[i]); else teams.push(staffRooms[i]);
+    }
+    html += v161DmBarHtml();
+    html += '<div class="cr-sec">팀 · 전체방</div>' +
+      (teams.length ? teams.map(v161RoomItem).join('') : '<div class="cr-none">참여 중인 팀방이 없습니다.</div>');
+    html += '<div class="cr-sec">직원 1:1 · 그룹</div>' +
+      (dms.length ? dms.map(v161RoomItem).join('') : '<div class="cr-none">아직 1:1 대화가 없습니다. 위에서 직원을 고르세요.</div>');
+  } else {
+    html += v161KakaoCardHtml();
+    html += '<div class="cr-sec">보호자 상담방</div>' +
+      (guardRooms.length ? guardRooms.map(v161RoomItem).join('') : '<div class="cr-none">상담방이 없습니다. “새 대화 → 보호자”로 열 수 있어요.</div>');
+  }
+  box.innerHTML = html;
+  $$('#chatRooms [data-ct]').forEach(function (b) {
+    b.onclick = function () { CHAT.tab = this.getAttribute('data-ct'); v161ChatRoomsRender(); };
+  });
+  $$('#chatRooms [data-room]').forEach(function (b) {
+    b.onclick = function () { v161ChatPick(this.getAttribute('data-room')); };
+  });
+  $$('#chatRooms [data-dm]').forEach(function (b) {
+    b.onclick = function () { v161ChatOpenDm(this.getAttribute('data-dm')); };
+  });
+  var all = box.querySelector('#dmAll');
+  if (all) all.onclick = v161ChatNewModal;
+  var kk = box.querySelector('#kkEdit');
+  if (kk) kk.onclick = v161KakaoModal;
+}
+
+/** 보호자 탭 상단 — 카카오톡 공식 채널 연결 상태(미연결이면 개통 안내). */
+function v161KakaoCardHtml() {
+  var k = (CHAT.data && CHAT.data.카카오채널) || {};
+  var st = k.연결 ? '<b class="kk-on">연결됨</b>' : '<b class="kk-off">미연결</b>';
+  var link = k.연결
+    ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(k.URL || ('https://pf.kakao.com/' + esc(k.ID))) + '">채널 열기</a>'
+    : '';
+  return '<div class="kk-card"><div class="kk-t">💛 카카오톡 공식 채널 ' + st + '</div>' +
+    '<div class="muted small">고객 안내는 기본적으로 앱(펫코노트) 메시지로 나갑니다. ' +
+    '앱을 쓰지 않거나 쓰기 어려운 보호자(어르신)에게만 카카오톡 공식 채널로 안내하세요.</div>' +
+    '<div class="row" style="margin-top:6px">' + link +
+    '<button class="btn sm ghost" id="kkEdit">' + (k.연결 ? '채널 변경' : '채널 ID/URL 입력') + '</button></div></div>';
+}
+
+function v161KakaoModal() {
+  var k = (CHAT.data && CHAT.data.카카오채널) || {};
+  var html = '<h3>카카오톡 공식 채널</h3>' +
+    '<div class="muted small">대표님 명의 업무폰·카카오톡 공식 채널 개통 후 아래에 채널 URL 또는 ID를 넣으면 바로 연결됩니다.</div>' +
+    '<label class="f"><span class="l">채널 URL</span><input id="kkUrl" type="text" placeholder="https://pf.kakao.com/_xxxxx" value="' + esc(k.URL || '') + '"></label>' +
+    '<label class="f"><span class="l">채널 ID</span><input id="kkId" type="text" placeholder="_xxxxx" value="' + esc(k.ID || '') + '"></label>' +
+    '<div class="foot"><button class="btn" id="kkX">닫기</button><button class="btn primary" id="kkGo">저장</button></div>';
+  modal(html);
+  var x = document.querySelector('#kkX'); if (x) x.onclick = closeModal;
+  var go = document.querySelector('#kkGo');
+  if (go) go.onclick = function () {
+    var url = document.querySelector('#kkUrl').value.trim();
+    var cid = document.querySelector('#kkId').value.trim();
+    guard(api('settings_save', { items: [
+      { '키': '카카오채널_URL', '값': url }, { '키': '카카오채널_ID', '값': cid }] }))
+      .then(function () {
+        closeModal();
+        toast(url || cid ? '카카오톡 공식 채널을 연결했습니다' : '연결을 해제했습니다');
+        if (CHAT.data) CHAT.data.카카오채널 = { URL: url, ID: cid, 연결: !!(url || cid) };
+        v161ChatRoomsRender();
+      });
+  };
+}
+
+function v161ChatPick(roomId) {
+  if (!roomId) return;
+  CHAT.room = roomId; CHAT.lastTs = '';
+  var w = document.querySelector('#chatWrap');
+  if (w) w.classList.add('open');
+  var box = document.querySelector('#chatRooms');
+  if (box) {
+    var on = box.querySelectorAll('.chat-room');
+    for (var i = 0; i < on.length; i++) on[i].classList.toggle('on', on[i].getAttribute('data-room') === roomId);
+  }
+  v161ChatOpenRoom(roomId);
+  try { window.scrollTo(0, 0); } catch (e) { }
+}
+function v161ChatBack() {
+  CHAT.room = ''; CHAT.lastTs = '';
+  var w = document.querySelector('#chatWrap'); if (w) w.classList.remove('open');
+  v161ChatEmptyThread();
+  v161ChatRoomsRender();
+  if ((location.hash || '').indexOf('room=') > 0) { try { history.replaceState(null, '', '#/chat'); } catch (e) { } }
+  v161ChatRoomsLoad(true);
+}
+function v161ChatEnter(roomId) {
+  if (!roomId) return;
+  CHAT.room = roomId; CHAT.lastTs = '';
+  if ((location.hash || '').indexOf('#/chat') !== 0) {
+    location.hash = '#/chat?room=' + encodeURIComponent(roomId);
+    return;
+  }
+  var w = document.querySelector('#chatWrap'); if (w) w.classList.add('open');
+  v161ChatRoomsLoad(true).then(function () { v161ChatOpenRoom(roomId); });
+}
+function v161ChatOpenDm(staffId) {
+  if (!staffId) return;
+  guard(api('chat_open', { kind: 'DM', staff_id: staffId })).then(function (r) {
+    if (!r || !r.room_id) return;
+    closeModal();
+    CHAT.tab = 'staff';
+    v161ChatEnter(r.room_id);
+  });
 }
 
 function v161ChatOpenRoom(roomId) {
@@ -8917,6 +9208,7 @@ function v161ChatOpenRoom(roomId) {
     CHAT.messages = d.messages || [];
     CHAT.lastTs = CHAT.messages.length ? CHAT.messages[CHAT.messages.length - 1].시각 : '';
     v161ChatRender(d);
+    v161ChatRoomsRender();
     v161BellRefresh();
   }).catch(function (e) { toast(e.message || '대화를 불러오지 못했습니다'); });
 }
@@ -8936,15 +9228,20 @@ function v161ChatPoll() {
 }
 
 function v161ChatNearBottom() {
-  try { return (window.innerHeight + window.scrollY) >= document.body.scrollHeight - 160; } catch (e) { return true; }
+  try {
+    var b = document.querySelector('#chatMsgs');
+    if (b) return (b.scrollHeight - b.scrollTop - b.clientHeight) < 140;
+  } catch (e) { }
+  try { return (window.innerHeight + window.scrollY) >= document.body.scrollHeight - 160; } catch (e2) { return true; }
 }
 function v161ChatScrollEnd() {
-  try { window.scrollTo(0, document.body.scrollHeight); } catch (e) { }
+  try { var b = document.querySelector('#chatMsgs'); if (b) b.scrollTop = b.scrollHeight; } catch (e) { }
+  try { if (!v161ChatMobile()) window.scrollTo(0, document.body.scrollHeight); } catch (e2) { }
 }
 
 function v161MsgHtml(m) {
   var mine = m.내가보냄 ? ' mine' : '';
-  var who = m.보낸이유형 === 'guardian' ? '👤 ' : '';
+  var who = m.보낸이유형 === 'guardian' ? '👤 ' : (m.보낸이유형 === 'system' ? '🔔 ' : '');
   var html = '<div class="chat-msg' + mine + '">' +
     '<div class="cm-who">' + esc(who + (m.보낸이 || '')) + '<span class="muted"> ' + esc(String(m.시각 || '').substring(5, 16)) + '</span></div>';
   if (m.카드) html += v161CardHtml(m.카드);
@@ -8967,11 +9264,19 @@ function v161CardHtml(c) {
 function v161ChatRender(d) {
   var box = document.querySelector('#chatThread');
   if (!box) return;
-  var room = null;
-  for (var i = 0; i < CHAT.rooms.length; i++) if (CHAT.rooms[i].room_id === CHAT.room) room = CHAT.rooms[i];
-  var html = '<div class="ct-head"><b>' + esc((room && room.이름) || d.이름 || '대화') + '</b>' +
-    '<span class="muted">' + esc((room && room.유형) || '') + '</span><span class="spacer"></span>' +
-    '<button class="btn sm" id="chatCard">🛍 카드 보내기</button></div>' +
+  var room = v161CurrentRoom();
+  var nm = (room && room.이름) || (d && d.이름) || '대화';
+  var kind = (room && room.유형) || (d && d.유형) || '';
+  var canInvite = kind === '직원DM' || kind === '그룹채팅';
+  var n = (room && room.참여자) ? String(room.참여자).split(',').filter(function (x) { return !!x; }).length : 0;
+  var label = kind === '그룹채팅' ? ('그룹 ' + n + '명') : (kind === '직원DM' ? '1:1' : kind);
+  var av = (kind === '직원DM' && room && room.상대id) ? staffAvatar({ staff_id: room.상대id, 이름: nm }, 30, 9) : '';
+  var html = '<div class="ct-head">' +
+    '<button class="btn sm ghost ct-back" id="chatBack">← 목록</button>' + av +
+    '<div class="ct-tt"><b>' + esc(nm) + '</b><span class="muted small">' + esc(label) + '</span></div>' +
+    '<span class="spacer"></span>' +
+    (canInvite ? '<button class="btn sm" id="chatInvite">+ 초대</button>' : '') +
+    '<button class="btn sm" id="chatCard">🛍</button></div>' +
     '<div class="chat-msgs" id="chatMsgs">';
   for (var m = 0; m < CHAT.messages.length; m++) html += v161MsgHtml(CHAT.messages[m]);
   if (!CHAT.messages.length) html += '<div class="empty">첫 메시지를 보내 보세요.</div>';
@@ -8984,7 +9289,177 @@ function v161ChatRender(d) {
   if (ta) ta.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); v161ChatSend(); } };
   var card = document.querySelector('#chatCard');
   if (card) card.onclick = v161ChatCardModal;
+  var back = document.querySelector('#chatBack');
+  if (back) back.onclick = v161ChatBack;
+  var inv = document.querySelector('#chatInvite');
+  if (inv) inv.onclick = function () { v161ChatPickModal('invite', CHAT.room); };
+  var w = document.querySelector('#chatWrap');
+  if (w) w.classList.add('open');
   v161ChatScrollEnd();
+}
+
+function v161GroupName(ids) {
+  var byId = {}, names = [], i;
+  for (i = 0; i < (CHAT.members || []).length; i++) byId[CHAT.members[i].staff_id] = CHAT.members[i];
+  for (i = 0; i < (ids || []).length; i++) names.push((byId[ids[i]] && byId[ids[i]].이름) || ids[i]);
+  if (!names.length) return '그룹 대화';
+  if (names.length <= 3) return names.join(', ');
+  return names.slice(0, 2).join(', ') + ' 외 ' + (names.length - 2) + '명';
+}
+
+function v161ChatNewModal() { v161ChatPickModal('new', ''); }
+
+function v161ChatPickModal(mode, roomId) {
+  if (!CHAT.members) {
+    api('chat_members', {}).then(function (d) {
+      CHAT.members = (d && d.members) || []; v161ChatPickModal(mode, roomId);
+    }).catch(function () { CHAT.members = CHAT.members || []; v161ChatPickModal(mode, roomId); });
+    return;
+  }
+  var invite = mode === 'invite';
+  var room = invite ? v161CurrentRoom() : null;
+  var have = {};
+  if (invite && room) {
+    String(room.참여자 || '').split(',').forEach(function (x) { if (x) have[x] = 1; });
+    if (room.상대id) have[room.상대id] = 1;
+  }
+  CHAT.group = []; CHAT.groupName = '';
+  var html = '<h3>' + (invite ? '대화방에 초대' : '새 대화') + '</h3>' +
+    (invite ? '<div class="muted small">' + esc(room ? room.이름 : '') + ' 방에 함께할 구성원을 고르세요.</div>'
+            : '<div class="ng-tabs"><button class="on" data-ng="staff">👥 사내 구성원</button>' +
+              '<button data-ng="guardian">🐾 보호자 상담</button></div>') +
+    '<div id="ngStaff">' +
+      '<input class="inp ng-q" id="ngQ" placeholder="이름 · 팀으로 찾기" autocomplete="off">' +
+      (invite ? '' : '<div class="muted small ng-hint">한 명을 고르면 1:1, 여러 명을 고르면 그룹 대화가 열립니다.</div>') +
+      '<div class="ng-grid" id="ngGrid"></div>' +
+      '<div class="ng-sel" id="ngSel"></div>' +
+      '<div class="foot"><button class="btn" id="ngX">닫기</button>' +
+      '<button class="btn primary" id="ngGo">' + (invite ? '초대하기' : '대화 열기') + '</button></div>' +
+    '</div>' +
+    (invite ? '' : '<div id="ngGuard" hidden><div class="muted small">보호자 아이를 고르면 상담방이 열립니다.</div>' +
+      '<label class="f"><span class="l">보호자 아이</span><select id="ngDog"><option value="">불러오는 중…</option></select></label>' +
+      '<div class="foot"><button class="btn" id="ngGX">닫기</button>' +
+      '<button class="btn primary" id="ngGGo">상담방 열기</button></div></div>');
+  modal(html);
+  var x = document.querySelector('#ngX');
+  if (x) x.onclick = closeModal;
+
+  function paintGrid() {
+    var qEl = document.querySelector('#ngQ');
+    var q = qEl ? qEl.value.trim() : '';
+    var g = document.querySelector('#ngGrid');
+    if (!g) return;
+    var list = CHAT.members || [], h = '';
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (have[s.staff_id]) continue;
+      if (q && (s.이름 + ' ' + (s.팀명 || '') + ' ' + (s.역할 || '')).indexOf(q) < 0) continue;
+      var on = CHAT.group.indexOf(s.staff_id) >= 0;
+      h += '<button class="ng-card' + (on ? ' on' : '') + '" data-ng-id="' + esc(s.staff_id) + '">' +
+        staffAvatar(s, 42, 12) + '<b>' + esc(s.이름) + '</b>' +
+        '<span class="muted small">' + esc(s.팀명 || '') + ' · ' + esc(s.역할 || '') + '</span>' +
+        (on ? '<em class="ng-chk">✓</em>' : '') + '</button>';
+    }
+    if (!h) h = '<div class="empty">해당하는 구성원이 없습니다.</div>';
+    g.innerHTML = h;
+    $$('#ngGrid [data-ng-id]').forEach(function (b) {
+      b.onclick = function () {
+        var id = this.getAttribute('data-ng-id');
+        var k = CHAT.group.indexOf(id);
+        if (k >= 0) CHAT.group.splice(k, 1); else CHAT.group.push(id);
+        paintGrid(); paintSel();
+      };
+    });
+  }
+  function paintSel() {
+    var box = document.querySelector('#ngSel');
+    if (!box) return;
+    if (!CHAT.group.length) { box.innerHTML = ''; return; }
+    var byId = {}, i;
+    for (i = 0; i < (CHAT.members || []).length; i++) byId[CHAT.members[i].staff_id] = CHAT.members[i];
+    var h = '<div class="ng-chips">';
+    for (i = 0; i < CHAT.group.length; i++) {
+      var id = CHAT.group[i];
+      h += '<span class="ng-chip" data-rm="' + esc(id) + '">' + esc((byId[id] && byId[id].이름) || id) + ' ✕</span>';
+    }
+    h += '</div>';
+    if (!invite && CHAT.group.length > 1) {
+      h += '<input class="inp" id="ngName" placeholder="방 이름 (비우면 ' + esc(v161GroupName(CHAT.group)) + ')" value="' + esc(CHAT.groupName) + '">';
+    }
+    box.innerHTML = h;
+    $$('#ngSel [data-rm]').forEach(function (n) {
+      n.onclick = function () {
+        var rid = this.getAttribute('data-rm');
+        CHAT.group = CHAT.group.filter(function (v) { return v !== rid; });
+        paintGrid(); paintSel();
+      };
+    });
+    var nm = document.querySelector('#ngName');
+    if (nm) nm.oninput = function () { CHAT.groupName = this.value; };
+  }
+  paintGrid(); paintSel();
+  var qEl = document.querySelector('#ngQ');
+  if (qEl) qEl.oninput = paintGrid;
+
+  var go = document.querySelector('#ngGo');
+  if (go) go.onclick = function () {
+    var ids = CHAT.group.slice();
+    if (!ids.length) { toast('구성원을 선택하세요'); return; }
+    var p;
+    if (invite) p = api('chat_invite', { room_id: roomId, staff_ids: ids.join(',') });
+    else if (ids.length === 1) p = api('chat_open', { kind: 'DM', staff_id: ids[0] });
+    else p = api('chat_group', { staff_ids: ids.join(','), 이름: CHAT.groupName || '' });
+    guard(p).then(function (r) {
+      if (!r || !r.room_id) return;
+      closeModal();
+      if (invite) {
+        toast((r.초대 ? r.초대.length : ids.length) + '명을 초대했습니다');
+        CHAT.room = r.room_id; CHAT.lastTs = '';
+        v161ChatRoomsLoad(true).then(function () { v161ChatOpenRoom(r.room_id); });
+      } else {
+        CHAT.tab = 'staff';
+        v161ChatEnter(r.room_id);
+        if (r.유형 === '그룹채팅') toast('그룹 대화방을 열었습니다');
+      }
+    });
+  };
+
+  /* 보호자 탭 */
+  var tabs = document.querySelectorAll('[data-ng]');
+  for (var ti = 0; ti < tabs.length; ti++) {
+    tabs[ti].onclick = function () {
+      var k = this.getAttribute('data-ng'), arr = document.querySelectorAll('[data-ng]'), z;
+      for (z = 0; z < arr.length; z++) arr[z].classList.toggle('on', arr[z] === this);
+      var st = document.querySelector('#ngStaff'), gd = document.querySelector('#ngGuard');
+      if (st) st.hidden = k !== 'staff';
+      if (gd) gd.hidden = k !== 'guardian';
+      if (k === 'guardian') loadDogs();
+    };
+  }
+  function loadDogs() {
+    var sel = document.querySelector('#ngDog');
+    if (!sel || sel.getAttribute('data-loaded')) return;
+    api('dogs', {}).then(function (d) {
+      var dogs = (d && (d.dogs || d.items)) || [];
+      sel.innerHTML = dogs.map(function (x) {
+        return '<option value="' + esc(x.dog_id || x.id) + '">' + esc(x.이름 || x.dog_id) + '</option>';
+      }).join('') || '<option value="">아이가 없습니다</option>';
+      sel.setAttribute('data-loaded', '1');
+    }).catch(function () { });
+  }
+  var gx = document.querySelector('#ngGX');
+  if (gx) gx.onclick = closeModal;
+  var ggo = document.querySelector('#ngGGo');
+  if (ggo) ggo.onclick = function () {
+    var sel = document.querySelector('#ngDog');
+    if (!sel || !sel.value) { toast('보호자 아이를 선택하세요'); return; }
+    guard(api('chat_open', { kind: 'GUARDIAN', dog_id: sel.value })).then(function (r) {
+      if (!r || !r.room_id) return;
+      closeModal();
+      CHAT.tab = 'guardian';
+      v161ChatEnter(r.room_id);
+    });
+  };
 }
 
 function v161ChatSend() {
@@ -8996,26 +9471,12 @@ function v161ChatSend() {
   guard(api('chat_send', { room_id: CHAT.room, 본문: body })).then(function () {
     v161ChatPoll();
     v161ChatRoomsLoad(true);
+    var ta2 = document.querySelector('#chatBody');
+    if (ta2 && v161ChatMobile()) { try { ta2.focus(); } catch (e) { } }
   });
 }
 
-function v161ChatNewModal() {
-  guard(api('dogs', {})).then(function (d) {
-    var dogs = (d && (d.dogs || d.items)) || [];
-    var html = '<h3>새 대화</h3><div class="muted">보호자 상담방은 보호자를 고르면 열립니다.</div>' +
-      '<label class="f"><span class="l">보호자 아이</span><select id="cnDog">' +
-      dogs.map(function (x) { return '<option value="' + esc(x.dog_id || x.id) + '">' + esc(x.이름 || x.dog_id) + '</option>'; }).join('') +
-      '</select></label><div class="foot"><button class="btn" id="cnX">닫기</button><button class="btn primary" id="cnGo">상담방 열기</button></div>';
-    modal(html);
-    var x = document.querySelector('#cnX'); if (x) x.onclick = closeModal;
-    var go = document.querySelector('#cnGo');
-    if (go) go.onclick = function () {
-      guard(api('chat_open', { kind: 'GUARDIAN', dog_id: document.querySelector('#cnDog').value })).then(function (r) {
-        closeModal(); CHAT.room = r.room_id; viewChat();
-      });
-    };
-  });
-}
+function v161ChatNewModal() { v161ChatPickModal('new', ''); }
 
 function v161ChatCardModal() {
   api('pb_list', {}).then(function (d) {
@@ -9241,10 +9702,12 @@ document.addEventListener('DOMContentLoaded', function () {
   v161ApplyBrand();
   v161BellInit();
   v161AttInit();
+  v161FabInit();
 });
 window.addEventListener('hashchange', function () {
   v161ApplyBrand();
   v161AttOnRoute();
+  v161FabSync();
 });
 
 /* ============================================================
@@ -9324,9 +9787,31 @@ function pnShellHtml(d) {
         '<div class="chat-msgs gchat" id="gChatMsgs"></div>' +
         '<div class="chat-in"><textarea id="gChatBody" rows="2" placeholder="궁금한 점을 남겨 주세요"></textarea>' +
         '<button class="pn-btn primary" id="gChatSend">보내기</button></div></section>' +
+      /* v1.7.13 — 앱을 쓰기 어려운 보호자는 카카오톡 공식 채널로 안내 */
+      '<section class="pn-card pn-kk"><div class="pn-h"><span class="pn-h-i">💛</span>카카오톡 공식 채널' +
+        '<span class="pn-h-sub" id="gKakaoState"></span></div>' +
+        '<div class="pn-muted" id="gKakaoBody">불러오는 중…</div></section>' +
     '</div>' +
     pnFooterHtml(d) +
   '</div>';
+}
+
+/** 카카오톡 공식 채널 — 연결 전에는 개통 안내, 연결 후에는 바로가기. */
+function pnKakaoFill(d) {
+  var st = document.querySelector('#gKakaoState'), bd = document.querySelector('#gKakaoBody');
+  if (!st || !bd) return;
+  var k = (d && d.카카오채널) || {};
+  var tel = pnCompany(d).전화;
+  if (k.연결) {
+    st.textContent = '연결됨';
+    bd.innerHTML = '앱 사용이 어려우시면 카카오톡 공식 채널로도 문의하실 수 있어요.' +
+      '<div class="pn-row" style="margin-top:8px"><a class="pn-btn primary" target="_blank" rel="noopener" href="' +
+      esc(k.URL || ('https://pf.kakao.com/' + esc(k.ID))) + '">카카오톡 공식 채널 열기</a></div>';
+  } else {
+    st.textContent = '개통 준비 중';
+    bd.innerHTML = '카카오톡 공식 채널을 준비하고 있어요. 급하시면 센터로 전화 주세요.' +
+      (tel ? '<div class="pn-row" style="margin-top:8px"><a class="pn-btn" href="tel:' + esc(String(tel).replace(/[^0-9]/g, '')) + '">' + esc(tel) + ' 전화</a></div>' : '');
+  }
 }
 
 function pnFooterHtml(d) {
@@ -9727,6 +10212,7 @@ function v161GuardianView(tok) {
     v161GuardianBenefits();
     v161GuardianPays();
     v161GuardianChat(true);
+    pnKakaoFill(d);
     if (GNOTE.timer) clearInterval(GNOTE.timer);
     GNOTE.timer = setInterval(function () {
       if ((location.hash || '').indexOf('#/guardian') !== 0) { clearInterval(GNOTE.timer); GNOTE.timer = null; return; }

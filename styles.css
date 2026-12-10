@@ -1654,3 +1654,88 @@ body[data-app="guardian"] .ver-badge{background:var(--pn-ink2)}
   .pn-grid2{grid-template-columns:1fr}
   .pn-big b{font-size:17px}
 }
+
+/* =====================================================================
+ * v1.7.13 — 인앱 채팅(구성원 우선) · 모바일 대화 전환 · 플로팅 채팅 배너
+ * ===================================================================== */
+.chat-wrap{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;min-height:460px;align-items:start}
+.chat-rooms{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:8px;overflow:auto;max-height:calc(100vh - 200px)}
+.cr-tabs{display:flex;gap:6px;padding:2px 2px 8px;position:sticky;top:0;background:#fff;z-index:2}
+.cr-tabs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 6px;font-size:12.5px;color:#777;font-weight:700}
+.cr-tabs button.on{background:var(--red);border-color:var(--red);color:#fff}
+.cr-tbadge{margin-left:4px;background:#FFD400;color:#3A2B00;border-radius:999px;padding:0 5px;font-size:10px;font-weight:800}
+.cr-sec{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--idle);padding:9px 8px 5px}
+.dm-all{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 9px;font-size:11px;color:var(--red);font-weight:700}
+.dm-bar{display:flex;gap:6px;overflow-x:auto;padding:0 6px 8px;scrollbar-width:none}
+.dm-bar::-webkit-scrollbar{display:none}
+.dm-chip{flex:0 0 auto;width:56px;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:2px 0}
+.dm-chip span{font-size:11px;color:var(--ink);max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr-none{font-size:11.5px;color:var(--idle);padding:2px 8px 10px;line-height:1.45}
+.chat-room .cr-top .cr-time{margin-left:auto;font-size:10px;color:var(--idle);font-weight:400}
+.chat-room .cr-top .cr-badge{margin-left:6px}
+.chat-empty{margin:auto;text-align:center;padding:28px 18px;color:var(--idle)}
+.chat-empty .ce-i{font-size:34px;margin-bottom:6px}
+.chat-empty b{display:block;color:var(--ink-strong);font-size:15px;margin-bottom:4px}
+.chat-empty .btn{margin-top:14px}
+.ct-back{display:none}
+.ct-tt{display:flex;align-items:baseline;gap:6px;min-width:0}
+.ct-tt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-thread .empty{margin:auto}
+
+/* 새 대화 · 초대 모달 */
+.ng-tabs{display:flex;gap:6px;margin:4px 0 10px}
+.ng-tabs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px;font-size:12.5px;color:#777;font-weight:700}
+.ng-tabs button.on{background:var(--pink-2);border-color:#F3C7D4;color:var(--red)}
+.ng-q{margin-bottom:6px}
+.ng-hint{margin-bottom:8px}
+.ng-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:38vh;overflow:auto;padding:2px 0 6px}
+.ng-card{position:relative;border:1px solid var(--line);background:#fff;border-radius:12px;padding:9px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.ng-card b{font-size:12.5px;color:var(--ink-strong)}
+.ng-card .muted{font-size:10px;line-height:1.3}
+.ng-card.on{border-color:var(--red);background:var(--pink-2);box-shadow:0 0 0 1px var(--red) inset}
+.ng-chk{position:absolute;top:4px;right:5px;font-size:11px;color:var(--red);font-style:normal;font-weight:900}
+.ng-sel{margin-top:6px}
+.ng-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+.ng-chip{background:var(--pink);color:var(--red);border-radius:999px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer}
+.ng-sel .inp{width:100%;margin-top:2px}
+
+/* 조직도 채팅 버튼 */
+.org-dm{border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:18px;color:var(--red)}
+
+/* 플로팅 채팅 배너 */
+.chat-fab{position:fixed;right:16px;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 12px);
+  z-index:58;display:flex;align-items:center;gap:7px;border:0;border-radius:999px;
+  background:var(--red);color:#fff;padding:11px 17px 11px 13px;font-weight:800;font-size:13px;
+  box-shadow:0 8px 22px rgba(200,8,8,.34);letter-spacing:.01em}
+.chat-fab:active{transform:translateY(1px)}
+.chat-fab .fab-i{font-size:16px;line-height:1}
+.chat-fab .fab-badge{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;
+  border-radius:999px;background:#FFD400;color:#3A2B00;font-size:11px;font-weight:900;
+  display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.chat-fab[hidden]{display:none!important}
+@media(min-width:820px){.chat-fab{right:26px;bottom:26px}}
+
+/* 모바일 — 목록 ↔ 대화 전환 */
+@media(max-width:819px){
+  .chat-wrap{display:block;min-height:0}
+  .chat-wrap .chat-rooms{max-height:none;border:0;padding:0;background:transparent;overflow:visible}
+  .chat-wrap .chat-thread{display:none;min-height:0;max-height:none}
+  .chat-wrap.open .chat-rooms{display:none}
+  .chat-wrap.open .chat-thread{
+    display:flex;position:fixed;left:0;right:0;z-index:70;
+    top:calc(var(--hdr-h) + env(safe-area-inset-top));
+    bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));
+    border:0;border-radius:0;background:var(--bg)}
+  .chat-wrap.open .ct-head{background:#fff;border-bottom:1px solid var(--line)}
+  .chat-wrap.open .ct-back{display:inline-flex}
+  .chat-wrap.open .chat-in{padding:8px 10px;background:#fff}
+  .chat-wrap.open .chat-in textarea{font-size:16px}
+  .chat-empty{border:1px dashed var(--line);border-radius:var(--radius);margin:0;background:#fff}
+}
+
+/* v1.7.13 — 카카오톡 공식 채널 (대고객 예외 채널) */
+.kk-card{border:1px solid #F2DFA8;background:#FFFCF2;border-radius:12px;padding:10px;margin:4px 0 8px}
+.kk-t{font-size:12.5px;font-weight:800;color:#5b4a20;margin-bottom:3px}
+.kk-on{color:#0E7C66}
+.kk-off{color:#C98A00}
+body[data-app="guardian"] .pn-kk .pn-h-i{color:#B98A17}
