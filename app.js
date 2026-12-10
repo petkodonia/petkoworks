@@ -9054,7 +9054,8 @@ function v161RoomItem(r) {
     ? staffAvatar({ staff_id: r.상대id, 이름: r.이름 }, 36, 10)
     : '<div class="cr-av">' + v161RoomIcon(r) + '</div>';
   var last = r.최근메시지 || (r.유형 === '직원DM' ? '1:1 대화를 시작해 보세요' : '대화를 시작해 보세요');
-  var t = v161RoomTime(r.최근시각);
+  /* 대화가 없는 방은 시각을 비운다(개설 시각 표기 오해 방지) */
+  var t = r.최근메시지 ? v161RoomTime(r.최근시각) : '';
   return '<div class="chat-room' + (r.room_id === CHAT.room ? ' on' : '') + '" data-room="' + esc(r.room_id) + '">' + av +
     '<div class="cr-main"><div class="cr-top"><b>' + esc(r.이름 || '대화') + '</b>' +
     (t ? '<span class="cr-time">' + esc(t) + '</span>' : '') +
