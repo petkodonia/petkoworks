@@ -498,6 +498,11 @@ function route() {
   if (hash.indexOf('#/capture') !== 0 && document.body.classList.contains('cap-live')) {
     try { capTeardown(); } catch (e) { document.body.classList.remove('cap-live', 'cap-recording'); }
   }
+  /* v1.7.10 — 근무배치 가로보기에서 다른 화면으로 나가면 세로 화면으로 되돌린다. */
+  if (hash.indexOf('#/schedule') !== 0 && document.body.classList.contains('sch-land')) {
+    document.body.classList.remove('sch-land');
+    if (typeof SCH !== 'undefined') SCH.land = false;
+  }
   for (var i = 0; i < routes.length; i++) {
     var m = hash.match(routes[i][0]);
     if (m) {
@@ -12461,7 +12466,7 @@ function v161NextStopModal(roundKey, vehicle, doneId) {
  *   한 화면에서 주간(7일)/월간(1일~말일)을 오가며 직원 × 날짜 매트릭스에
  *   근무코드·6역할을 배치하고, 전 주 복사 · 셀 다중선택 · 일괄 저장한다.
  * ===================================================================== */
-var SCH = { mode: 'week', anchor: todayStr(), data: null, draft: {}, sel: {}, multi: false, busy: false };
+var SCH = { mode: 'week', anchor: todayStr(), data: null, draft: {}, sel: {}, multi: false, busy: false, land: false };
 var SCH_ROLES = [
   { 역할: '오픈', 아이콘: '🔑' }, { 역할: '오픈픽업', 아이콘: '🚐' },
   { 역할: '전체근무', 아이콘: '👥' }, { 역할: '마감', 아이콘: '🔒' },
@@ -12485,6 +12490,13 @@ function schRange() {
 }
 function schKeyDay(r, n) { return addDays(r.from, n); }
 
+/** v1.7.10 — 폰 폭에서는 기간 표시를 짧게(12/07~12/13) 적어 버튼 줄이 한 줄에 들어가게 한다. */
+function schRangeLabel(r) {
+  if (window.innerWidth >= 560) return r.from + ' ~ ' + r.to;
+  function s(d) { return d.substring(5, 7) + '/' + d.substring(8, 10); }
+  return s(r.from) + '~' + s(r.to);
+}
+
 function viewSchedule() {
   var u = state.user || {};
   var v = $('#view');
@@ -12496,15 +12508,19 @@ function viewSchedule() {
   }
   var r = schRange();
   v.innerHTML = pageHead('주간·월간 근무배치', '셀을 눌러 근무·역할을 배치하고 한 번에 저장') +
-    '<div class="card" id="schHead"><div class="row" style="gap:6px;flex-wrap:wrap">' +
+    '<div class="card" id="schHead"><div class="row" id="schHeadRow" style="gap:6px">' +
       '<div class="seg" id="schMode">' +
         '<button class="seg-b' + (SCH.mode === 'week' ? ' on' : '') + '" data-sm="week">주간 7일</button>' +
         '<button class="seg-b' + (SCH.mode === 'month' ? ' on' : '') + '" data-sm="month">월간</button>' +
       '</div>' +
       '<button class="btn sm" id="schPrev">◀</button>' +
-      '<span class="chip pink" id="schLabel">' + esc(r.from) + ' ~ ' + esc(r.to) + '</span>' +
+      '<span class="chip pink" id="schLabel">' + esc(schRangeLabel(r)) + '</span>' +
       '<button class="btn sm" id="schNext">▶</button>' +
       '<button class="btn sm ghost" id="schToday">이번 주</button>' +
+      /* v1.7.10 — 세로폰에서도 바로 넓게 보는 가로보기(90° 회전 전체화면). 지시 #22046 "폰 가로로보기버전을없나" */
+      (SCH.land
+        ? '<button class="btn sm primary" id="schPort">✕ 세로로</button>'
+        : '<button class="btn sm sch-land-btn" id="schLand">📱 가로보기</button>') +
       '<span style="flex:1"></span>' +
       '<button class="btn sm" id="schMulti">다중선택</button>' +
       '<button class="btn sm" id="schCopy">전 주 복사</button>' +
@@ -12514,6 +12530,9 @@ function viewSchedule() {
     '<div class="muted small" style="margin-top:8px">화·수·목은 <b>AB→BC→CA 밀어내기</b>(앞조 08:00 / 뒷조 12:00), 금·토·일·월은 <b>고정파트</b>. ' +
     '임원·경영지원 6명은 현장 배치에서 빠집니다. 셀을 길게 끌면 여러 칸을 한 번에 칠할 수 있습니다.</div></div>' +
     '<div id="schBody" class="empty">불러오는 중…</div>';
+  /* v1.7.10 — 가로(844×390)에서 제목 줄을 접어 표에 높이를 준다(이 화면에서만). */
+  var phEl = v.querySelector('.page-h');
+  if (phEl) phEl.classList.add('sch-page-h');
   var go = function (delta) {
     if (SCH.mode === 'month') SCH.anchor = shiftMonth(monthOf(SCH.anchor), delta) + '-01';
     else SCH.anchor = addDays(schWeekStart(SCH.anchor), delta * 7);
@@ -12537,7 +12556,19 @@ function viewSchedule() {
   $('#schCopy').onclick = schCopyPrevWeek;
   $('#schCycle').onclick = schFillCycle;
   $('#schSave').onclick = schSaveBatch;
+  if ($('#schLand')) $('#schLand').onclick = function () { schLandSet(true); };
+  if ($('#schPort')) $('#schPort').onclick = function () { schLandSet(false); };
   schLoad();
+}
+
+/** v1.7.10 — 가로보기: 세로폰 화면을 90° 돌려 근무표를 넓게 본다(회전 잠금이 켜져 있어도 동작).
+ *  body.sch-land 클래스가 #view·#modalRoot 를 회전 전체화면으로 만든다(styles.css). */
+function schLandSet(on) {
+  SCH.land = !!on;
+  if (on) document.body.classList.add('sch-land');
+  else document.body.classList.remove('sch-land');
+  viewSchedule();
+  if (on) toast('가로보기 · 폰을 왼쪽으로 눕혀 보세요');
 }
 
 function schLoad() {

@@ -1269,3 +1269,127 @@ body.cap-live .capv-tip{display:none}
   .dg-profile .kv{grid-template-columns:92px minmax(0,1fr);font-size:13.5px}
   #dgBodyCard table{font-size:13px}
 }
+
+/* ============================================================================
+ * v1.7.10 — 근무배치(#/schedule) 모바일
+ *   ① 왼쪽 '직원' 고정 열 최소화 — 이름 탭이 화면 60%를 먹어 날짜 칸이 안 보이던 문제
+ *      (지시 #22033 "이름정보탭이너무커서 좌우스크롤데이터가도통안보여 최소화해줘")
+ *   ② 실제 폰 가로 회전(844×390) 대응 — 헤더·탭바·요약을 접어 근무표에 높이를 준다
+ *   ③ 세로폰에서 바로 넓게 보는 📱 가로보기(90° 회전 전체화면) — 지시 #22046
+ * ==========================================================================*/
+
+/* ---------- ① 모바일: 직원(이름) 열 폭 최소화 ---------- */
+@media (max-width:768px), (orientation:landscape) and (max-height:540px) and (max-width:1024px){
+  /* 다른 근무표(#/shift 보드·설정)도 이름 열은 84px 까지, 부서·등급 서브텍스트는 말줄임 */
+  .shift th.name,.shift td.name{width:84px;min-width:0;max-width:84px;padding:4px 6px;overflow:hidden}
+  .shift th.name>div,.shift td.name>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* #/schedule — 폭 고정(table-layout:fixed)으로 직원 열 74px, 남는 폭은 날짜 칸이 나눠 갖는다 */
+  .sch{width:100%;min-width:0;table-layout:fixed}
+  .sch th.name,.sch td.name{width:74px;min-width:74px;max-width:74px;padding:3px 5px}
+  .sch td.name b{display:block;font-size:11px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sch th.name b,.sch th.name{font-size:10px}
+  .sch td.name .muted{font-size:8.5px;line-height:1.15;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sch th{padding:4px 1px;font-size:9.5px;line-height:1.15}
+  .sch th div{font-size:8.5px;line-height:1.15}
+  .sch td{padding:2px 1px}
+  .sch .cell{font-size:9px;padding:3px 0;border-radius:5px;letter-spacing:-.2px}
+  .sch.month{min-width:1006px}            /* 31일 × 30px + 직원 74px */
+  .sch.month td{padding:1px}
+  .sch.month .cell{font-size:8.5px;padding:2px 0}
+  /* 날짜별 요약 카드는 폭·높이를 줄여 표에 자리를 준다 */
+  .sch-chalk-day{flex:0 0 118px;min-width:118px;padding:6px 8px;max-height:104px}
+  /* 폰에서는 긴 안내문(화·수·목은 AB→BC→CA…)을 접어 표에 높이를 준다 */
+  #schHead .muted.small{display:none}
+  #schHead.card{padding:10px 12px}
+  #schHead .row{gap:6px}
+}
+
+/* ---------- ② 실제 폰 가로 회전 — 세로 높이를 먹는 껍데기를 접는다 ---------- */
+@media (orientation:landscape) and (max-height:540px) and (max-width:1024px){
+  :root{--hdr-h:38px;--tab-h:46px}
+  .hdr{height:var(--hdr-h);padding:0 10px;gap:6px}
+  .hdr-menu{display:block;font-size:15px;padding:2px 5px}
+  .hdr .brand-en{font-size:14px}
+  .hdr .brand-kr,.hdr .hdr-date{display:none}
+  .hdr .hdr-me{font-size:11px;padding:3px 8px;max-width:96px}
+  .side{display:none;width:220px}
+  .side.open{display:block}
+  .view{max-width:none;padding:6px 8px calc(var(--tab-h) + 6px)}
+  .tabs{display:flex;height:var(--tab-h);padding-bottom:0}
+  .tabs a{font-size:8.5px;gap:0}
+  .ti{font-size:13px}
+  .page-h{margin-bottom:4px;align-items:center}
+  .page-h h1{font-size:13px;line-height:1.15}
+  .page-h .sub{display:none}
+  /* 근무배치 화면은 제목 줄을 접어(모드 버튼이 상태를 보여 준다) 표에 높이를 넘긴다 */
+  .page-h.sch-page-h{display:none}
+  .btn.sm{padding:4px 8px;font-size:11px;border-radius:7px}
+  .seg-b{padding:4px 9px;font-size:11px}
+  #schHead.card{padding:6px 8px;margin-bottom:6px;border-radius:10px}
+  #schHead .row{gap:4px}
+  #schHead .muted.small{display:none}
+  /* 출퇴근 바 — 한 줄로 접는다(세로 높이를 근무표에 넘긴다) */
+  .att-bar{margin-left:0}
+  .att-in{padding:2px 10px;font-size:11.5px;gap:5px}
+  .att-sub{font-size:10px}
+  .att-in .btn.sm{padding:3px 8px;font-size:11px}
+  /* 가로 회전 상태에서는 이미 넓으므로 📱 가로보기 버튼은 숨긴다 */
+  .sch-land-btn{display:none!important}
+  /* 날짜별 요약 — 테마 줄을 접고 역할 2줄만 남긴다 */
+  .sch-chalk{max-height:46px;padding:0 0 3px;gap:5px;overflow-y:hidden}
+  .sch-chalk-day{flex:0 0 124px;min-width:124px;padding:4px 7px;max-height:44px;border-radius:9px;overflow:hidden}
+  .sch-chalk-day .d{font-size:9.5px;margin-bottom:1px}
+  .sch-chalk .sch-theme{display:none}
+  .sch-chalk .chk{font-size:8.5px;line-height:1.35}
+  /* 표는 남은 높이 안에서 스크롤 — 머리행(sticky)은 그대로 붙어 있게 */
+  .sch-wrap{margin-top:0;max-height:calc(100dvh - 240px)}
+}
+
+/* ---------- ③ 📱 가로보기 — 세로폰 화면을 90° 돌린 전체화면 ---------- */
+/* 버튼은 폰에서만 보인다(가로보기 중에는 ✕ 세로로 버튼으로 바뀐다). */
+.sch-land-btn{display:none}
+@media (max-width:900px){
+  .sch-land-btn{display:inline-flex;align-items:center;gap:3px}
+  /* 844×390 가로에서도 📱 가로보기 버튼은 자리만 차지한다 — 위 가로 규칙에서 숨긴다 */
+}
+/* #view 를 가로(긴 변) 크기로 배치한 뒤 90° 돌려 화면(짧은 변×긴 변)을 꽉 채운다.
+   transform-origin:top left + translateX(100vw) → 회전 후 좌상단이 (0,0) 에 온다. */
+body.sch-land{overflow:hidden;background:#0B0B0B}
+body.sch-land .hdr,body.sch-land .side,body.sch-land .tabs{display:none!important}
+body.sch-land #view{
+  position:fixed;top:0;left:0;margin:0;max-width:none;z-index:900;
+  width:100vh;height:100vw;width:100dvh;height:100dvw;
+  padding:8px 10px 10px 10px;background:#fff;overflow:auto;-webkit-overflow-scrolling:touch;
+  transform-origin:top left;
+  transform:translateX(100vw) rotate(90deg);
+  transform:translateX(100dvw) rotate(90deg);
+}
+body.sch-land .att-bar{display:none!important}
+body.sch-land #view #schHead{position:sticky;top:0;z-index:6;margin-bottom:6px;padding:6px 10px}
+body.sch-land #view #schHead .row{gap:6px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
+body.sch-land #view #schHead .muted.small{display:none}
+body.sch-land #view #schHead .btn.sm{flex:0 0 auto;white-space:nowrap}
+body.sch-land #view .page-h{margin-bottom:6px;align-items:center}
+body.sch-land #view .page-h h1{font-size:15px}
+body.sch-land #view .page-h .sub{display:none}
+body.sch-land #view .sch-chalk{padding:0 0 3px;gap:5px;max-height:46px;overflow-y:hidden}
+body.sch-land #view .sch-chalk-day{flex:0 0 124px;min-width:124px;padding:4px 7px;max-height:44px;border-radius:9px;overflow:hidden}
+body.sch-land #view .sch-chalk-day .d{font-size:9.5px;margin-bottom:1px}
+body.sch-land #view .sch-chalk .sch-theme{display:none}
+body.sch-land #view .sch-chalk .chk{font-size:8.5px;line-height:1.35}
+/* 가로보기: 세로(짧은 변)가 390px 뿐이므로 표는 그 안에서 스크롤한다 */
+body.sch-land #view .sch-wrap{max-height:calc(100dvw - 136px)}
+/* 셀을 눌러 뜨는 배치 팔레트도 같은 방향으로 돌려, 폰을 눕힌 채로 고를 수 있게 한다. */
+body.sch-land #modalRoot{
+  position:fixed;top:0;left:0;z-index:1000;pointer-events:none;
+  width:100vh;height:100vw;width:100dvh;height:100dvw;
+  transform-origin:top left;
+  transform:translateX(100vw) rotate(90deg);
+  transform:translateX(100dvw) rotate(90deg);
+}
+body.sch-land #modalRoot>*{pointer-events:auto}
+body.sch-land .modal-bg{position:absolute;inset:0;align-items:center}
+body.sch-land .modal{max-height:96%;border-radius:14px 14px 0 0}
+/* 회전 화면은 가로가 넓으므로 근무코드 버튼을 4열로 펴서 스크롤 없이 고르게 한다. */
+body.sch-land .modal .grid.g4{grid-template-columns:repeat(4,1fr)}
+body.sch-land .modal .grid.g3{grid-template-columns:repeat(3,1fr)}
