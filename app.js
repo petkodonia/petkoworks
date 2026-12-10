@@ -9082,6 +9082,13 @@ function v161ChatRoomsRender() {
   var box = document.querySelector('#chatRooms');
   if (!box) return;
   var rooms = CHAT.rooms || [], staffRooms = [], guardRooms = [], i;
+  /* v1.7.13b — 같은 room_id 행이 중복으로 내려와도 목록에는 한 번만 그린다. */
+  var seenRoom = {}, uniq = [];
+  for (i = 0; i < rooms.length; i++) {
+    if (!rooms[i].room_id || seenRoom[rooms[i].room_id]) continue;
+    seenRoom[rooms[i].room_id] = 1; uniq.push(rooms[i]);
+  }
+  rooms = uniq;
   for (i = 0; i < rooms.length; i++) {
     if (rooms[i].유형 === '보호자상담방') guardRooms.push(rooms[i]); else staffRooms.push(rooms[i]);
   }
