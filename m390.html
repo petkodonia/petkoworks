@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>m390 preview</title>
+<style>
+html,body{margin:0;background:#1b1b1b;font-family:system-ui,sans-serif}
+#stage{display:flex;gap:20px;padding:14px;justify-content:center;align-items:flex-start}
+#f{width:390px;height:844px;border:0;background:#fff;border-radius:8px;overflow:hidden}
+#cap{color:#aaa;font-size:12px;margin-top:6px;text-align:center}
+</style></head>
+<body>
+<div id="stage"><div><iframe id="f" src="about:blank"></iframe><div id="cap">390 × 844</div></div></div>
+<script>
+var h = new URLSearchParams(location.search).get('h') || '/dogs';
+document.getElementById('f').src = '/' + (h.charAt(0) === '/' ? '' : '#/') + h;
+</script>
+</body></html>
