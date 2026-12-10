@@ -1852,3 +1852,8 @@ body.nda-lock{overflow:hidden}
 .ai-probe.ok{background:#E9F7EF;border-color:#C7E9D5;color:#1B6B3A}
 .ai-probe.bad{background:#FFF8E1;border-color:#FFE9A8;color:#8A6D00}
 .ai-probe[hidden]{display:none!important}
+
+/* v1.7.16b — AI 화면 다듬기: 모달 입력폭·데스크톱 추천질문 줄바꿈 */
+.ai-modal .inp{width:100%}
+.ai-modal label.f{display:block}
+@media(min-width:820px){.ai-chips{flex-wrap:wrap;overflow:visible}}
