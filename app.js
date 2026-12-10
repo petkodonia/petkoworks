@@ -3439,6 +3439,7 @@ function staffModalForm(st, onSaved) {
     '</div>' +
     '<div class="side-label">근무</div>' +
     '<div class="grid g2">' +
+    '<label class="f"><span class="l">담당업무</span><input id="stTask" type="text" value="' + esc(st.담당업무 || '') + '" placeholder="예: 환경안전 · 차량운행 · ICU 관리"></label>' +
     '<label class="f"><span class="l">기본근무</span><input id="stBase" type="text" value="' + esc(st.기본근무 || '') + '" placeholder="케어 / 케어팀장 / 메디컬 / 사무"></label>' +
     '<label class="f"><span class="l">연차 적용</span><select id="stLeave"><option value="Y"' + (String(st.연차적용 || 'Y').toUpperCase() === 'Y' ? ' selected' : '') + '>Y — 연차 있음</option><option value="N"' + (String(st.연차적용 || 'Y').toUpperCase() === 'N' ? ' selected' : '') + '>N — 연차 없음(메디컬 5인 이하)</option></select></label>' +
     '<label class="f"><span class="l">근무요일 (예: 월수금)</span><input id="stDays" type="text" value="' + esc(st.근무요일 || '') + '" placeholder="월수금"></label>' +
@@ -3475,6 +3476,7 @@ function staffModalForm(st, onSaved) {
       'PIN': m.querySelector('#stPin').value.trim(),
       '기본근무': m.querySelector('#stBase').value.trim(), '근무요일': m.querySelector('#stDays').value.trim(),
       '연차적용': (m.querySelector('#stLeave') || {}).value || 'Y',
+      '담당업무': (m.querySelector('#stTask') || {}).value.trim(),
       '출근기준': m.querySelector('#stBaseTime').value, '퇴사예정일': m.querySelector('#stLeave').value,
       '고용형태': m.querySelector('#stEmp').value.trim(),
       '계약형태': m.querySelector('#stContract').value, '주소정근로시간': m.querySelector('#stHours').value,
@@ -3798,7 +3800,7 @@ function viewStaffCard(sid) {
       kv('이름', esc(s.이름)) + kv('호칭', esc(s.호칭)) + kv('직위', esc(s.직위)) +
       kv('역할(권한)', esc(s.역할)) + kv('직급군', esc(s.직급군)) + kv('운용등급', esc(s.등급)) +
       kv('파트(부서)', esc(s.파트)) + kv('팀(조)', esc(s.팀)) +
-      kv('기본근무', esc(s.기본근무)) + kv('근무요일', esc(s.근무요일)) +
+      kv('담당업무', esc(s.담당업무 || '-')) + kv('기본근무', esc(s.기본근무)) + kv('근무요일', esc(s.근무요일)) +
       kv('출근기준', esc(s.출근기준 || '자동')) + kv('승인슬롯', esc(s.승인슬롯)) +
       kv('재직상태', esc(s.상태)) + kv('퇴사예정일', esc(s.퇴사예정일)) +
       kv('입사일', esc(s.입사일)) + kv('최초근무시작일', esc(s.최초근무시작일)) +
