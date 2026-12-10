@@ -1726,8 +1726,12 @@ body[data-app="guardian"] .ver-badge{background:var(--pn-ink2)}
     top:calc(var(--hdr-h) + env(safe-area-inset-top));
     bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));
     border:0;border-radius:0;background:var(--bg)}
-  .chat-wrap.open .ct-head{background:#fff;border-bottom:1px solid var(--line)}
-  .chat-wrap.open .ct-back{display:inline-flex}
+  .chat-wrap.open .ct-head{background:#fff;border-bottom:1px solid var(--line);gap:6px;padding:8px 10px;flex-wrap:nowrap}
+  .chat-wrap.open .ct-back{display:inline-flex;padding:6px 8px;font-size:12px;white-space:nowrap;flex:0 0 auto}
+  .chat-wrap.open .ct-tt{flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:0;overflow:hidden}
+  .chat-wrap.open .ct-tt b{font-size:14px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-wrap.open .ct-tt .small{font-size:10px}
+  .chat-wrap.open #chatInvite,.chat-wrap.open #chatCard{padding:6px 8px;font-size:12px;white-space:nowrap;flex:0 0 auto}
   .chat-wrap.open .chat-in{padding:8px 10px;background:#fff}
   .chat-wrap.open .chat-in textarea{font-size:16px}
   .chat-empty{border:1px dashed var(--line);border-radius:var(--radius);margin:0;background:#fff}
