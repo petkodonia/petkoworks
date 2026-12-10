@@ -712,6 +712,7 @@ var routes = [
   [/^#\/tasks\/?$/, viewTasks, 'tasks'],
   [/^#\/admin\/?$/, viewAdmin, 'admin'],
   [/^#\/security\/?$/, viewSecurity, 'admin'],
+  [/^#\/ai\/?$/, viewAi, 'ai'],
   [/^#\/handover\/?$/, viewHandover, 'handover'],
   [/^#\/more\/?$/, viewMore, 'more']
 ];
@@ -750,6 +751,7 @@ function route() {
       window.scrollTo(0, 0);
       $('#side').classList.remove('open');
       try { v161FabSync(); } catch (eF) { }
+      try { v1715AiSync(); } catch (eAi) { }
       return;
     }
   }
@@ -9866,6 +9868,11 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.15', date: '2026-12-10', items: [
+    '🤖 AI 비서(#/ai) — 키 없이 동작하는 내장 데이터 비서 + Gemini 키 등록 시 생성형',
+    '오늘 등원견·투약·특이사항 · 오늘 근무표·칠판 역할 · 미처리 항목 · 연차·근태 사규',
+    '상단 🤖 버튼·사이드바에서 바로 진입, 답변의 #/… 바로가기 버튼',
+    'API 키는 저장 즉시 다음 질문부터 적용(재배포·캐시 대기 없음), 화면엔 마스킹'] },
   { v: '1.7.14', date: '2026-12-10', items: [
     '사내 업무내용 유출 금지 및 비밀유지 서약서 — 최초 로그인 1회 전자서명 게이트',
     '동의 체크 + 캔버스 서명(또는 성명 확인) → 보안서약 기록(서명일시·서약버전·서명데이터)',
@@ -16630,6 +16637,7 @@ var V173_MENU = [
       { nav: 'supplies', href: '#/supplies', label: '소모품 구매' }
     ] },
     { k: 'today/report', label: '소통 · 보고', leaves: [
+      { nav: 'ai', href: '#/ai', label: '🤖 AI 비서' },
       { nav: 'chat', href: '#/chat', label: '💬 채팅 · 알림' },
       { nav: 'handover', href: '#/handover', label: '인수인계' },
       { nav: 'form', href: '#/report-form', label: '업무보고 작성', perm: 'report' },
@@ -16899,3 +16907,318 @@ function v173NavReveal() {
   try { a.scrollIntoView({ block: 'center' }); } catch (e) { }
 }
 /* ===== v1.7.3 END ===== */
+
+/* ============================================================
+ * v1.7.15 — 🤖 인앱 AI 비서 (하이브리드)
+ *  · 엔진: 내장 데이터 비서(키 없이 동작) / Gemini(키 등록 시 자동)
+ *  · 화면: #/ai — 엔진 배지 · 직군별 추천 질문 · 대화 · #/… 바로가기 버튼
+ *  · 진입: 사이드바 [오늘 · 운영 > 소통 · 보고] + 상단 🤖 버튼(모든 화면)
+ * ============================================================ */
+
+var AI = { msgs: null, busy: false, cfg: null, mode: 'auto' };
+
+function v1715AiLsKey() {
+  var uid = (state.user && state.user.staff_id) || 'me';
+  return 'petko_ai_log_v1:' + uid;
+}
+function v1715AiLoad() {
+  if (AI.msgs) return AI.msgs;
+  AI.msgs = [];
+  try {
+    var s = JSON.parse(localStorage.getItem(v1715AiLsKey()) || '[]');
+    if (s && s.length) AI.msgs = s.slice(-40);
+  } catch (e) { AI.msgs = []; }
+  return AI.msgs;
+}
+function v1715AiSave() {
+  try { localStorage.setItem(v1715AiLsKey(), JSON.stringify((AI.msgs || []).slice(-40))); } catch (e) { }
+}
+
+function v1715AiHashLabel(href) {
+  var k = String(href || '').replace(/^#\//, '').replace(/\/+$/, '');
+  var map = {
+    'admit': '등원견 배치', 'board': '타임라인 보드', 'dogs': '아이들 목록', 'cart': '장바구니·결제',
+    'shift': '근무표', 'shift/me': '내 근무', 'leave/new': '연차 신청', 'attendance': '근태',
+    'media/review': '영상 승인함', 'media/board': '4슬롯 상황판', 'report-form': '업무보고',
+    'report-form/status': '제출 현황', 'tasks': '내 업무', 'home': '내 홈', 'exec': '경영총괄',
+    'org': '조직도', 'pickdrop': '배차·라이브맵', 'pickdrop/timetable': '운행 타임테이블',
+    'carenote': '훈련사 케어노트', 'manual': '기능 설명서', 'chat': '채팅·알림', 'eval': '인사평가',
+    'today/checkin': '등원·퇴원 체크', 'bodycheck': '멍바디', 'salon': '펫살롱', 'handover': '인수인계'
+  };
+  return map[k] || k;
+}
+/* 답변에 적힌 #/… 경로도 버튼으로 만든다(서버 links + 본문 추출). */
+function v1715AiExtractLinks(text) {
+  var out = [], seen = {}, m;
+  var re = /#\/[A-Za-z0-9_\/\-\?=&%.]*/g;
+  var s = String(text || '');
+  while ((m = re.exec(s))) {
+    var h = m[0].replace(/[.,)·]+$/, '');
+    if (h.length < 3 || seen[h]) continue;
+    seen[h] = 1;
+    out.push({ href: h, label: v1715AiHashLabel(h) });
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+function v1715AiMergeLinks(a, b) {
+  var out = [], seen = {};
+  (a || []).concat(b || []).forEach(function (l) {
+    var h = String((l && l.href) || '');
+    if (h.indexOf('#/') !== 0 || seen[h]) return;
+    seen[h] = 1;
+    out.push({ href: h, label: (l && l.label) || v1715AiHashLabel(h) });
+  });
+  return out.slice(0, 4);
+}
+
+function v1715AiBubble(m) {
+  if (m.who === 'me') {
+    return '<div class="ai-row me"><div class="ai-b me">' + esc(m.text) + '</div></div>';
+  }
+  if (m.pending) {
+    return '<div class="ai-row"><div class="ai-ava">🤖</div><div class="ai-b">' +
+      '<div class="ai-meta">' + (m.engine === 'gemini' ? 'GEMINI' : '내장 데이터') + '</div>' +
+      '<div class="ai-tx ai-wait">답을 만들고 있어요<span class="ai-dots"><i></i><i></i><i></i></span></div></div></div>';
+  }
+  var links = v1715AiMergeLinks(m.links, v1715AiExtractLinks(m.text));
+  return '<div class="ai-row"><div class="ai-ava">' + (m.engine === 'gemini' ? '✨' : '🤖') + '</div>' +
+    '<div class="ai-b"><div class="ai-meta">' + (m.engine === 'gemini' ? 'GEMINI' : '내장 데이터') +
+    (m.at ? ' · ' + esc(m.at) : '') + '</div>' +
+    '<div class="ai-tx">' + esc(m.text) + '</div>' +
+    (m.warn ? '<div class="ai-warn">' + esc(m.warn) + '</div>' : '') +
+    (links.length ? '<div class="ai-links">' + links.map(function (l) {
+      return '<a class="ai-link" href="' + esc(l.href) + '">' + esc(l.label) + ' →</a>';
+    }).join('') + '</div>' : '') +
+    '</div></div>';
+}
+
+function v1715AiPaint() {
+  var log = $('#aiLog');
+  if (!log) return;
+  var msgs = v1715AiLoad();
+  var h = '<div class="ai-row"><div class="ai-ava">🤖</div><div class="ai-b">' +
+    '<div class="ai-meta">AI 비서</div><div class="ai-tx">안녕하세요, ' +
+    esc((state.user && (state.user.호칭 || state.user.이름)) || '') + '님. 센터 데이터로 바로 답해 드립니다.\n' +
+    '아래 추천 질문을 눌러도 되고, 궁금한 것을 그대로 적어 주세요.</div></div></div>';
+  for (var i = 0; i < msgs.length; i++) h += v1715AiBubble(msgs[i]);
+  log.innerHTML = h;
+  log.scrollTop = log.scrollHeight;
+}
+
+function v1715AiBadgePaint(cfg) {
+  var el = $('#aiEngine');
+  if (!el) return;
+  var on = !!(cfg && cfg.connected);
+  el.className = 'ai-badge' + (on ? ' on' : '');
+  el.innerHTML = '<i></i>' + (on ? 'Gemini AI 연결됨' : '내장 데이터 비서');
+  var sub = $('#aiTopSub');
+  if (sub) sub.textContent = on
+    ? 'Gemini ' + (cfg.model || '') + ' · 시트 실데이터를 함께 보냅니다'
+    : '센터 시트 실데이터로 답합니다 · 키 없이 동작';
+  var btn = $('#aiCfg');
+  if (btn) btn.hidden = !(cfg && cfg.canManage);
+}
+
+function v1715AiChipsHtml(u) {
+  var chips = [
+    { q: '오늘 등원견 특이사항 알려줘', mode: 'auto' },
+    { q: '오늘 내 근무 알려줘', mode: 'auto' },
+    { q: '연차·지각 규정 알려줘', mode: 'auto' }
+  ];
+  var w = (u && u.write) || {};
+  if (w['케어노트']) chips.push({ q: '케어노트 문구 다듬기', mode: 'draft' });
+  if (u && (u.canLead || u.canAdmin || u.canExec)) {
+    chips.push({ q: '미처리 항목 확인', mode: 'auto' });
+    chips.push({ q: '오늘 운영 현황 요약', mode: 'auto' });
+  }
+  if (u && (u.canAdmin || u.canExec)) chips.push({ q: '보호자 응대 초안 써줘', mode: 'reply' });
+  return chips.map(function (c) {
+    return '<button type="button" class="ai-chip" data-q="' + esc(c.q) + '" data-mode="' + esc(c.mode) + '">' + esc(c.q) + '</button>';
+  }).join('');
+}
+
+function v1715AiSend(text, mode) {
+  text = String(text || '').trim();
+  if (!text) return;
+  if (AI.busy) { toast('답변을 준비하고 있어요.'); return; }
+  AI.busy = true;
+  AI.mode = mode || 'auto';
+  var msgs = v1715AiLoad();
+  msgs.push({ who: 'me', text: text, at: nowHM() });
+  var idx = msgs.push({ who: 'ai', pending: true, engine: 'builtin' }) - 1;
+  v1715AiSave();
+  v1715AiPaint();
+  var sendBtn = $('#aiSend');
+  if (sendBtn) sendBtn.disabled = true;
+  api('ai_ask', { prompt: text, mode: AI.mode }).then(function (d) {
+    msgs[idx] = { who: 'ai', text: d.answer || '(빈 답변)', engine: d.engine || 'builtin',
+                  links: d.links || [], warn: d.warn || '', at: nowHM() };
+    if (d.engine === 'gemini' && AI.cfg) { AI.cfg.connected = true; AI.cfg.engine = 'gemini'; }
+  }).catch(function (e) {
+    msgs[idx] = { who: 'ai', text: '답을 가져오지 못했습니다. ' + (e && e.message ? e.message : '') +
+      '\n잠시 뒤 다시 시도해 주세요.', engine: 'builtin', links: [], at: nowHM() };
+  }).then(function () {
+    AI.busy = false;
+    v1715AiSave();
+    v1715AiPaint();
+    var b = $('#aiSend');
+    if (b) b.disabled = false;
+    var inp = $('#aiIn');
+    if (inp) { try { inp.focus(); } catch (e2) { } }
+  });
+}
+
+function v1715AiCfgOpen() {
+  api('ai_config_get').then(function (d) {
+    AI.cfg = d;
+    v1715AiBadgePaint(d);
+    var models = (d.models || ['gemini-2.5-flash']);
+    var m = modal(
+      '<div class="card-t"><span class="dot"></span>Gemini API 키</div>' +
+      '<div class="ai-cfg-st">' + (d.connected
+        ? '<span class="ai-on">연결됨</span> · <code>' + esc(d.masked) + '</code> · ' + esc(d.model) +
+          (d.savedAt ? ' · ' + esc(d.savedAt) : '')
+        : '<span class="ai-off">미등록</span> — 지금은 내장 데이터 비서로 동작합니다.') + '</div>' +
+      '<div class="muted small" style="margin:8px 0 10px;line-height:1.55">' +
+      'Google AI Studio(aistudio.google.com/apikey)에서 발급한 키를 붙여 넣으세요.<br>' +
+      '저장하면 <b>재배포나 캐시 대기 없이 다음 질문부터 바로</b> Gemini가 답합니다. 키는 서버(Apps Script 속성)에만 저장되고 화면에는 마스킹해서 보입니다.</div>' +
+      '<label class="f"><input class="inp" id="aiKeyIn" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false"></label>' +
+      '<label class="f" style="margin-top:8px"><select class="inp" id="aiModelSel">' +
+      models.map(function (x) { return '<option value="' + esc(x) + '"' + (x === d.model ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
+      '</select></label>' +
+      '<div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">' +
+      '<button class="btn primary" id="aiKeySave">저장</button>' +
+      '<button class="btn ghost" id="aiKeyModel">모델만 변경</button>' +
+      '<button class="btn ghost" id="aiKeyDel">키 삭제</button>' +
+      '<button class="btn ghost" id="aiKeyClose">닫기</button></div>', 'ai-modal');
+    function done(dd, msg) {
+      AI.cfg = dd; v1715AiBadgePaint(dd);
+      toast(msg);
+    }
+    $('#aiKeySave').onclick = function () {
+      var key = ($('#aiKeyIn').value || '').trim();
+      if (!key) { toast('API 키를 입력해 주세요.'); return; }
+      var model = $('#aiModelSel').value;
+      api('ai_config_set', { op: 'save', key: key, model: model }).then(function (dd) {
+        done(dd, '저장되었습니다 — 다음 질문부터 Gemini가 답합니다.');
+        closeModal();
+      }).catch(function () { });
+    };
+    $('#aiKeyModel').onclick = function () {
+      api('ai_config_set', { op: 'model', model: $('#aiModelSel').value }).then(function (dd) {
+        done(dd, '모델을 ' + dd.model + ' 로 바꿨습니다.');
+      }).catch(function () { });
+    };
+    $('#aiKeyDel').onclick = function () {
+      if (!window.confirm('저장된 Gemini API 키를 삭제할까요? 삭제하면 내장 데이터 비서로 돌아갑니다.')) return;
+      api('ai_config_set', { op: 'delete' }).then(function (dd) {
+        done(dd, '키를 삭제했습니다 — 내장 데이터 비서로 동작합니다.');
+        closeModal();
+      }).catch(function () { });
+    };
+    $('#aiKeyClose').onclick = function () { closeModal(); };
+  }).catch(function () { });
+}
+
+function viewAi() {
+  var u = state.user || {};
+  var v = $('#view');
+  v.innerHTML =
+    pageHead('🤖 AI 비서', '센터 데이터로 바로 답합니다 — 키 없이 동작 · Gemini 키를 넣으면 생성형',
+      '<button class="btn sm ghost" id="aiNew" title="대화 지우기">↺ 새 대화</button>') +
+    '<div class="card ai-top">' +
+      '<div class="ai-top-l"><span id="aiEngine" class="ai-badge"><i></i>확인 중</span>' +
+      '<span class="ai-top-s" id="aiTopSub">엔진 상태를 확인하고 있어요</span></div>' +
+      '<div class="ai-top-r"><button class="btn sm ghost" id="aiCfg" hidden>⚙ API 키 설정</button></div>' +
+    '</div>' +
+    '<div class="card ai-card">' +
+      '<div class="ai-log" id="aiLog"></div>' +
+      '<div class="ai-chips" id="aiChips">' + v1715AiChipsHtml(u) + '</div>' +
+      '<div class="ai-in-row">' +
+        '<input class="inp ai-in" id="aiIn" placeholder="예) 오늘 등원견 특이사항 알려줘" autocomplete="off" enterkeyhint="send">' +
+        '<button class="btn primary ai-send" id="aiSend">전송</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="muted small ai-foot">답은 오늘 시트 데이터를 그때그때 읽어 만듭니다(응답 캐시 없음). ' +
+    'Gemini 키를 저장하면 다음 질문부터 생성형 답변으로 바뀝니다.</div>';
+
+  v1715AiPaint();
+  v1715AiBadgePaint(AI.cfg);
+  var inp = $('#aiIn'), send = $('#aiSend');
+  if (send) send.onclick = function () {
+    var t = inp ? inp.value : '';
+    if (inp) inp.value = '';
+    v1715AiSend(t, 'auto');
+  };
+  if (inp) {
+    inp.onkeydown = function (e) {
+      if (e && e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        var t = inp.value; inp.value = '';
+        v1715AiSend(t, 'auto');
+      }
+    };
+    try { if (window.innerWidth >= 820) inp.focus(); } catch (e3) { }
+  }
+  $$('#aiChips .ai-chip').forEach(function (b) {
+    b.onclick = function () { v1715AiSend(b.getAttribute('data-q'), b.getAttribute('data-mode') || 'auto'); };
+  });
+  var nb = $('#aiNew');
+  if (nb) nb.onclick = function () {
+    if (!window.confirm('이 기기에 저장된 대화를 지울까요?')) return;
+    AI.msgs = []; v1715AiSave(); v1715AiPaint(); toast('새 대화를 시작합니다.');
+  };
+  var cb = $('#aiCfg');
+  if (cb) cb.onclick = v1715AiCfgOpen;
+  /* 엔진 상태는 화면을 열 때마다 서버(스크립트 속성)에서 새로 읽는다 — 키 등록 즉시 반영. */
+  api('ai_config_get').then(function (d) {
+    AI.cfg = d;
+    v1715AiBadgePaint(d);
+  }).catch(function () {
+    /* 크루 계정은 키 설정을 볼 수 없다 — 내장 엔진으로 표시 */
+    var el = $('#aiEngine');
+    if (el) { el.className = 'ai-badge'; el.innerHTML = '<i></i>내장 데이터 비서'; }
+    var sub = $('#aiTopSub');
+    if (sub) sub.textContent = '센터 시트 실데이터로 답합니다 · 키 없이 동작';
+  });
+}
+
+/* 상단 🤖 버튼 — 로그인한 모든 화면에서 바로 진입 */
+function v1715AiInit() {
+  var right = document.querySelector('.hdr-right');
+  if (right && !document.querySelector('#btnAi')) {
+    var b = document.createElement('button');
+    b.id = 'btnAi'; b.type = 'button'; b.className = 'hdr-ai';
+    b.title = 'AI 비서'; b.setAttribute('aria-label', 'AI 비서');
+    b.innerHTML = '<span>🤖</span>';
+    b.onclick = function () { location.hash = '#/ai'; };
+    var bell = document.querySelector('#btnBell');
+    if (bell && bell.parentNode === right) right.insertBefore(b, bell);
+    else right.insertAdjacentHTML('afterbegin', '<button id="btnAi" type="button" class="hdr-ai" ' +
+      'title="AI 비서" aria-label="AI 비서"><span>🤖</span></button>');
+    var nb = document.querySelector('#btnAi');
+    if (nb) nb.onclick = function () { location.hash = '#/ai'; };
+  }
+  v1715AiSync();
+}
+function v1715AiSync() {
+  var b = document.querySelector('#btnAi');
+  if (!b) return;
+  var h = location.hash || '';
+  var hide = !state.token || h.indexOf('#/login') === 0 || h.indexOf('#/setup') === 0 ||
+    /^#\/(quote|guardian|consent|pay)\//.test(h);
+  b.hidden = !!hide;
+}
+
+/* 스스로 초기화한다(기존 초기화 블록을 건드리지 않아 다른 작업과 병렬로 안전). */
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('DOMContentLoaded', function () {
+    try { v1715AiInit(); } catch (e) { }
+  });
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('hashchange', function () {
+    try { v1715AiSync(); } catch (e) { }
+  });
+}
