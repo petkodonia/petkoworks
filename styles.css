@@ -1844,3 +1844,11 @@ body.nda-lock{overflow:hidden}
   .ai-log{max-height:calc(100vh - 330px);min-height:160px}
   .ai-b{max-width:88%}
 }
+
+/* v1.7.16 — AI 키 진단 안내 */
+.ai-probe{margin-top:10px;font-size:12px;line-height:1.55;border-radius:9px;padding:7px 9px;border:1px solid}
+.ai-badge.warn{background:#FFF8E1;color:#7A5B00;border-color:#FFE9A8}
+.ai-badge.warn i{background:#E8A400}
+.ai-probe.ok{background:#E9F7EF;border-color:#C7E9D5;color:#1B6B3A}
+.ai-probe.bad{background:#FFF8E1;border-color:#FFE9A8;color:#8A6D00}
+.ai-probe[hidden]{display:none!important}

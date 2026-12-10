@@ -9868,6 +9868,10 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.16', date: '2026-12-10', items: [
+    'AI 키 저장 직후 Gemini 호출을 한 번 확인 — 키 오류·외부 요청 권한 미승인을 화면에 바로 표시',
+    'aiAuthCheck() — 편집기에서 한 번 실행해 외부 요청 권한을 승인받는 진단 함수(웹앱 불필요)',
+    '폴백 경고 문구를 사람이 읽는 안내로 교체'] },
   { v: '1.7.15', date: '2026-12-10', items: [
     '🤖 AI 비서(#/ai) — 키 없이 동작하는 내장 데이터 비서 + Gemini 키 등록 시 생성형',
     '오늘 등원견·투약·특이사항 · 오늘 근무표·칠판 역할 · 미처리 항목 · 연차·근태 사규',
@@ -17010,12 +17014,15 @@ function v1715AiBadgePaint(cfg) {
   var el = $('#aiEngine');
   if (!el) return;
   var on = !!(cfg && cfg.connected);
-  el.className = 'ai-badge' + (on ? ' on' : '');
-  el.innerHTML = '<i></i>' + (on ? 'Gemini AI 연결됨' : '내장 데이터 비서');
+  var broken = !!(on && cfg && cfg.probe && cfg.probe.ok === false);
+  el.className = 'ai-badge' + (on && !broken ? ' on' : (broken ? ' warn' : ''));
+  el.innerHTML = '<i></i>' + (broken ? 'Gemini 키 등록 · 호출 권한 필요'
+    : (on ? 'Gemini AI 연결됨' : '내장 데이터 비서'));
   var sub = $('#aiTopSub');
-  if (sub) sub.textContent = on
-    ? 'Gemini ' + (cfg.model || '') + ' · 시트 실데이터를 함께 보냅니다'
-    : '센터 시트 실데이터로 답합니다 · 키 없이 동작';
+  if (sub) sub.textContent = broken
+    ? ((cfg.probe && cfg.probe.text) || 'Gemini 호출이 아직 안 됩니다')
+    : (on ? 'Gemini ' + (cfg.model || '') + ' · 시트 실데이터를 함께 보냅니다'
+          : '센터 시트 실데이터로 답합니다 · 키 없이 동작');
   var btn = $('#aiCfg');
   if (btn) btn.hidden = !(cfg && cfg.canManage);
 }
@@ -17091,10 +17098,20 @@ function v1715AiCfgOpen() {
       '<button class="btn primary" id="aiKeySave">저장</button>' +
       '<button class="btn ghost" id="aiKeyModel">모델만 변경</button>' +
       '<button class="btn ghost" id="aiKeyDel">키 삭제</button>' +
-      '<button class="btn ghost" id="aiKeyClose">닫기</button></div>', 'ai-modal');
+      '<button class="btn ghost" id="aiKeyClose">닫기</button></div>' +
+      '<div class="ai-probe' + (d.probe && d.probe.ok ? ' ok' : ' bad') + '" id="aiCfgProbe"' +
+      (d.probe ? '' : ' hidden') + '>' + esc((d.probe && d.probe.text) || '') + '</div>', 'ai-modal');
     function done(dd, msg) {
       AI.cfg = dd; v1715AiBadgePaint(dd);
       toast(msg);
+      var p = dd && dd.probe;
+      if (p && !p.ok) {
+        var line = document.querySelector('#aiCfgProbe');
+        if (line) { line.hidden = false; line.textContent = p.text || 'Gemini 호출이 아직 안 됩니다.'; line.className = 'ai-probe bad'; }
+      } else if (p && p.ok) {
+        var okLine = document.querySelector('#aiCfgProbe');
+        if (okLine) { okLine.hidden = false; okLine.textContent = 'Gemini 연결 확인됨 — 다음 질문부터 생성형으로 답합니다.'; okLine.className = 'ai-probe ok'; }
+      }
     }
     $('#aiKeySave').onclick = function () {
       var key = ($('#aiKeyIn').value || '').trim();
