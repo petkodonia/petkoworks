@@ -3,35 +3,20 @@
 <title>m390 preview</title>
 <style>
 html,body{margin:0;background:#1b1b1b;font-family:system-ui,sans-serif}
-#stage{display:flex;gap:20px;padding:14px;justify-content:center;align-items:flex-start}
-#f{width:390px;height:844px;border:0;background:#fff;border-radius:8px;overflow:hidden}
-#cap{color:#aaa;font-size:12px;margin-top:6px;text-align:center}
+#stage{display:flex;justify-content:center;padding:0 0 24px}
+#col{width:390px}
+#f{width:390px;border:0;background:#fff;display:block}
+#cap{color:#aaa;font-size:12px;text-align:center;padding:4px}
 </style></head>
 <body>
-<div id="stage"><div><iframe id="f" src="about:blank"></iframe><div id="cap">390 × 844</div></div></div>
+<div id="stage"><div id="col"><iframe id="f" src="about:blank"></iframe><div id="cap">390px</div></div></div>
 <script>
 var qs = new URLSearchParams(location.search);
-var h = qs.get('h') || '/dogs';
-h = h.replace(/^#?\/?/, '');
-var target = qs.get('y') || '';     // 'bottom' 또는 픽셀값
+var h = (qs.get('h') || '/dogs').replace(/^#?\/?/, '');
+var hh = parseInt(qs.get('hh') || '844', 10);
 var f = document.getElementById('f');
+f.style.height = hh + 'px';
+document.getElementById('cap').textContent = '390 × ' + hh;
 f.src = '/#/' + h;
-f.onload = function () {
-  if (!target) return;
-  var tries = 0;
-  var t = setInterval(function () {
-    tries++;
-    try {
-      var w = f.contentWindow, d = w.document;
-      var y = target === 'bottom' ? (d.body.scrollHeight + 4000) : parseInt(target, 10);
-      w.scrollTo(0, y);
-      d.documentElement.scrollTop = y;
-      d.body.scrollTop = y;
-      var sc = d.scrollingElement || d.documentElement;
-      if (sc) sc.scrollTop = y;
-    } catch (e) { }
-    if (tries > 12) clearInterval(t);
-  }, 500);
-};
 </script>
 </body></html>
