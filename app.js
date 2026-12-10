@@ -2751,9 +2751,9 @@ function viewDog(id) {
         '<a class="btn sm ghost" href="#/dogs/' + esc(g.dog_id) + '/edit">투약 정보 입력</a></div>';
     }
 
-    html += '<div class="grid g2">' +
-      '<div class="card"><div class="card-t"><span class="dot"></span>프로필 · 기본정보</div>' +
-      (g.사진URL ? '<div style="width:100%;max-width:220px;aspect-ratio:4/5;border-radius:10px;overflow:hidden;margin-bottom:10px"><img src="' + esc(g.사진URL) + '" alt="' + esc(g.이름) + '" style="width:100%;height:100%;object-fit:cover"></div>' : '') +
+    /* v1.7.7 — 모바일에서 반쪽 폭으로 쪼그라들던 grid g2 를 없애고 프로필은 단독 풀폭 카드로 둔다. */
+    html += '<div class="card dg-profile" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>프로필 · 기본정보</div>' +
+      (g.사진URL ? '<div class="dg-photo"><img src="' + esc(g.사진URL) + '" alt="' + esc(g.이름) + '"></div>' : '') +
       '<div class="kv">' +
       kv('견종', esc(g.견종)) +
       kv('성별/중성화', esc(g.성별) + ' / ' + esc(g.중성화)) +
@@ -2768,13 +2768,6 @@ function viewDog(id) {
       kv('멍바디 요일', esc(g.멍바디요일)) +
       kv('촬영·SNS 동의', esc(g.촬영동의) + ' / ' + esc(g.SNS동의)) +
       kv('등록일', esc(g.등록일)) +
-      '</div></div>' +
-      '<div class="card"><div class="card-t"><span class="dot"></span>월간 멍바디</div>' +
-      (d.bodychecks.length ? '<table><thead><tr><th>날짜</th><th>체중</th><th>체온</th><th>판정</th></tr></thead><tbody>' +
-        d.bodychecks.map(function (b) {
-          return '<tr><td>' + esc(b.날짜.substring(5)) + '</td><td>' + esc(b.체중kg || '-') + '</td><td>' + esc(b.체온) + '</td>' +
-            '<td><span class="chip ' + (b.판정 === '정상' ? 'ok' : b.판정 === '주의' ? 'warn' : 'bad') + '">' + esc(b.판정) + '</span></td></tr>';
-        }).join('') + '</tbody></table>' : '<div class="empty">기록 없음</div>') +
       '</div></div>';
 
     // 담당 선생님 한마디 타임라인 — 보호자에게 보이는 화면과 같다(내부피드백은 오지 않는다).
@@ -2839,6 +2832,16 @@ function viewDog(id) {
       }).join('') : '<div class="empty">메모 없음</div>') + '</div>' +
       '<div class="row" style="margin-top:8px"><input id="noteIn" type="text" placeholder="관찰 메모 추가" style="flex:1">' +
       '<button class="btn sm primary" id="noteGo">추가</button></div></div>';
+
+    /* v1.7.7 — 월간 멍바디는 페이지 최하단(프리노트 아래)에 단독 풀폭 카드로 둔다(지시 #21685). */
+    html += '<div class="card" style="margin-top:12px" id="dgBodyCard"><div class="card-t"><span class="dot"></span>월간 멍바디' +
+      '<span class="muted small">' + ((d.bodychecks || []).length) + '건</span></div>' +
+      ((d.bodychecks || []).length ? '<table><thead><tr><th>날짜</th><th>체중</th><th>체온</th><th>판정</th></tr></thead><tbody>' +
+        d.bodychecks.map(function (b) {
+          return '<tr><td>' + esc(b.날짜.substring(5)) + '</td><td>' + esc(b.체중kg || '-') + '</td><td>' + esc(b.체온) + '</td>' +
+            '<td><span class="chip ' + (b.판정 === '정상' ? 'ok' : b.판정 === '주의' ? 'warn' : 'bad') + '">' + esc(b.판정) + '</span></td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="empty">기록 없음</div>') +
+      '</div>';
     $('#view').innerHTML = html;
     if ($('#dgIssue')) $('#dgIssue').onclick = function () { issueModal(g.dog_id); };
     if ($('#dgGuardian')) $('#dgGuardian').onclick = function () {
@@ -3615,6 +3618,16 @@ function bindOjt(d, week) {
   });
 }
 
+/* v1.7.7 — 인사평가 피평가자에서 경영·본사 6인 제외 (지시 #21559·#21584·#21594)
+ * 서버(isExecOut_)가 이미 빼지만, 캐시된 응답이나 구버전 화면에서도 새지 않도록 한 번 더 거른다. */
+var EVAL_OUT_IDS = ['S001', 'S002', 'S012', 'S016', 'S017', 'S018'];
+var EVAL_OUT_NAMES = ['지은석', '천성욱', '장진희', '김영상', '박종관', '편나영'];
+function evalOut_(x) {
+  if (!x) return false;
+  if (EVAL_OUT_IDS.indexOf(x.staff_id) >= 0) return true;
+  return EVAL_OUT_NAMES.indexOf(x.이름) >= 0;
+}
+
 /* 6-7. 사안평가 (인사 연계) */
 function viewHrcase() {
   var v = $('#view');
@@ -3689,7 +3702,7 @@ function viewHrcase() {
     api('company_evals', {}).then(function (cd) {
       if (!cd) return;
       var hh = '<div class="muted small" style="margin-bottom:6px">기간 ' + esc(cd.기간) + '</div>';
-      (cd.rows || []).forEach(function (r2) {
+      (cd.rows || []).filter(function (r2) { return !evalOut_(r2); }).forEach(function (r2) {
         var at = r2.근태 || {};
         hh += '<div class="list-item" style="display:block"><div class="row"><b>' + esc(r2.이름) + '</b> <span class="muted small">' + esc(r2.직급군) + ' · ' + esc(r2.팀 || r2.파트) + ' · ' + esc(r2.등급) + '</span>' +
           '<span class="chip" style="margin-left:auto">상호 ' + r2.상호50 + ' + 회사 ' + r2.회사50 + ' = ' + r2.총점 + '</span></div>' +
@@ -3724,7 +3737,7 @@ function viewHrcase() {
     // 상호평가 (직급별 항목)
     api('peer_eval', {}).then(function (pd) {
       if (!pd) return;
-      var targets = (pd.staff || []).filter(function (x) { return x.staff_id !== (state.user && state.user.staff_id); });
+      var targets = (pd.staff || []).filter(function (x) { return x.staff_id !== (state.user && state.user.staff_id) && !evalOut_(x); });
       $('#pePeerList').innerHTML = targets.map(function (x) {
         return '<label class="list-item" style="cursor:pointer"><input type="radio" name="peTarget" value="' + esc(x.staff_id) + '" style="width:auto"> ' +
           '<span>' + esc(x.이름) + ' <span class="muted small">' + esc(x.직급군) + ' · ' + esc(x.팀 || x.파트) + '</span></span></label>';
@@ -3757,7 +3770,9 @@ function viewHrcase() {
     api('voc', {}).then(function (vd) {
       if (!vd) return;
       var targets = [];
-      api('peer_eval', {}).then(function (pd) {
+      /* v1.7.7 — peer_eval.staff 는 이제 '평가 대상'이라 임원·경영진이 빠진다.
+       * VOC 담당은 실제로 칭찬·민원을 받은 사람이므로 전체 재직 직원(staffs)에서 고른다. */
+      api('staffs', {}).then(function (pd) {
         targets = (pd && pd.staff) || [];
         $('#vocStaff').innerHTML = '<option value="">담당 선택</option>' + targets.map(function (x) {
           return '<option value="' + esc(x.staff_id) + '">' + esc(x.이름) + ' (' + esc(x.팀 || x.파트) + ')</option>';
@@ -4174,6 +4189,7 @@ function viewEval() {
     var d = res[0], pe = res[1];
     if (!d) return;
     var p = d.기간, open = p.열림, mine = {};
+    d.targets = (d.targets || []).filter(function (t) { return !evalOut_(t); });   // v1.7.7 경영·본사 6인 제외
     ((pe && pe.mine) || []).forEach(function (m) { mine[m.피평가자_id] = m; });
     var dday = '';
     if (p.남은일 !== null && p.남은일 !== undefined) dday = p.남은일 >= 0 ? 'D-' + p.남은일 : 'D+' + Math.abs(p.남은일);

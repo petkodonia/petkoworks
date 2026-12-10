@@ -1256,3 +1256,16 @@ body.cap-live .capv-tip{display:none}
 .g-req{border-color:#F3C6C6;background:#FFF9F9}
 .g-reqform{margin-top:8px;border-top:1px dashed #E5E7EB;padding-top:8px}
 .ad-grp.req{color:#2E7D32}
+
+/* ---------- v1.7.7 개체 카드(#/dog/:id) ---------- */
+/* 프로필 사진: 카드 폭에 맞춰 4:5(모바일은 16:10). 예전 인라인 max-width:220px 을 대체한다. */
+.dg-photo{width:100%;max-width:220px;aspect-ratio:4/5;border-radius:10px;overflow:hidden;margin-bottom:10px;background:#F4EEF0}
+.dg-photo img{width:100%;height:100%;object-fit:cover;display:block}
+/* kv 값이 '2026-12-09' 처럼 하이픈에서 끊기지 않도록 값 칸에 폭을 주고 줄바꿈을 막는다. */
+.dg-profile .kv{grid-template-columns:104px minmax(0,1fr)}
+.dg-profile .kv>div{min-width:0;overflow-wrap:break-word;word-break:keep-all}
+@media(max-width:760px){
+  .dg-photo{max-width:none;aspect-ratio:16/10;margin-bottom:12px}
+  .dg-profile .kv{grid-template-columns:92px minmax(0,1fr);font-size:13.5px}
+  #dgBodyCard table{font-size:13px}
+}
