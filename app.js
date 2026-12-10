@@ -798,7 +798,7 @@ function viewExec() {
   var v = $('#view');
   v.innerHTML = pageHead('경영총괄', dateKo(state.date) + ' · 오늘 매출·운영·결재를 한 화면에',
     dateNav('exDate', state.date) + '<button class="btn sm" id="exReload">새로고침</button>') +
-    '<div id="exQueue"></div><div id="exAtt"></div>' +
+    '<div id="exQueue"></div><div id="exAttBoard"></div><div id="exAtt"></div>' +
     '<div id="exRoot"><div class="empty">불러오는 중…</div></div>' +
     '<div id="exReport"></div><div id="exBrief"></div>';
   bindDateNav('exDate', viewExec);
@@ -807,6 +807,7 @@ function viewExec() {
   swr('exec_home', { date: state.date }, execPaint);
   /* v1.7.0 — 팀장 미처리 · 출퇴근 · 보고 · 대표 보고 일일보고 */
   v170ExecLoad();
+  v161AttBoardExec();
 }
 
 /* ------------------------------ 1. 타임라인 보드 ------------------------------ */
@@ -3617,7 +3618,7 @@ function bindOjt(d, week) {
 /* 6-7. 사안평가 (인사 연계) */
 function viewHrcase() {
   var v = $('#view');
-  if (!(state.user && state.user.canAdmin)) {
+  if (!(state.user && (state.user.canAdmin || state.user.canEval))) {
     v.innerHTML = pageHead('사안평가', '인사평가 연계', '') + '<div class="empty">경영지원·센터장만 열람할 수 있습니다.</div>';
     return;
   }
@@ -3845,7 +3846,7 @@ function viewStaffCard(sid) {
       kv('퇴근', esc((ta.퇴근시각 || '-') + (ta.퇴근상태 ? ' · ' + ta.퇴근상태 : ''))) +
       kv('사유', esc(ta.사유 || '-')) + '</div>' +
       '<div class="dotline"></div><div id="scAtt"><div class="muted small">이번 달 근태 불러오는 중…</div></div>' +
-      '<div class="muted small" style="margin-top:6px">출퇴근은 상단 위젯의 GPS 체크(센터 30m)로 기록됩니다.</div></div>';
+      '<div class="muted small" style="margin-top:6px">출퇴근은 상단 위젯의 GPS 자동 체크(센터 50m)로 기록됩니다.</div></div>';
     h += scoreH;
     /* 학력 · 경력 · 자격증 · 상벌 · 면담 — 인사이력 한 탭에서 구분해 그린다(v1.7.6) */
     h += '<div id="scHr"><div class="muted small">인사이력 불러오는 중…</div></div>';
@@ -3951,12 +3952,12 @@ function attMin(t) { var p = String(t || '').split(':'); return p.length < 2 ? -
 /** 이번 달 근태 rows → 지각·조퇴·무단결석(직접+환산) 집계 */
 function attDiscipline(a) {
   var rows = (a && a.rows) || [];
-  var out = { 지각: 0, 지각30: 0, 조퇴: 0, 무단직접: 0, 무단환산: 0, 무단합계: 0, 조퇴확인: false, 출근일: 0 };
+  var out = { 지각: 0, 지각3: 0, 지각30: 0, 조퇴: 0, 무단직접: 0, 무단환산: 0, 무단합계: 0, 조퇴확인: false, 출근일: 0 };
   var today = todayStr();
   rows.forEach(function (r) {
     var lm = Number(r.지각분) || 0;
     if (r.출근) out.출근일++;
-    if (lm > 0) { out.지각++; if (lm >= 30) out.지각30++; }
+    if (lm > 0) { out.지각++; if (lm >= 30) out.지각30++; else out.지각3++; }
     if (r.퇴근상태 !== undefined || r.종료 !== undefined) out.조퇴확인 = true;
     if (String(r.퇴근상태 || '').indexOf('조퇴') >= 0) out.조퇴++;
     else if (r.퇴근 && r.종료 && attMin(r.퇴근) >= 0 && attMin(r.종료) >= 0 && attMin(r.퇴근) < attMin(r.종료) - 30) out.조퇴++;
@@ -3964,7 +3965,7 @@ function attDiscipline(a) {
     var sched = (!!r.예정 || !!code) && ATT_OFF_CODES.indexOf(code) < 0;
     if (sched && !r.출근 && String(r.날짜 || '') < today) out.무단직접++;
   });
-  out.무단환산 = Math.floor(out.지각 / 3) + out.지각30;
+  out.무단환산 = Math.floor(out.지각3 / 3) + out.지각30;
   out.무단합계 = out.무단직접 + out.무단환산;
   return out;
 }
@@ -4181,7 +4182,7 @@ function viewEval() {
         '<div style="min-width:0"><div class="ev-period">' + esc(p.기간명) + '</div>' +
           '<div class="muted">' + esc(p.시작일 || '시작일 미정') + ' ~ ' + esc(p.종료일 || '종료일 미정') +
           (dday ? ' · ' + esc(dday) : '') + '</div></div>' +
-        '<span class="chip ' + (open ? 'ok' : 'bad') + '" style="margin-left:auto">' + (open ? '평가 진행 중' : '마감') + '</span>' +
+        '<span class="chip ' + (open ? 'ok' : 'bad') + '" style="margin-left:auto">' + (open ? (p.상시오픈 && p.상태 === '닫힘' ? '상시 오픈' : '평가 진행 중') : '마감') + '</span>' +
       '</div>' +
       (open ? '' : '<div class="ev-lock">🔒 ' + esc(p.마감사유 || '평가 기간이 마감되었습니다.') +
         ' 새 제출·수정은 잠기고 <b>결과 열람</b>만 가능합니다.</div>') +
@@ -9011,8 +9012,8 @@ var V161_MANUAL = [
           '#/pickdrop/timetable(운행 타임테이블)에서 회차 시간축(8시픽업~2차하원)을 봅니다.',
           '#/pickdrop/driver(현장 운행 모드)는 큰 버튼으로 완료 사진·다음 목적지·전화까지 한 화면입니다.',
           '#/pickdrop/spacepet(우주펫 위탁 관리)에서 1.5km 초과 위탁 건과 운임을 확인합니다.'] },
-  { id: 'manual-att', title: 'GPS 30m 출퇴근 위젯', icon: '📍', link: '#/attendance',
-    desc: '센터(서울 강남구 언주로 627) 반경 30m 안에서 출근·퇴근을 원터치로 기록합니다. 로그인 상태면 어느 화면에서든 위젯 바가 떠 있습니다.',
+  { id: 'manual-att', title: 'GPS 50m 자동 출퇴근 위젯', icon: '📍', link: '#/attendance',
+    desc: '센터(서울 강남구 언주로 627) 반경 50m 안에서 출근·퇴근을 자동·원터치로 기록합니다(출근 기준 ±30분·퇴근 기준 이후 자동). 로그인 상태면 어느 화면에서든 위젯 바가 떠 있습니다.',
     why: '태블릿을 들고 다니지 않아도 되게, 그리고 대리 출퇴근을 막기 위해 위치를 함께 남깁니다. 반경 밖은 사유를 남기고 팀장에게 알립니다.',
     use: ['상단 위젯 바에서 [출근 체크]를 누릅니다.', '반경 밖이면 사유(외근·픽업 등)를 입력합니다.', '#/attendance에서 오늘 기록과 거리(m)·정상/지각/반경외를 확인합니다.'] },
   { id: 'manual-salon', title: '펫살롱', icon: '✂️', link: '#/salon',
@@ -9656,11 +9657,45 @@ function v161Locate(cb) {
   } catch (e) { once(null); }
 }
 
+/* v1.7.6 — 50m 반경 자동 출근(기준 ±30분)·자동 퇴근(종료 이후)
+ * 위치는 앱이 직접 확인하고, 반경 안일 때만 자동 기록한다(밖이면 수동 버튼). */
+var ATT_AUTO_TRY = {};
+function v161DistM(lat1, lng1, lat2, lng2) {
+  var R = 6371000, rad = Math.PI / 180;
+  var dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function v161AttAuto(d) {
+  if (!d || !d.자동 || !d.자동.가능 || !state.token || ATT.busy) return;
+  var kind = d.자동.구분;
+  var mode = kind === '퇴근' ? 'checkout' : 'checkin';
+  var key = (d.date || '') + ':' + mode;
+  if (ATT_AUTO_TRY[key]) return;
+  var c = d.기준 || {};
+  if (c.lat === undefined || c.lng === undefined) return;
+  ATT_AUTO_TRY[key] = true;
+  var radius = Number(d.반경 || c.반경 || 50);
+  v161Geo().then(function (pos) {
+    var dist = v161DistM(pos.lat, pos.lng, Number(c.lat), Number(c.lng));
+    if (dist > radius) return null;
+    return api('att_check', { mode: mode, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, 자동: 'Y' })
+      .then(function (r) {
+        if (!r || !r.ok) return;
+        toast('자동 ' + kind + ' 완료 · ' + (kind === '출근' ? (d.자동.기준 || '') + ' 기준' : (d.자동.종료 || '') + ' 이후') + ' · ' + dist + 'm');
+        v161AttRefresh();
+        if ((location.hash || '').indexOf('#/attendance') === 0) v161AttendanceView();
+      });
+  }).catch(function () { });
+}
+
 function v161AttBarHtml(d) {
   var phase = d.상태 || '출근 전';
   var cls = phase === '근무중' ? 'working' : (phase === '퇴근' ? 'done' : '');
   var sub = '';
-  if (phase === '출근 전') sub = d.기준 && d.기준.주소 ? '기준 ' + (d.기준.반경 || 30) + 'm' : '';
+  if (phase === '출근 전') sub = d.기준 && d.기준.주소 ? '기준 ' + (d.기준.반경 || 50) + 'm' : '';
   else if (phase === '근무중') sub = '출근 ' + esc(d.출근시각 || '') + (d.운행 && d.운행.운행중 ? ' · 🚗 ' + esc(d.운행.호차) : '');
   else sub = '퇴근 ' + esc(d.퇴근시각 || '') + ' 완료';
   var btn = d.다음 === 'checkout' ? '<button class="btn sm primary" id="attBarBtn">퇴근 체크</button>'
@@ -9707,6 +9742,7 @@ function v161AttRefresh() {
     if (!d) return;
     ATT.state = d;
     bar.innerHTML = v161AttBarHtml(d);
+    v161AttAuto(d);
   }).catch(function () { bar.hidden = true; });
 }
 
@@ -9767,10 +9803,10 @@ function v161AttReasonModal(mode, r) {
 
 function v161AttendanceView() {
   var v = $('#view');
-  v.innerHTML = pageHead('근태', 'GPS 30m 출퇴근 · 정상/지각/반경외 · 오늘과 이번 달',
+  v.innerHTML = pageHead('근태', 'GPS 50m 자동 출퇴근 · 정상/지각/무단결석 · 오늘과 이번 달',
     '<button class="btn sm primary" id="attIn">출근 체크</button><button class="btn sm" id="attOut">퇴근 체크</button>' +
     '<a class="btn sm" href="#/manual#manual-att">사용법</a>') +
-    '<div id="attState" class="empty">위치 확인 중…</div><div id="attToday" class="empty">불러오는 중…</div><div id="attMonth"></div>';
+    '<div id="attBoard"></div><div id="attState" class="empty">위치 확인 중…</div><div id="attToday" class="empty">불러오는 중…</div><div id="attMonth"></div>';
   var bi = document.querySelector('#attIn'); if (bi) bi.onclick = function () { v161AttDo('checkin'); };
   var bo = document.querySelector('#attOut'); if (bo) bo.onclick = function () { v161AttDo('checkout'); };
   v161Locate(function (pos) {
@@ -9782,7 +9818,7 @@ function v161AttendanceView() {
     var dist = d.거리m === null || d.거리m === undefined ? '-' : d.거리m + 'm';
     var inr = d.반경내 === null || d.반경내 === undefined ? '' : (d.반경내 ? '<span class="chip ok">반경 내</span>' : '<span class="chip bad">반경 밖</span>');
     var html = '<div class="card att-card"><div class="grid g4">' +
-      stat('오늘 상태', d.상태) + stat('센터 거리', dist) + stat('허용 반경', (d.반경 || 30) + 'm') + stat('출근 기준', d.기준시각 || '-') +
+      stat('오늘 상태', d.상태) + stat('센터 거리', dist) + stat('허용 반경', (d.반경 || 50) + 'm') + stat('출근 기준', d.기준시각 || '-') +
       '</div><div class="row" style="margin-top:10px">' + inr +
       (d.지각예상 ? '<span class="chip warn">지각 예상</span>' : '') +
       '<span class="muted">' + esc((d.기준 && d.기준.주소) || '') + '</span><span class="spacer"></span>' +
@@ -9799,6 +9835,7 @@ function v161AttendanceView() {
     };
     });
   });
+  v161AttBoardLoad();
   api('att_list', { date: todayStr() }).then(function (d) {
     if (!d) return;
     var box = document.querySelector('#attToday');
@@ -9837,6 +9874,121 @@ function v161AttendanceView() {
     html += '</div>';
     box.innerHTML = html;
   });
+}
+
+
+/* ---------------- 인원 근태 보드 (지은석·박종관·천성욱 전용, 수정·종합은 박종관·지은석) ---------------- */
+function v161AttBoardCard(d) {
+  var s = d.요약 || {};
+  var chip = d.종합 ? '<span class="chip ok mini">종합 완료 ' + esc(d.종합.확정시각 || '') + '</span>'
+    : '<span class="chip mini">종합 전</span>';
+  var h = '<div class="card"><div class="card-t"><span class="dot"></span>인원 근태 보드' +
+    '<span class="muted small">' + esc(d.date || '') + ' · 전체 ' + (s.전체 || 0) + '명 · 특이 ' + (s.특이 || 0) + ' · 정상 ' + (s.정상 || 0) + '</span>' +
+    '<span class="spacer"></span>' + chip +
+    (d.canClose ? '<button class="btn sm primary" id="attDayClose">' + (d.종합 ? '종합 다시 확정' : '일일 근태 종합') + '</button>' : '') +
+    '</div>';
+  /* 1) 특이사항 — 상세 */
+  h += '<div class="muted small" style="margin:8px 0 4px"><b>⚠️ 특이사항 ' + (d.특이 || []).length + '명</b> · 지각 · 30분↑(무단결석 환산) · 미출근 · 반경외 · 조퇴</div>';
+  if ((d.특이 || []).length) {
+    h += '<div style="display:flex;flex-direction:column;gap:6px">' + d.특이.map(function (r) {
+      return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line,#eee);border-radius:10px;padding:8px 10px">' +
+        '<b>' + esc(r.이름) + '</b><span class="muted small">' + esc(r.팀 || '') + '</span>' +
+        '<span class="chip bad mini">' + esc(r.유형) + '</span>' +
+        '<span class="muted small">기준 ' + esc(r.기준 || '-') + ' · 실제 ' + esc(r.출근 || '미출근') + '</span>' +
+        (r.지각분 ? '<span class="chip warn mini">+' + r.지각분 + '분</span>' : '') +
+        (r.사유 ? '<span class="muted small">사유 ' + esc(r.사유) + '</span>' : '') +
+        (d.canEdit ? '<button class="btn sm ghost" style="margin-left:auto" data-attedit="' + esc(r.staff_id) + '">수정</button>' : '') +
+        '</div>';
+    }).join('') + '</div>';
+  } else h += '<div class="muted small">특이사항 없음</div>';
+  /* 2) 정상 출근 — 묶음 */
+  h += '<div class="muted small" style="margin:10px 0 4px"><b>✅ 정상 출근 ' + (d.정상 || []).length + '명</b></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">' +
+    ((d.정상 || []).length ? d.정상.map(function (r) {
+      return '<span class="chip ok mini">' + esc(r.이름) + ' ' + esc(r.출근 || '') + '</span>';
+    }).join('') : '<span class="muted small">없음</span>') + '</div>';
+  /* 3) 출근 전 */
+  if ((d.대기 || []).length) {
+    h += '<div class="muted small" style="margin:10px 0 4px"><b>🕗 출근 전 ' + d.대기.length + '명</b></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px">' + d.대기.map(function (r) {
+        return '<span class="chip mini">' + esc(r.이름) + ' ' + esc(r.기준 || '') + '</span>';
+      }).join('') + '</div>';
+  }
+  /* 4) 휴무·연차 */
+  h += '<div class="muted small" style="margin:10px 0 4px"><b>🌿 휴무·연차 ' + (d.휴무 || []).length + '명</b></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">' +
+    ((d.휴무 || []).length ? d.휴무.map(function (r) {
+      return '<span class="chip mini">' + esc(r.이름) + ' · ' + esc(r.구분 || '휴무') + '</span>';
+    }).join('') : '<span class="muted small">없음</span>') + '</div>';
+  h += '</div>';
+  return h;
+}
+
+function v161AttBoardLoad() {
+  var box = document.querySelector('#attBoard');
+  if (!box) return;
+  if (!state.user || !state.user.canAttBoard) { box.innerHTML = ''; return; }
+  api('att_board', { date: todayStr() }).then(function (d) {
+    if (!d) return;
+    box.innerHTML = v161AttBoardCard(d);
+    var b = document.querySelector('#attDayClose');
+    if (b) b.onclick = function () {
+      if (!confirm('오늘 근태를 종합 확정할까요? 확정자와 시각이 기록됩니다.')) return;
+      api('att_day_close', { date: d.date }).then(function (r) {
+        if (r) { toast('근태 종합 확정 · ' + ((r.종합 && r.종합.확정시각) || '')); v161AttBoardLoad(); }
+      }).catch(function (e) { toast(e.message || '종합하지 못했습니다.'); });
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-attedit]'), function (el) {
+      el.onclick = function () { v161AttEditModal(d, el.getAttribute('data-attedit')); };
+    });
+  }).catch(function () { box.innerHTML = ''; });
+}
+
+function v161AttEditModal(d, staffId) {
+  var all = (d.특이 || []).concat(d.정상 || [], d.대기 || []).concat(d.휴무 || []);
+  var r = all.filter(function (x) { return x.staff_id === staffId; })[0] || { 이름: staffId };
+  modal('<h3>' + esc(r.이름 || '') + ' 근태 수정</h3>' +
+    '<div class="muted small">기준 ' + esc(r.기준 || '-') + ' · ' + esc(r.팀 || '') + '</div>' +
+    '<label class="f"><span class="l">출근 시각</span><input id="aeIn" type="time" value="' + esc(r.출근 || '') + '"></label>' +
+    '<label class="f"><span class="l">퇴근 시각</span><input id="aeOut" type="time" value="' + esc(r.퇴근 || '') + '"></label>' +
+    '<label class="f"><span class="l">출근 상태</span><select id="aeState">' +
+      ['', '정상', '지각', '지각(무단결석)', '반경외'].map(function (x) {
+        return '<option value="' + x + '"' + ((r.상태 || '') === x ? ' selected' : '') + '>' + (x || '자동') + '</option>';
+      }).join('') + '</select></label>' +
+    '<label class="f"><span class="l">사유 메모</span><input id="aeMemo" type="text" value="' + esc(r.사유 || '') + '" placeholder="예: 병원 진료 후 출근"></label>' +
+    '<button class="btn primary block" id="aeGo">저장</button>' +
+    '<button class="btn ghost block" data-close="1" style="margin-top:8px">닫기</button>');
+  var m = document.body.lastElementChild ? document.querySelector('.modal #aeGo') : null;
+  m = document.querySelector('#aeGo');
+  if (m) m.onclick = function () {
+    api('att_edit', { date: d.date, staff_id: staffId,
+      출근시각: document.querySelector('#aeIn').value,
+      퇴근시각: document.querySelector('#aeOut').value,
+      출근상태: document.querySelector('#aeState').value,
+      사유: document.querySelector('#aeMemo').value })
+      .then(function (x) { if (x) { toast('근태를 수정했습니다 · ' + r.이름); closeModal(); v161AttBoardLoad(); } })
+      .catch(function (e) { toast(e.message || '수정하지 못했습니다.'); });
+  };
+  var c = document.querySelector('[data-close]');
+  if (c) c.onclick = closeModal;
+}
+
+/* #/exec 인원 근태 카드(지은석·박종관·천성욱 전용) */
+function v161AttBoardExec() {
+  var box = document.querySelector('#exAttBoard');
+  if (!box) return;
+  if (!state.user || !state.user.canAttBoard) { box.innerHTML = ''; return; }
+  api('att_board', { date: state.date || todayStr() }).then(function (d) {
+    if (!d) return;
+    var s = d.요약 || {};
+    box.innerHTML = '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>인원 근태' +
+      '<span class="muted small">특이 ' + s.특이 + '명 · 정상 ' + s.정상 + '명 · 휴무·연차 ' + s.휴무 + '명</span>' +
+      '<a class="btn sm ghost" style="margin-left:auto" href="#/attendance">근태 보드</a></div>' +
+      ((d.특이 || []).length ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + d.특이.map(function (r) {
+        return '<span class="chip bad mini">' + esc(r.이름) + ' ' + esc(r.유형) + (r.지각분 ? ' +' + r.지각분 + '분' : '') + '</span>';
+      }).join('') + '</div>' : '<div class="muted small">특이사항 없음</div>') +
+      '<div class="muted small" style="margin-top:6px">' + (d.종합 ? '일일 종합 완료 · ' + esc(d.종합.확정시각 || '') : '일일 종합 전') + '</div></div>';
+  }).catch(function () { box.innerHTML = ''; });
 }
 
 function attChip(s) {
