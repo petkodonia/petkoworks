@@ -9121,6 +9121,12 @@ var V161_MANUAL = [
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.7.12', date: '2026-12-10', items: [
+    '보호자용 펫코노트 파스텔 톤 — 크루·경영 화면(#C80808)과 완전 분리',
+    '오늘 알림장 한 화면: 우리 아이 상태 · 오늘의 4슬롯 · 선생님 케어노트',
+    '오늘의 등·하원 배차·인증샷 타임라인(20초 자동 갱신)',
+    '내일 등원 원터치 요청 · 시간·픽드랍 지정 · 이용권 잔여/유효기간',
+    '이번 달 멍바디 요약(체중·체온·판정) · 센터 안내(02-512-2575)'] },
   { v: '1.7.3', date: '2026-12-10', items: [
     '사이드바 대분류 · 중분류 · 소분류 3단 메뉴 — 대 5 · 중 14 · 소 50',
     '지금 보는 페이지의 대분류·중분류만 자동으로 펼침 · 펼침 상태 기억(localStorage)',
@@ -9247,58 +9253,462 @@ window.addEventListener('hashchange', function () {
 
 var GNOTE = { tok: '', timer: null, lastTs: '', data: null, weather: null };
 
+/* ============================================================
+ * v1.7.12 — 펫코노트(보호자) 파스텔 톤 · 펫코 버전
+ *   크루용 펫코웍스·경영용 펫코포탈(#C80808)은 그대로 두고,
+ *   보호자 화면(body[data-app="guardian"])에서만 파스텔 테마를 쓴다.
+ *   구성: 히어로 → 오늘의 케어(4슬롯) → 선생님 케어노트 → 오늘의 등·하원
+ *         → 내일 등원·이용권 → 이번 달 멍바디 → 이용권·쿠폰 → 결제 → 센터 안내
+ * ============================================================ */
+
+var PN = { sel: '', gal: [], lbtarget: 0 };
+
+function pnCompany(d) {
+  var c = (d && d.회사) || {};
+  return { 이름: txtOr(c.이름, '펫코도니아 토탈케어센터'), 전화: txtOr(c.전화, '02-512-2575'), 계좌: c.계좌 || '' };
+}
+function txtOr(v, dflt) { return (v === null || v === undefined || String(v).trim() === '') ? dflt : String(v); }
+function pnDogOf(d, id) {
+  var list = (d && d.개체) || [];
+  for (var i = 0; i < list.length; i++) if (list[i].dog_id === id) return list[i];
+  return list.length ? list[0] : null;
+}
+function pnTodayOf(dog) { return (dog && dog['오늘']) || {}; }
+function pnMmdd(s) { return s ? String(s).substring(5, 7) + '/' + String(s).substring(8, 10) : ''; }
+function pnTel(t) { return String(t || '').replace(/[^0-9]/g, ''); }
+
+/* ---------- 상단 · 껍데기 ---------- */
+
+function pnShellHtml(d) {
+  var co = pnCompany(d), own = (d && d.보호자) || {};
+  return '<div class="pn-wrap">' +
+    '<div class="pn-top">' +
+      '<div class="pn-brand">PETKO<span>NOTE</span></div>' +
+      '<div class="pn-hello"><b>' + esc(txtOr(own.이름, '보호자')) + '</b> 보호자님, 안녕하세요' +
+        '<div class="pn-hello-s">' + esc(co.이름) + ' · 보호자 알림장</div></div>' +
+      '<div class="pn-top-act">' +
+        '<button class="pn-icon" id="gGuide" title="이용 가이드">📘</button>' +
+        '<button class="pn-icon" id="gInstall" title="홈 화면에 추가">📱</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="gn-tabs pn-tabs" id="gnTabs">' +
+      '<button class="on" data-gtab="note">오늘 알림장</button>' +
+      '<button data-gtab="store">스토어</button>' +
+      '<button data-gtab="chat">상담</button>' +
+    '</div>' +
+    '<div id="gTabNote">' + pnNoteHtml(d) + '</div>' +
+    '<div id="gTabStore" hidden>' +
+      '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🛍</span>오늘 우리 아이 맞춤 추천' +
+        '<span class="pn-h-sub" id="gWxText"></span></div>' +
+        '<div id="gPbList" class="pn-muted">날씨와 아이 상태를 확인하는 중…</div></section>' +
+      '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🏷</span>스토어' +
+        '<span class="pn-h-sub" id="gStoreCount"></span></div>' +
+        '<div class="pn-row pn-cats" id="gStoreCats"></div>' +
+        '<div id="gStoreList" class="gstore-list"><div class="pn-muted">상품을 불러오는 중…</div></div></section>' +
+    '</div>' +
+    '<div id="gChatBox" hidden>' +
+      '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">💬</span>선생님과 상담' +
+        '<span class="pn-h-sub" id="gChatState">연결 중…</span></div>' +
+        '<div class="chat-msgs gchat" id="gChatMsgs"></div>' +
+        '<div class="chat-in"><textarea id="gChatBody" rows="2" placeholder="궁금한 점을 남겨 주세요"></textarea>' +
+        '<button class="pn-btn primary" id="gChatSend">보내기</button></div></section>' +
+    '</div>' +
+    pnFooterHtml(d) +
+  '</div>';
+}
+
+function pnFooterHtml(d) {
+  var co = pnCompany(d);
+  return '<footer class="pn-foot">' +
+    '<div class="pn-foot-t">' + esc(co.이름) + '</div>' +
+    '<a class="pn-call" href="tel:' + esc(pnTel(co.전화)) + '">📞 ' + esc(co.전화) + '</a>' +
+    '<div class="pn-foot-n">보호자 화면에는 이용 정보와 승인된 알림장만 보여 드립니다.</div>' +
+    '<div class="pn-foot-v">PETKO NOTE · v' + esc(v161Version()) + '</div>' +
+  '</footer>';
+}
+
+/* ---------- 알림장 본문 ---------- */
+
+function pnNoteHtml(d) {
+  if (!d || !d.개체 || !d.개체.length) {
+    return '<section class="pn-card pn-emptybig"><div class="pn-e-i">🐾</div>' +
+      '<div><b>등록된 아이 정보가 없습니다.</b></div>' +
+      '<div class="pn-muted">센터에 문의해 주시면 바로 연결해 드릴게요.</div>' +
+      '<a class="pn-btn" href="tel:025122575">📞 02-512-2575</a></section>';
+  }
+  var dog = pnDogOf(d, PN.sel);
+  PN.sel = dog.dog_id;
+  var h = '';
+  if (d.개체.length > 1) {
+    h += '<div class="pn-dogs">' + d.개체.map(function (x) {
+      return '<button class="pn-dog' + (x.dog_id === dog.dog_id ? ' on' : '') + '" data-pndog="' + esc(x.dog_id) + '">' +
+        '<span class="pn-dog-a">' + (x.사진URL ? '<img src="' + esc(x.사진URL) + '" alt="">' : esc(initial(x.이름))) + '</span>' +
+        esc(x.이름) + '</button>';
+    }).join('') + '</div>';
+  }
+  if (d.미결제합계 && d.미결제합계.금액 > 0) {
+    h += '<div class="pn-soft warn">미결제 ' + d.미결제합계.건수 + '건 · ' + money(d.미결제합계.금액) + '원' +
+      '<span class="pn-muted"> · 결제 전 항목은 계속 유지돼요</span></div>';
+  }
+  h += pnHeroHtml(dog);
+  h += pnCareHtml(dog);
+  h += pnNoteCardsHtml(dog);
+  h += pnTrackCardHtml(dog);
+  h += pnNextCard(dog);
+  h += pnBodyCard(dog);
+  h += pnGroomHtml(dog);
+  h += '<section class="pn-card" id="gBenefit"><div class="pn-h"><span class="pn-h-i">🎟</span>이용권 · 쿠폰' +
+    '<span class="pn-h-sub" id="gBenefitSum"></span></div>' +
+    '<div id="gBenefitBody" class="pn-muted">불러오는 중…</div></section>';
+  h += '<section class="pn-card" id="gPays"><div class="pn-h"><span class="pn-h-i">🧾</span>결제 내역' +
+    '<span class="pn-h-sub" id="gPaysSum"></span></div>' +
+    '<div id="gPaysBody" class="pn-muted">불러오는 중…</div></section>';
+  return h;
+}
+
+/* 히어로 — 우리 아이 사진 · 이름 · 오늘 상태 · 한 줄 인사 */
+function pnHeroHtml(dog) {
+  var t = pnTodayOf(dog), n = dog.이름;
+  var st = pnStatusOf(dog);
+  return '<section class="pn-hero">' +
+    '<div class="pn-pic">' + (dog.사진URL ? '<img src="' + esc(dog.사진URL) + '" alt="' + esc(n) + '">' : '') +
+      '<span class="pn-ini">' + esc(initial(n)) + '</span></div>' +
+    '<div class="pn-hero-main">' +
+      '<div class="pn-name">' + esc(n) + '</div>' +
+      '<div class="pn-breed">' + esc(txtOr(dog.견종, '견종 미등록')) + (dog.체중구간 ? ' · ' + esc(dog.체중구간) + 'kg' : '') + '</div>' +
+      '<div class="pn-badge ' + st.tone + '">' + esc(st.text) + '</div>' +
+      (dog.현이용서비스 && dog.현이용서비스.length
+        ? '<div class="pn-svc">' + dog.현이용서비스.map(function (s) { return '<span class="pn-chip">' + esc(s) + '</span>'; }).join('') + '</div>'
+        : '') +
+    '</div>' +
+    '<div class="pn-greet">' + esc(pnGreeting(dog)) + '</div>' +
+  '</section>';
+}
+
+function pnStatusOf(dog) {
+  var t = pnTodayOf(dog), n = dog['내일등원'] || {};
+  if (t.단계 === 'here') return { tone: 'here', text: '오늘 등원 중' + (t.입실 ? ' · ' + t.입실 : '') };
+  if (t.단계 === 'home') return { tone: 'home', text: '귀가 완료' + (t.퇴원 ? ' · ' + t.퇴원 : '') };
+  if (t.단계 === 'absent') return { tone: 'rest', text: '오늘 결석' };
+  if (t.단계 === 'plan') return { tone: 'plan', text: '오늘 등원 예정' + (t.예정등원 ? ' · ' + t.예정등원 : '') };
+  if (n['상태'] === '요청') return { tone: 'plan', text: '내일 등원 요청 접수' };
+  if (n['상태'] === '예정') return { tone: 'plan', text: '내일 등원 예정' };
+  if (n['상태'] === '결석') return { tone: 'rest', text: '내일 결석 요청됨' };
+  return { tone: 'none', text: '오늘 등원 기록 없음' };
+}
+
+function pnGreeting(dog) {
+  var t = pnTodayOf(dog), n = dog.이름;
+  if (t.단계 === 'here') return '오늘 ' + n + ', 센터에서 즐겁게 지내고 있어요.';
+  if (t.단계 === 'home') return '오늘 하루도 무사히 잘 보냈어요. 내일 또 만나요!';
+  if (t.단계 === 'plan') return '오늘 ' + n + ' 등원 예정이에요. 기다리고 있을게요.';
+  if (t.단계 === 'absent') return '오늘은 푹 쉬어가는 날이에요.';
+  return n + '의 오늘 소식이 아직 없어요. 곧 전해 드릴게요.';
+}
+
+/* 오늘의 케어 — 4슬롯 사진·영상 */
+function pnCareHtml(dog) {
+  var list = dog.오늘케어 || [];
+  var h = '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🎬</span>오늘의 케어' +
+    '<span class="pn-h-sub">' + (list.length ? list.length + '컷' : '') + '</span></div>';
+  if (!list.length) {
+    h += '<div class="pn-soft">오늘 사진·영상은 아직 올라오지 않았어요. 촬영되면 이 자리에서 바로 보실 수 있어요.</div>';
+  } else {
+    h += '<div class="pn-gal">' + list.map(function (c, i) {
+      var inner = (c.유형 === 'photo')
+        ? '<img src="' + esc(c.URL) + '" alt="' + esc(c.slotLabel) + '" loading="lazy">'
+        : '<video src="' + esc(c.URL) + '" muted playsinline preload="metadata"></video><span class="pn-play">▶</span>';
+      return '<button class="pn-tile" data-pngal="' + i + '">' + inner +
+        '<span class="pn-tile-lb">' + esc(c.slotLabel) + '</span></button>';
+    }).join('') + '</div>';
+    if (list.some(function (c) { return c.코멘트; })) {
+      h += '<div class="pn-caps">' + list.filter(function (c) { return c.코멘트; }).map(function (c) {
+        return '<div class="pn-cap"><b>' + esc(c.slotLabel) + '</b>' + esc(c.코멘트) +
+          (c.선생님 ? '<span class="pn-who">' + esc(c.선생님) + ' 선생님</span>' : '') + '</div>';
+      }).join('') + '</div>';
+    }
+  }
+  return h + '</section>';
+}
+
+/* 선생님 케어노트 — 보호자 공개분만 */
+function pnNoteCardsHtml(dog) {
+  var list = dog.훈련사케어노트 || [];
+  if (!list.length) return '';
+  return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">✉️</span>선생님의 케어노트' +
+    '<span class="pn-h-sub">' + list.length + '통</span></div>' +
+    list.map(function (c) {
+      var items = c.항목 || {};
+      var chips = Object.keys(items).filter(function (k) { return items[k]; }).map(function (k) {
+        return '<span class="pn-chip sage">' + esc(k) + ' · ' + esc(items[k]) + '</span>';
+      }).join('');
+      return '<div class="pn-letter">' +
+        '<div class="pn-letter-h"><b>' + esc(txtOr(c.작성, '선생님')) + '</b>' +
+        '<span class="pn-muted">' + esc(pnMmdd(c.날짜)) + ' (' + esc(weekdayKo(c.날짜)) + ')</span></div>' +
+        (c.메모 ? '<div class="pn-letter-b">' + esc(c.메모) + '</div>' : '') +
+        (chips ? '<div class="pn-chips">' + chips + '</div>' : '') + '</div>';
+    }).join('') + '</section>';
+}
+
+/* 오늘의 등·하원 (픽드랍 배차 + 인증샷) */
+function pnTrackCardHtml(dog) {
+  return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🚐</span>오늘의 등·하원' +
+    '<span class="pn-h-sub">20초마다 자동 확인</span></div>' +
+    '<div id="pnTrack" class="pn-tl"><div class="pn-muted">배차 정보를 확인하는 중…</div></div>' +
+    '<div id="gProof" class="pn-proofs"></div></section>';
+}
+
+function pnPaintTrack() {
+  var box = document.querySelector('#pnTrack');
+  if (!box) return;
+  var d = GNOTE.data, dog = pnDogOf(d, PN.sel);
+  if (!dog) { box.innerHTML = ''; return; }
+  var t = pnTodayOf(dog);
+  var banners = ((GNOTE.track && GNOTE.track.banners) || []).filter(function (b) { return b.dog_id === dog.dog_id; });
+  var rows = [];
+  /* 배차가 없으면 직접 등·하원 시각만 보여 준다(중복 표시 방지). */
+  if (!banners.length) {
+    if (t.입실) rows.push({ 유형: '등원', sub: '직접 등원 · ' + t.입실, done: true });
+    if (t.퇴원) rows.push({ 유형: '하원', sub: '직접 하원 · ' + t.퇴원, done: true });
+  }
+  banners.forEach(function (b) {
+    var done = b['상태'] === '완료';
+    var move = !done && String(b.텍스트 || '').indexOf('이동 중') >= 0;
+    var sub = [];
+    if (b.회차) sub.push(b.회차);
+    if (b.호차) sub.push(b.호차);
+    if (done) { if (b.완료시각) sub.push(String(b.완료시각).substring(11, 16) || b.완료시각); }
+    else if (b.ETA) sub.push('도착 예상 ' + String(b.ETA).substring(11, 16));
+    if (!done && b.남은분) sub.push('약 ' + b.남은분 + '분');
+    rows.push({ 유형: b.유형 === '드랍' ? '하원' : '등원', sub: sub.join(' · '), done: done, move: move, url: b.인증URL });
+  });
+  if (!rows.length) {
+    box.innerHTML = '<div class="pn-soft">오늘은 등·하원 이용 기록이 아직 없어요.</div>';
+  } else {
+    box.innerHTML = rows.map(function (r) {
+      return '<div class="pn-tl-row' + (r.done ? ' done' : '') + '">' +
+        '<span class="pn-tl-dot' + (r.done ? ' on' : (r.move ? ' mv' : '')) + '"></span>' +
+        '<div class="pn-tl-main"><div class="pn-tl-t">' + esc(r.유형) +
+          '<span class="pn-chip ' + (r.done ? 'sage' : (r.move ? 'coral' : '')) + '">' + (r.done ? '완료' : (r.move ? '이동 중' : '배차')) + '</span></div>' +
+          '<div class="pn-tl-s">' + esc(r.sub) + '</div></div>' +
+        (r.url ? '<button class="pn-thumb" data-pnshot="' + esc(r.url) + '"><img src="' + esc(r.url) + '" alt="" loading="lazy"></button>' : '') +
+      '</div>';
+    }).join('');
+  }
+  /* 픽업·드랍 인증샷 — 최근 것만 (id=gProof 는 구버전 카드가 덧붙이지 않게 하는 자리표시) */
+  var proofs = (dog.인증샷 || []).slice(0, 4);
+  var pb = document.querySelector('#gProof');
+  if (pb) {
+    pb.innerHTML = proofs.length
+      ? '<div class="pn-muted pn-proofs-lb">안심 인증샷</div><div class="pn-proofs-row">' + proofs.map(function (p) {
+          return '<button class="pn-thumb" data-pnshot="' + esc(p.URL) + '"><img src="' + esc(p.URL) + '" alt="' + esc(p.유형) + '" loading="lazy">' +
+            '<span class="pn-thumb-lb">' + esc(p.유형 || '') + '</span></button>';
+        }).join('') + '</div>'
+      : '';
+  }
+}
+
+/* 내일 등원 요청 + 이용권 */
+function pnNextCard(dog) {
+  var n = dog['내일등원'] || {};
+  if (!n['날짜']) return '';
+  var st = n['상태'] || '없음';
+  var vb = dog['등원바우처'] || {}, vlist = vb['유효'] || [];
+  var auto = !!n['자동'];
+  var blocked = !auto && !vlist.length && st === '없음';
+  var tone = st === '요청' ? 'sage' : st === '결석' ? 'rest' : st === '예정' ? 'plan' : '';
+  var label = st === '요청' ? '요청 접수' : st === '결석' ? '결석 요청됨'
+    : st === '예정' ? (auto ? '등원 예정 · 자동' : '등원 예정') : '아직 신청 전';
+  var id = dog.dog_id;
+  var h = '<section class="pn-card pn-next"><div class="pn-h"><span class="pn-h-i">📅</span>내일 등원' +
+    '<span class="pn-h-sub">' + esc(pnMmdd(n['날짜'])) + ' (' + esc(weekdayKo(n['날짜'])) + ')</span>' +
+    '<span class="pn-badge sm ' + tone + '">' + esc(label) + '</span></div>';
+  var body = '';
+  if (st === '요청') body = '내일 등원을 요청했어요. 선생님이 확인하면 바로 알려드릴게요.';
+  else if (st === '결석') body = '내일은 결석으로 접수돼 있어요. 등원으로 다시 요청할 수 있어요.';
+  else if (st === '예정') body = auto ? '평일 매일등원으로 자동 배정되어 있어요. 필요하면 변경·결석을 요청하세요.' : '내일 등원이 예정되어 있어요.';
+  else if (blocked) body = '이용권 잔여가 없어 지금은 바로 신청할 수 없어요. 선생님께 문의해 주세요.';
+  else body = '버튼 한 번으로 내일 등원을 요청할 수 있어요.';
+  h += '<div class="pn-next-b">' + esc(body) + '</div>';
+
+  if (vlist.length) {
+    h += '<div class="pn-chips">' + vlist.slice(0, 3).map(function (v) {
+      return '<span class="pn-chip sage">' + esc(txtOr(v['서비스'], '이용권')) + ' ' + esc(v['잔여']) + '회' +
+        (v['만료일'] ? ' · ' + esc(String(v['만료일']).substring(2, 10)) + '까지' : '') + '</span>';
+    }).join('') + '</div>';
+  } else if (auto) {
+    h += '<div class="pn-chips"><span class="pn-chip">평일 매일등원 · 이용권 확인 없이 자동 배정</span></div>';
+  }
+
+  h += '<div class="pn-row pn-next-act">';
+  if (blocked) {
+    h += '<button class="pn-btn primary" data-pnchat="1">선생님께 문의하기</button>';
+  } else if (st === '없음' || st === '결석') {
+    h += '<button class="pn-btn primary" data-gsend="' + esc(id) + '">내일 등원 요청하기</button>' +
+      '<button class="pn-btn ghost" data-greq="' + esc(id) + '">시간·픽드랍 지정</button>';
+  } else {
+    h += '<button class="pn-btn" data-greq="' + esc(id) + '">변경 · 결석 요청</button>';
+  }
+  h += '</div>';
+  h += '<div class="pn-reqform" id="greqf_' + esc(id) + '" hidden>' +
+    '<div class="pn-grid2">' +
+      '<label class="pn-f"><span>등원</span><select data-gpick>' + optHtml(['직접 등원', '픽업 요청'], '직접 등원') + '</select></label>' +
+      '<label class="pn-f"><span>픽업 회차</span><select data-gpickr>' + optHtml(G_PICK_ROUNDS, '1차 09:00') + '</select></label>' +
+      '<label class="pn-f"><span>하원</span><select data-gdrop>' + optHtml(['직접 하원', '드랍 요청'], '직접 하원') + '</select></label>' +
+      '<label class="pn-f"><span>드랍 회차</span><select data-gdropr>' + optHtml(G_DROP_ROUNDS, '1차 18:00') + '</select></label>' +
+    '</div>' +
+    '<label class="pn-f"><span>전달 메모</span><input type="text" data-gmemo placeholder="예: 내일은 조금 늦게 도착해요"></label>' +
+    '<div class="pn-row"><button class="pn-btn primary" data-gsend="' + esc(id) + '">요청 보내기</button>' +
+      '<button class="pn-btn ghost" data-gabs="' + esc(id) + '">내일 결석 요청</button></div>' +
+  '</div>';
+  return h + '</section>';
+}
+
+/* 이번 달 멍바디 요약 */
+function pnBodyCard(dog) {
+  var b = dog['멍바디'] || {};
+  var list = b['기록'] || [];
+  if (!list.length) return '';
+  var last = b['최근'] || list[0] || {};
+  var h = '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🐾</span>이번 달 멍바디' +
+    '<span class="pn-h-sub">' + esc(String(b['월'] || '').substring(5)) + '월 · ' + (b['건수'] || list.length) + '회</span></div>';
+  h += '<div class="pn-body-top">' +
+    (last['체중'] !== null && last['체중'] !== undefined ? '<div class="pn-big"><b>' + esc(last['체중']) + '</b><span>kg</span><i>체중</i></div>' : '') +
+    (last['체온'] ? '<div class="pn-big"><b>' + esc(last['체온']) + '</b><span>℃</span><i>체온</i></div>' : '') +
+    (last['판정'] ? '<div class="pn-big"><b class="pn-verdict ' + (String(last['판정']).indexOf('정상') >= 0 ? 'ok' : 'warn') + '">' + esc(last['판정']) + '</b><i>판정</i></div>' : '') +
+  '</div>';
+  h += '<div class="pn-body-list">' + list.map(function (r) {
+    return '<div class="pn-body-row"><span class="pn-muted">' + esc(pnMmdd(r['날짜'])) + '</span>' +
+      '<span>' + (r['체중'] !== null && r['체중'] !== undefined ? esc(r['체중']) + 'kg' : '') +
+      (r['체온'] ? ' · ' + esc(r['체온']) + '℃' : '') + '</span>' +
+      (r['판정'] ? '<span class="pn-chip ' + (String(r['판정']).indexOf('정상') >= 0 ? 'sage' : '') + '">' + esc(r['판정']) + '</span>' : '') +
+    '</div>';
+  }).join('') + '</div>';
+  h += '<div class="pn-muted pn-note">체중·체온은 센터에서 같은 기준으로 매주 기록해요.</div>';
+  return h + '</section>';
+}
+
+/* 미용 알림장 */
+function pnGroomHtml(dog) {
+  var next = dog.다음미용예약, recs = dog.미용기록 || [];
+  if (!next && !recs.length) return '';
+  var h = '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">✂️</span>펫살롱' +
+    (next ? '<span class="pn-h-sub">다음 ' + esc(pnMmdd(next.날짜)) + ' ' + esc(next.시작 || '') + '</span>' : '') + '</div>';
+  if (next) {
+    h += '<div class="pn-soft">' + esc(next.메뉴 || '미용') + (next.미용사 ? ' · ' + esc(next.미용사) : '') +
+      (next.예약금 ? ' · 예약금 ' + money(next.예약금) + '원' : '') + '</div>';
+  }
+  if (recs.length) {
+    h += '<details class="pn-acc"><summary>지난 미용 기록 ' + recs.length + '건</summary>' + recs.map(function (r) {
+      return '<div class="pn-groom"><div class="pn-groom-t">' + esc(pnMmdd(r.날짜)) + ' · ' + esc(r.메뉴) + '</div>' +
+        (r.beforeURL || r.afterURL ? '<div class="pn-ba">' +
+          (r.beforeURL ? '<figure><img src="' + esc(r.beforeURL) + '" alt="before" loading="lazy"><figcaption>Before</figcaption></figure>' : '') +
+          (r.afterURL ? '<figure><img src="' + esc(r.afterURL) + '" alt="after" loading="lazy"><figcaption>After</figcaption></figure>' : '') +
+        '</div>' : '') +
+        (r.코멘트 ? '<div class="pn-letter-b">' + esc(r.코멘트) + '</div>' : '') + '</div>';
+    }).join('') + '</details>';
+  }
+  return h + '</section>';
+}
+
+/* ---------- 바인딩 ---------- */
+
+function pnBindNote() {
+  var box = document.querySelector('#gTabNote');
+  if (!box || box.__pnBound) { pnPaintTrack(); return; }
+  box.__pnBound = true;
+  box.addEventListener('click', function (e) {
+    var dg = e.target.closest('[data-pndog]');
+    if (dg) {
+      PN.sel = dg.getAttribute('data-pndog');
+      box.innerHTML = pnNoteHtml(GNOTE.data);
+      pnPaintTrack();
+      if (typeof v161GuardianBenefits === 'function') v161GuardianBenefits();
+      if (typeof v161GuardianPays === 'function') v161GuardianPays();
+      window.scrollTo(0, 0);
+      return;
+    }
+    var gal = e.target.closest('[data-pngal]');
+    if (gal) {
+      var dog = pnDogOf(GNOTE.data, PN.sel);
+      pnLightbox(galItems(dog), +gal.getAttribute('data-pngal'));
+      return;
+    }
+    var shot = e.target.closest('[data-pnshot]');
+    if (shot) { pnLightbox([{ 유형: 'photo', URL: shot.getAttribute('data-pnshot'), label: '인증샷' }], 0); return; }
+    var ch = e.target.closest('[data-pnchat]');
+    if (ch) { v161GuardianTab('chat'); return; }
+  });
+  pnPaintTrack();
+}
+
+function galItems(dog) {
+  return ((dog && dog.오늘케어) || []).map(function (c) {
+    return { 유형: c.유형, URL: c.URL, label: c.slotLabel, 코멘트: c.코멘트, 선생님: c.선생님 };
+  });
+}
+
+function pnLightbox(items, idx) {
+  if (!items || !items.length) return;
+  var it = items[((idx % items.length) + items.length) % items.length];
+  var media = (it.유형 === 'photo')
+    ? '<img class="pn-lb-img" src="' + esc(it.URL) + '" alt="">'
+    : '<video class="pn-lb-img" src="' + esc(it.URL) + '" controls playsinline autoplay></video>';
+  var nav = items.length > 1 ? '<button class="pn-btn ghost" data-pnlb="' + (idx - 1) + '">◀</button>' +
+    '<span class="pn-muted">' + (idx + 1) + ' / ' + items.length + '</span>' +
+    '<button class="pn-btn ghost" data-pnlb="' + (idx + 1) + '">▶</button>' : '';
+  var html = '<div class="pn-lb">' + media +
+    '<div class="pn-lb-cap"><b>' + esc(it.label || '') + '</b>' + (it.코멘트 ? '<div>' + esc(it.코멘트) + '</div>' : '') +
+    (it.선생님 ? '<span class="pn-who">' + esc(it.선생님) + ' 선생님</span>' : '') + '</div>' +
+    '<div class="pn-lb-act">' + nav + '<button class="pn-btn" id="pnLbX">닫기</button></div></div>';
+  modal(html, 'pn-lb-modal');
+  var x = document.querySelector('#pnLbX'); if (x) x.onclick = closeModal;
+  var bs = document.querySelectorAll('[data-pnlb]');
+  for (var i = 0; i < bs.length; i++) {
+    bs[i].onclick = function () { pnLightbox(items, +this.getAttribute('data-pnlb')); };
+  }
+}
+
+/* ---------- 픽드랍 실시간(20초) ---------- */
+function pnTrackLoop() {
+  pnTrack();
+  if (GTRACK.timer) clearInterval(GTRACK.timer);
+  GTRACK.timer = setInterval(function () {
+    if ((location.hash || '').indexOf('#/guardian') !== 0) { clearInterval(GTRACK.timer); GTRACK.timer = null; return; }
+    pnTrack();
+  }, 20000);
+}
+function pnTrack() {
+  api('gtrack', { g: GNOTE.tok }).then(function (d) {
+    GNOTE.track = d || { banners: [] };
+    pnPaintTrack();
+  }).catch(function () { pnPaintTrack(); });
+}
+
+/* ---------- 화면 진입 ---------- */
 function v161GuardianView(tok) {
   GNOTE.tok = tok;
+  document.body.setAttribute('data-app', 'guardian');
+  try { var tm = document.querySelector('meta[name="theme-color"]'); if (tm) tm.setAttribute('content', '#FBF9F6'); } catch (e) { }
   $('#hdr').hidden = true; $('#side').hidden = true; $('#tabs').hidden = true;
   var v = $('#view');
   v.hidden = false;
-  v.innerHTML = '<div class="empty">펫코노트 불러오는 중…</div>';
+  v.innerHTML = '<div class="pn-wrap"><div class="pn-load"><div class="pn-load-m">PETKO NOTE</div>' +
+    '<div class="pn-muted">오늘 알림장을 준비하고 있어요…</div></div></div>';
   api('guardian', { g: tok }).then(function (d) {
     GNOTE.data = d;
-    v.innerHTML = '<div class="guardian gnote">' +
-      '<div class="g-head"><div class="g-mark">PETKO NOTE</div><div class="g-sub">' + esc(d.회사.이름) + ' · 보호자 알림장</div>' +
-      '<div class="g-who">' + esc(d.보호자.이름) + ' 보호자님</div>' +
-      '<div class="g-actions"><button class="btn sm" id="gGuide">📘 이용 가이드</button>' +
-      '<button class="btn sm ghost" id="gInstall">📱 홈 화면에 추가</button>' +
-      '<span class="chip ver-badge">v' + esc(v161Version()) + '</span></div></div>' +
-      '<div id="gTrack"></div>' +
-      '<div class="gn-tabs" id="gnTabs"><button class="on" data-gtab="note">📋 알림장</button>' +
-      '<button data-gtab="store">🛍️ 스토어</button>' +
-      '<button data-gtab="chat">💬 상담 채팅</button></div>' +
-      '<div id="gTabNote">' + guardianHtml(d, true) +
-      (typeof gReqBind === 'function' ? (setTimeout(function () { gReqBind(tok); }, 0), '') : '') +
-      '<div class="card" id="gBenefit"><div class="card-t"><span class="dot"></span>바우처 · 쿠폰 혜택' +
-      '<span class="spacer"></span><span class="muted" id="gBenefitSum"></span></div>' +
-      '<div id="gBenefitBody" class="muted">불러오는 중…</div></div>' +
-      '<div class="card" id="gPays"><div class="card-t"><span class="dot"></span>결제 내역 (항목별)' +
-      '<span class="spacer"></span><span class="muted" id="gPaysSum"></span></div>' +
-      '<div id="gPaysBody" class="muted">불러오는 중…</div></div>' +
-      '</div>' +
-      '<div id="gTabStore" hidden>' +
-        '<div class="card" id="gPbBox"><div class="card-t"><span class="dot"></span>오늘 우리 아이 맞춤 추천' +
-        '<span class="spacer"></span><span class="muted" id="gWxText"></span></div><div id="gPbList" class="muted">날씨와 아이 상태를 확인하는 중…</div></div>' +
-        '<div class="card"><div class="card-t"><span class="dot"></span>스토어 전체 상품<span class="spacer"></span><span class="muted" id="gStoreCount"></span></div>' +
-        '<div class="row" id="gStoreCats" style="gap:6px;margin-bottom:8px"></div>' +
-        '<div id="gStoreList" class="gstore-list"><div class="empty">상품을 불러오는 중…</div></div></div>' +
-      '</div>' +
-      '<div class="card" id="gChatBox" hidden><div class="card-t"><span class="dot"></span>선생님과 상담 채팅' +
-      '<span class="spacer"></span><span class="muted" id="gChatState">연결 중…</span></div>' +
-      '<div class="chat-msgs gchat" id="gChatMsgs"></div>' +
-      '<div class="chat-in"><textarea id="gChatBody" rows="2" placeholder="궁금한 점을 남겨 주세요"></textarea>' +
-      '<button class="btn primary" id="gChatSend">보내기</button></div></div>' +
-      '<div class="muted" style="text-align:center;padding:10px">' + esc(d.안내) + '</div></div>';
+    PN.sel = (d.개체 && d.개체.length) ? (pnDogOf(d, PN.sel) || d.개체[0]).dog_id : '';
+    v.innerHTML = pnShellHtml(d);
     var gb = document.querySelector('#gGuide'); if (gb) gb.onclick = v161GuideOpen;
     var gi = document.querySelector('#gInstall'); if (gi) gi.onclick = v161InstallGuide;
     var tabs = document.querySelectorAll('[data-gtab]');
     for (var i = 0; i < tabs.length; i++) {
       tabs[i].onclick = function () { v161GuardianTab(this.getAttribute('data-gtab')); };
     }
-    setTimeout(function () {
-      var hs = document.querySelectorAll('.guardian .g-head');
-      for (var h = 1; h < hs.length; h++) if (hs[h].parentNode) hs[h].parentNode.removeChild(hs[h]);
-    }, 0);
+    pnBindNote();
+    if (typeof gReqBind === 'function') gReqBind(tok);
     v161GuardianStore();
-    v161GuardianTrackLoop();
+    pnTrackLoop();
     v161GuardianBenefits();
     v161GuardianPays();
     v161GuardianChat(true);
@@ -9308,10 +9718,13 @@ function v161GuardianView(tok) {
       v161GuardianChat(false);
     }, 8000);
   }).catch(function (e) {
-    v.innerHTML = '<div class="card" style="max-width:520px;margin:40px auto"><div class="card-t"><span class="dot"></span>펫코노트</div>' +
-      '<div class="empty">' + esc(e.message) + '</div></div>';
+    v.innerHTML = '<div class="pn-wrap"><section class="pn-card pn-emptybig"><div class="pn-e-i">🌿</div>' +
+      '<div><b>' + esc(e.message) + '</b></div>' +
+      '<div class="pn-muted">링크가 만료되었다면 센터에 다시 요청해 주세요.</div>' +
+      '<a class="pn-btn" href="tel:025122575">📞 02-512-2575</a></section></div>';
   });
 }
+
 
 function v161GuardianTab(key) {
   var map = { note: '#gTabNote', store: '#gTabStore', chat: '#gChatBox' };
