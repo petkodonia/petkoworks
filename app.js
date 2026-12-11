@@ -322,6 +322,9 @@ function defaultRouteForUser(user) {
 function signOut(silent) {
   state.token = ''; state.user = null; state.me = null;
   localStorage.removeItem('petko_token');
+  /* v1.8.0 — APK 백그라운드 알림도 같이 정리(토큰을 남겨 두면 남의 알림이 올 수 있다). */
+  pkNativeClearSession();
+  try { localStorage.removeItem('pk_alert_seen'); PKALERT.seen = {}; PKALERT.primed = false; } catch (eS) { }
   try { cacheBust(''); } catch (e) { }
   location.hash = '#/login';
   if (!silent) toast('로그아웃되었습니다.');
@@ -338,6 +341,7 @@ function boot() {
   state.token = saved;
   api('me', {}).then(function (d) {
     state.user = d.user; state.me = d;
+    pkNativeSession();
     hideBoot();
     if (!location.hash || location.hash === '#' || location.hash === '#/' || location.hash === '#/login') {
       location.hash = defaultRouteForUser(state.user);
@@ -930,6 +934,8 @@ function viewLogin() {
     api('login', { name: name, pin: pin }).then(function (d) {
       saveToken(d.token);
       state.user = d.user;
+      /* v1.8.0 — 로그인 직후 APK 에 세션을 넘겨 백그라운드 알림을 켜 둔다. */
+      pkNativeSession();
       state.date = todayStr();
       $('#lgErr').textContent = '';
       /* v1.7.14 — 서약 미서명이면 route() 가 게이트를 띄운다. */
@@ -6841,6 +6847,10 @@ function viewMore() {
     html += '<div class="card more-sec"><div class="more-sec-t">' + sec[0] + '</div><div class="grid g2">' +
       links.map(function (l) { var lab = typeof l[1] === 'function' ? l[1]() : l[1]; return '<a class="btn" href="' + l[0] + '">' + esc(lab) + '</a>'; }).join('') + '</div></div>';
   });
+  html += '<div class="card"><div class="more-sec-t">🔔 알림</div>' +
+    '<div class="row" style="gap:6px"><button class="btn" id="moreAlertMute">' + pkAlertMuteLabel() + '</button>' +
+    (pkOsNotifySupported() ? '<button class="btn ghost" id="moreAlertOs">브라우저 알림 허용</button>' : '') + '</div>' +
+    '<div class="muted small" style="margin-top:6px">새 채팅·결재가 오면 짧은 알림음이 납니다. 앱(APK)에서는 화면이 꺼져 있어도 상단 알림으로 받습니다.</div></div>';
   html += '<div class="card"><div class="row"><button class="btn" id="moreApi">웹앱 주소 설정</button>' +
     '<button class="btn" id="moreOut">로그아웃</button></div></div>';
   html += '<div class="muted" style="text-align:center;margin-top:18px">펫코도니아 그룹웨어 v' + (window.PETKO_VERSION || '1.0.0') +
@@ -6848,6 +6858,8 @@ function viewMore() {
   v.innerHTML = html;
   $('#moreApi').onclick = renderSetup;
   $('#moreOut').onclick = function () { signOut(); };
+  var mA = $('#moreAlertMute'); if (mA) mA.onclick = function () { pkAlertToggle(); };
+  var mO = $('#moreAlertOs'); if (mO) mO.onclick = function () { pkOsNotifyAsk(); };
 }
 
 /* ------------------------------ boot ------------------------------ */
@@ -6855,6 +6867,7 @@ window.addEventListener('hashchange', route);
 document.addEventListener('DOMContentLoaded', function () {
   $('#btnNav').onclick = function () { $('#side').classList.toggle('open'); v173NavReveal(); };
   $('#btnMe').onclick = function () { location.hash = '#/more'; };
+  try { pkAlertBoot(); } catch (e) { }
   boot();
 });
 
@@ -9114,6 +9127,173 @@ function v161FabBadge(n) {
 
 var V161_NOTIF_LABEL = { 픽드랍특이사항: '픽드랍', 근태반경외: '근태', 영상검수: '영상', 영상반려: '반려', 연차결재: '연차', 채팅: '채팅', 보고: '보고', 브리핑: '브리핑', 근태: '근태' };
 
+/* ------------------------------ v1.8.0 알림음 · OS 알림 · APK 연동 ------------------------------ */
+/* 인앱 폴링이 '새로 온' 안읽음을 잡으면 짧은 딩동 소리와(가능하면) 브라우저 알림을 낸다.
+   APK 안에서는 JS 브리지(PetkoWorks)로 로그인 세션을 네이티브에 넘겨, 화면이 꺼져 있어도 상단 알림을 받는다. */
+var PKALERT = { ctx: null, off: false, seen: {}, primed: false };
+var PKALERT_MAX = 300;
+
+function pkAlertBoot() {
+  try { PKALERT.off = localStorage.getItem('pk_alert_off') === '1'; } catch (e) { }
+  try {
+    var raw = localStorage.getItem('pk_alert_seen');
+    PKALERT.seen = raw ? (JSON.parse(raw) || {}) : {};
+  } catch (e2) { PKALERT.seen = {}; }
+  /* 첫 손짓에 오디오를 깨워 둔다 — WebView·크롬은 사용자 제스처 없이는 소리를 막는다. */
+  var unlock = function () {
+    try { var c = pkAudio(); if (c && c.state === 'suspended') c.resume(); } catch (e) { }
+  };
+  try {
+    ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
+      document.addEventListener(ev, unlock, { once: true, passive: true });
+    });
+  } catch (e3) { }
+  pkNativeSession();
+  pkAlertSyncNative();
+}
+
+function pkAudio() {
+  if (PKALERT.ctx) return PKALERT.ctx;
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try { PKALERT.ctx = new AC(); } catch (e) { PKALERT.ctx = null; }
+  return PKALERT.ctx;
+}
+
+/** 짧은 '딩동' — 두 음(1318.5Hz → 1046.5Hz)을 지수 감쇠로. 오디오 파일 없이 Web Audio 로 만든다. */
+function pkDingDong() {
+  var ctx = pkAudio();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') ctx.resume();
+    var t0 = (ctx.currentTime || 0) + 0.02;
+    var notes = [[1318.5, 0], [1046.5, 0.17]];
+    for (var i = 0; i < notes.length; i++) {
+      var osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i][0], t0 + notes[i][1]);
+      g.gain.setValueAtTime(0.0001, t0 + notes[i][1]);
+      g.gain.exponentialRampToValueAtTime(0.22, t0 + notes[i][1] + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + notes[i][1] + 0.45);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t0 + notes[i][1]);
+      osc.stop(t0 + notes[i][1] + 0.5);
+    }
+  } catch (e) { }
+}
+
+function pkAlertMuteLabel() { return PKALERT.off ? '🔕 소리 꺼짐' : '🔔 소리 켜짐'; }
+
+function pkAlertSetMuted(off) {
+  PKALERT.off = !!off;
+  try { localStorage.setItem('pk_alert_off', off ? '1' : '0'); } catch (e) { }
+  pkAlertSyncNative();
+  var b = document.querySelector('#nfMute');
+  if (b) { b.textContent = pkAlertMuteLabel(); b.className = 'btn sm ' + (off ? 'ghost' : ''); }
+  var m = document.querySelector('#moreAlertMute');
+  if (m) m.textContent = pkAlertMuteLabel();
+  toast(off ? '알림음과 상단 알림을 껐습니다' : '알림음과 상단 알림을 켰습니다');
+}
+function pkAlertToggle() { pkAlertSetMuted(!PKALERT.off); }
+
+/* APK 안이면 네이티브 알림 스위치도 같이 움직인다(웹에서 끄면 상단 알림도 멈춤). */
+function pkAlertSyncNative() {
+  try {
+    if (window.PetkoWorks && window.PetkoWorks.setNotifyEnabled) window.PetkoWorks.setNotifyEnabled(!PKALERT.off);
+  } catch (e) { }
+}
+
+/* 로그인 세션을 네이티브에 넘긴다 — 앱이 꺼져 있어도 백그라운드 폴링이 돌 수 있게. */
+function pkNativeSession() {
+  try {
+    var b = window.PetkoWorks || window.PetkoApp;
+    if (!b || !b.saveSession) return;
+    if (!state.token || !state.user || !state.user.staff_id) return;
+    var api = apiUrl();
+    /* 미니앱은 'api/gas' 프록시를 쓴다 — 네이티브 폴러는 직접 /exec 만 부를 수 있다. */
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(api || '')) return;
+    b.saveSession(state.token, state.user.staff_id, state.user.이름 || '', api);
+  } catch (e) { }
+}
+function pkNativeClearSession() {
+  try { if (window.PetkoWorks && window.PetkoWorks.clearSession) window.PetkoWorks.clearSession(); } catch (e) { }
+}
+
+/* ---- 브라우저(OS) 알림 — 데스크톱·안드로이드 크롬. WebView 안에서는 조용히 건너뛴다. ---- */
+function pkOsNotifySupported() { return typeof window.Notification === 'function'; }
+function pkOsNotifyAllowed() { return pkOsNotifySupported() && window.Notification.permission === 'granted'; }
+
+function pkOsNotifyAsk() {
+  try {
+    if (!pkOsNotifySupported()) { toast('이 브라우저는 알림 팝업을 지원하지 않습니다'); return; }
+    if (window.Notification.permission === 'default') {
+      window.Notification.requestPermission().then(function (p) {
+        toast(p === 'granted' ? '브라우저 알림을 허용했습니다' : '브라우저 알림이 꺼져 있습니다');
+      }).catch(function () { });
+    } else if (window.Notification.permission === 'denied') {
+      toast('브라우저 알림이 차단되어 있습니다. 주소창 왼쪽 자물쇠에서 허용해 주세요.', 3200);
+    } else {
+      toast('브라우저 알림이 이미 허용되어 있습니다');
+    }
+  } catch (e) { }
+}
+
+function pkOsNotify(title, body, tag) {
+  try {
+    if (!pkOsNotifyAllowed() || !document.hidden) return;
+    var n = new window.Notification(title, {
+      body: body || '', tag: tag || 'petko', silent: true,
+      icon: 'icons/icon-192.png?v=20261210'
+    });
+    n.onclick = function () {
+      try { window.focus(); } catch (e) { }
+      try { n.close(); } catch (e2) { }
+    };
+  } catch (e) { }
+}
+
+/**
+ * 새로 온 안읽음만 골라 알린다.
+ *  · 같은 방에 또 오면 '시각'이 바뀌므로 새 알림으로 본다.
+ *  · 화면을 막 열었을 때(첫 폴링)는 기준선만 잡는다 — 앱을 열자마자 소리가 나지 않게.
+ *  · 본인 발신은 서버(notif_center)가 이미 빼고 준다.
+ */
+function pkAlertScan(d) {
+  try {
+    var items = (d && d.items) || [];
+    var seen = PKALERT.seen || {}, changed = false, fresh = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it || !it.key || it.읽음) continue;
+      var ts = String(it.시각 || '');
+      var prev = seen[it.key];
+      if (prev === undefined || ts > prev) {
+        seen[it.key] = ts;
+        changed = true;
+        fresh.push(it);
+      }
+    }
+    if (changed) {
+      var keys = Object.keys(seen);
+      if (keys.length > PKALERT_MAX) {
+        for (var k = 0; k <= keys.length - PKALERT_MAX; k++) delete seen[keys[k]];
+      }
+      PKALERT.seen = seen;
+      try { localStorage.setItem('pk_alert_seen', JSON.stringify(seen)); } catch (e2) { }
+    }
+    if (!PKALERT.primed) { PKALERT.primed = true; return 0; }
+    if (!fresh.length) return 0;
+    if (!PKALERT.off) {
+      pkDingDong();
+      var one = fresh[0];
+      var more = fresh.length > 1 ? (' 외 ' + (fresh.length - 1) + '건') : '';
+      pkOsNotify(one.제목 || '펫코웍스', String(one.본문 || '') + more, one.key || 'petko');
+    }
+    return fresh.length;
+  } catch (e) { return 0; }
+}
+
 function v161BellInit() {
   var right = document.querySelector('.hdr-right');
   if (!right || document.querySelector('#btnBell')) return;
@@ -9134,8 +9314,10 @@ function v161BellInit() {
 
 function v161BellRefresh() {
   if (!state.token) return;
-  api('notif_center', { limit: 1 }).then(function (d) {
+  /* v1.8.0 — 알림 배지 계산과 함께 '새로 온 것' 판정을 위해 40건까지 받는다(서버 15초 캐시). */
+  api('notif_center', { limit: 40 }).then(function (d) {
     if (!d) return;
+    try { pkAlertScan(d); } catch (e2) { }
     /* v1.7.13 — 플로팅 채팅 배너 배지도 같은 응답의 채팅 안읽음으로 맞춘다(추가 호출 없음). */
     try { v161FabBadge((d.counts && d.counts.채팅) || 0); } catch (e0) { }
     var badge = document.querySelector('#bellBadge');
@@ -9149,6 +9331,8 @@ function v161BellRefresh() {
 }
 
 function v161NotifOpen() {
+  /* v1.8.0 — 알림을 열어 보는 이 손짓에 브라우저 알림 권한을 물어 둔다(권한이 없으면 팝업이 안 뜨다). */
+  try { if (!pkOsNotifyAllowed()) pkOsNotifyAsk(); } catch (e0) { }
   api('notif_center', { limit: 40 }).then(function (d) {
     var items = (d && d.items) || [];
     var html = '<h3>알림센터 <span class="muted">' + (d.안읽음 || 0) + '건 안읽음</span></h3>' +
@@ -9157,7 +9341,10 @@ function v161NotifOpen() {
       '<button class="btn sm" data-nf-filter="채팅">채팅</button>' +
       '<button class="btn sm" data-nf-filter="영상검수">영상</button>' +
       '<button class="btn sm" data-nf-filter="연차결재">연차</button>' +
-      '<span class="spacer"></span><button class="btn sm ghost" id="nfAll">모두 읽음</button></div>';
+      '<span class="spacer"></span>' +
+      /* v1.8.0 — 알림음·상단 알림 음소거 토글 */
+      '<button class="btn sm ' + (PKALERT.off ? 'ghost' : '') + '" id="nfMute">' + pkAlertMuteLabel() + '</button>' +
+      '<button class="btn sm ghost" id="nfAll">모두 읽음</button></div>';
     if (!items.length) html += '<div class="empty">새 알림이 없습니다.</div>';
     else {
       html += '<div class="nf-list">';
@@ -9172,6 +9359,8 @@ function v161NotifOpen() {
     html += '<div class="foot"><button class="btn" id="nfX">닫기</button></div>';
     modal(html);
     var closer = document.querySelector('#nfX'); if (closer) closer.onclick = closeModal;
+    var muteBtn = document.querySelector('#nfMute');
+    if (muteBtn) muteBtn.onclick = function () { pkAlertToggle(); };
     var all = document.querySelector('#nfAll');
     if (all) all.onclick = function () {
       guard(api('notif_read', { all: 1 })).then(function () { closeModal(); v161BellRefresh(); toast('모두 읽음 처리했습니다'); });
@@ -17875,7 +18064,7 @@ function v1715AiPaint() {
   var msgs = v1715AiLoad();
   var h = '<div class="ai-row"><div class="ai-ava">' + cobyImg() + '</div><div class="ai-b">' +
     '<div class="ai-meta">코비 AI 비서</div><div class="ai-tx">안녕하세요, ' +
-    esc((state.user && (state.user.호칭 || state.user.이름)) || '') + '님. 코비입니다. 센터 데이터로 바로 답해 드립니다.\n' +
+    esc((state.user && (state.user.이름 || state.user.호칭)) || '') + '님. 코비입니다. 센터 데이터로 바로 답해 드립니다.\n' +
     '아래 추천 질문을 눌러도 되고, 궁금한 것을 그대로 적어 주세요.</div></div></div>';
   for (var i = 0; i < msgs.length; i++) h += v1715AiBubble(msgs[i]);
   log.innerHTML = h;
