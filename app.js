@@ -17975,6 +17975,15 @@ function v173NavReveal() {
 
 var AI = { msgs: null, busy: false, cfg: null, mode: 'auto' };
 
+/* v1.8.2 — 한 번이라도 GEMINI 답변을 받았으면 이 기기에서 '연결됨'으로 본다.
+ *  크루 계정은 ai_config_get 이 403 이라 서버 설정을 볼 수 없지만, 실제로는 센터 키로 생성형 답변이 온다. */
+function v1715AiEngineSeen() {
+  try { return localStorage.getItem('petko_ai_engine_v1') === 'gemini'; } catch (e) { return false; }
+}
+function v1715AiEngineMark(on) {
+  try { localStorage.setItem('petko_ai_engine_v1', on ? 'gemini' : ''); } catch (e) { }
+}
+
 /* v1.7.17 — 코비(3D) 아바타. 흰 원형 프레임이 들어 있는 정사각 PNG 를 원형으로 그린다. */
 var COBY_SRC = 'icons/coby-assistant.png';
 function cobyImg(cls, alt) {
@@ -18064,7 +18073,7 @@ function v1715AiPaint() {
   var msgs = v1715AiLoad();
   var h = '<div class="ai-row"><div class="ai-ava">' + cobyImg() + '</div><div class="ai-b">' +
     '<div class="ai-meta">코비 AI 비서</div><div class="ai-tx">안녕하세요, ' +
-    esc((state.user && (state.user.이름 || state.user.호칭)) || '') + '님. 코비입니다. 센터 데이터로 바로 답해 드립니다.\n' +
+    esc((state.user && (state.user.이름 || state.user.호칭)) || '') + '님. 코비입니다. 오늘 센터 데이터부터 화면 사용법·Gemini 키 설정까지 무엇이든 물어보세요.\n' +
     '아래 추천 질문을 눌러도 되고, 궁금한 것을 그대로 적어 주세요.</div></div></div>';
   for (var i = 0; i < msgs.length; i++) h += v1715AiBubble(msgs[i]);
   log.innerHTML = h;
@@ -18098,7 +18107,8 @@ function v1718ProbeText(p) {
 function v1715AiBadgePaint(cfg) {
   var el = $('#aiEngine');
   if (!el) return;
-  var on = !!(cfg && cfg.connected);
+  var on = cfg ? !!cfg.connected : v1715AiEngineSeen();
+  if (cfg && cfg.connected === false) v1715AiEngineMark(false);
   var probe = (cfg && cfg.probe) || null;
   var broken = !!(on && probe && probe.ok === false);
   /* v1.7.18 — 503·429 같은 일시 장애를 '키 등록·호출 권한 필요'로 보여 주지 않는다.
@@ -18120,6 +18130,25 @@ function v1715AiBadgePaint(cfg) {
                     : '센터 시트 실데이터로 답합니다 · 키 없이 동작'));
   var btn = $('#aiCfg');
   if (btn) btn.hidden = !(cfg && cfg.canManage);
+  v1715AiFootPaint(cfg, on);
+}
+
+/* v1.8.2 — 하단 안내문구는 연결 상태를 그대로 보여 준다.
+ *  (2026-12-11 실사례: Gemini 연결됨인데도 "키를 저장하면 다음 질문부터..." 가 고정 표시) */
+function v1715AiFootText(cfg, on) {
+  if (typeof on !== 'boolean') on = cfg ? !!cfg.connected : v1715AiEngineSeen();
+  var head = '답은 오늘 시트 데이터를 그때그때 읽어 만듭니다';
+  if (on) return head + ' · Gemini 연결됨 (생성형 답변)';
+  if (cfg && cfg.connected === false) return head + '(응답 캐시 없음). Gemini 키를 저장하면 다음 질문부터 생성형 답변으로 바뀝니다.';
+  return head + '(응답 캐시 없음).';
+}
+function v1715AiFootPaint(cfg, on) {
+  var foot = $('#aiFoot');
+  if (foot) foot.textContent = v1715AiFootText(cfg, on);
+  var sub = $('#aiHSub');
+  if (sub) sub.textContent = on
+    ? '센터 데이터·화면 안내·문구 초안을 Gemini가 생성형으로 답합니다'
+    : '센터 데이터로 바로 답합니다 · 키 없이도 동작합니다';
 }
 
 function v1715AiChipsHtml(u) {
@@ -18156,7 +18185,13 @@ function v1715AiSend(text, mode) {
   api('ai_ask', { prompt: text, mode: AI.mode }).then(function (d) {
     msgs[idx] = { who: 'ai', text: d.answer || '(빈 답변)', engine: d.engine || 'builtin',
                   links: d.links || [], warn: d.warn || '', at: nowHM() };
-    if (d.engine === 'gemini' && AI.cfg) { AI.cfg.connected = true; AI.cfg.engine = 'gemini'; }
+    if (d.engine === 'gemini') {
+      v1715AiEngineMark(true);
+      AI.cfg = AI.cfg || {};
+      AI.cfg.connected = true; AI.cfg.engine = 'gemini';
+      if (d.model) AI.cfg.model = d.model;
+      v1715AiBadgePaint(AI.cfg);
+    }
   }).catch(function (e) {
     msgs[idx] = { who: 'ai', text: '답을 가져오지 못했습니다. ' + (e && e.message ? e.message : '') +
       '\n잠시 뒤 다시 시도해 주세요.', engine: 'builtin', links: [], at: nowHM() };
@@ -18244,7 +18279,7 @@ function viewAi() {
     '<div class="page-h ai-h">' +
       '<div class="ai-h-l">' + cobyImg('ai-h-av', '코비 AI 비서') +
         '<div class="ai-h-tx"><h1>코비 AI 비서</h1>' +
-        '<div class="sub">센터 데이터로 바로 답합니다 — 키 없이 동작 · Gemini 키를 넣으면 생성형</div></div>' +
+        '<div class="sub" id="aiHSub">센터 데이터·화면 안내·문구 초안을 코비가 답합니다</div></div>' +
       '</div>' +
       '<div class="right"><button class="btn sm ghost" id="aiNew" title="대화 지우기">↺ 새 대화</button></div>' +
     '</div>' +
@@ -18261,8 +18296,7 @@ function viewAi() {
         '<button class="btn primary ai-send" id="aiSend">전송</button>' +
       '</div>' +
     '</div>' +
-    '<div class="muted small ai-foot">답은 오늘 시트 데이터를 그때그때 읽어 만듭니다(응답 캐시 없음). ' +
-    'Gemini 키를 저장하면 다음 질문부터 생성형 답변으로 바뀝니다.</div>';
+    '<div class="muted small ai-foot" id="aiFoot">답은 오늘 시트 데이터를 그때그때 읽어 만듭니다(응답 캐시 없음).</div>';
 
   v1715AiPaint();
   v1715AiBadgePaint(AI.cfg);
@@ -18295,13 +18329,17 @@ function viewAi() {
   /* 엔진 상태는 화면을 열 때마다 서버(스크립트 속성)에서 새로 읽는다 — 키 등록 즉시 반영. */
   api('ai_config_get').then(function (d) {
     AI.cfg = d;
+    if (d && d.connected) v1715AiEngineMark(true);
     v1715AiBadgePaint(d);
   }).catch(function () {
     /* 크루 계정은 키 설정을 볼 수 없다 — 내장 엔진으로 표시 */
-    var el = $('#aiEngine');
-    if (el) { el.className = 'ai-badge'; el.innerHTML = '<i></i>내장 데이터 비서'; }
-    var sub = $('#aiTopSub');
-    if (sub) sub.textContent = '센터 시트 실데이터로 답합니다 · 키 없이 동작';
+    if (!v1715AiEngineSeen()) {
+      var el = $('#aiEngine');
+      if (el) { el.className = 'ai-badge'; el.innerHTML = '<i></i>내장 데이터 비서'; }
+      var sub = $('#aiTopSub');
+      if (sub) sub.textContent = '센터 시트 실데이터로 답합니다 · 키 없이 동작';
+    }
+    v1715AiFootPaint(null, v1715AiEngineSeen());
   });
 }
 
