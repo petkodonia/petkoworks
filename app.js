@@ -3657,8 +3657,9 @@ function renderOrg(list) {
   var others = act.filter(function (s) { return top.indexOf(s) < 0; });
   var topCard = function (title, sub, members) {
     if (!members.length) return '';
-    return '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>' + esc(title) +
-      (sub ? ' <span class="muted small">' + esc(sub) + '</span>' : '') +
+    return '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>' +
+      '<span class="ct-tx">' + esc(title) +
+      (sub ? ' <span class="muted small">' + esc(sub) + '</span>' : '') + '</span>' +
       '<span class="chip" style="margin-left:auto">' + members.length + '명</span></div>' +
       '<div class="row" style="gap:10px;flex-wrap:wrap">' + members.map(function (s) {
         return '<div style="flex:1;min-width:200px">' + staffChip(s, canAdmin) + '</div>';
@@ -3673,8 +3674,10 @@ function renderOrg(list) {
       extra = '<div class="muted small" style="padding:6px 0">훈련사 2명 · 미용사 1명 채용 예정 (8월 이후 신설 및 충원)</div>';
     }
     if (!members.length && !extra) return;
-    h += '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>' + esc(dv.name) +
-      ' <span class="muted small">' + esc(dv.sub || '') + ' · ' + members.length + '명</span></div>' + extra;
+    h += '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>' +
+      '<span class="ct-tx">' + esc(dv.name) +
+      ' <span class="muted small">' + esc(dv.sub || '') + '</span></span>' +
+      '<span class="chip" style="margin-left:auto">' + members.length + '명</span></div>' + extra;
     if (members.length) {
       h += '<div class="grid g3">';
       groupByTeam(members).forEach(function (g) {
