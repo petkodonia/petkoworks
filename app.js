@@ -2849,7 +2849,7 @@ function admitChange(e) {
     if (st && st.팀) dg.담당팀 = st.팀;
     admitRecount(); admitPaint();
     api('admit', { date: ADMIT.date, op: 'assign', dog_id: id2, staff_id: sid, clear_staff: sid ? '' : '1' })
-      .then(function (r) { if (r && r.count) ADMIT.data.count = r.count; admitPaint(); toast(dg.이름 + (sid ? ' 담당 ' + (st ? (st.호칭 || st.이름) : '') : ' 담당 해제')); })
+      .then(function (r) { if (r && r.count) ADMIT.data.count = r.count; admitPaint(); toast(dg.이름 + (sid ? ' 담당 ' + (st ? (st.이름 || st.호칭) : '') : ' 담당 해제')); })
       .catch(function () { dg.담당staff_id = p2.s; dg.담당 = p2.n; dg.담당팀 = p2.t; admitRecount(); admitPaint(); toast('저장하지 못해 되돌렸습니다'); });
   }
 }
@@ -2897,19 +2897,36 @@ function viewAdmit() {
   });
 }
 
-/* 5. 개체 목록 — v1.6.12: 173마리를 한 번에 그리지 않고 40마리씩 나눠 그린다. */
-var DG = { items: [], page: 40 };
+/* 5. 개체 목록 — v1.6.12: 173마리를 한 번에 그리지 않고 40마리씩 나눠 그린다.
+ * v1.8.4 — 아이(개체) 중심 카드: 아이 사진·이름·견종·상태가 앞서고, 보호자 이름·연락처·주소·출입비번이
+ * 보조 줄로 붙는다(보호자는 아이에 딸린 정보). 보호자 이름·연락처로도 검색된다. */
+var DG = { items: [], base: [], page: 40, own: {}, q: '', seq: 0 };
+
+/* 개체 사진 — 얼굴이 잘리지 않게 위쪽(50% 20%)에서 크롭. 사진이 없거나 깨지면 첫 글자. */
+function dgPhoto(d, w, h) {
+  var url = d && d.사진URL, nm = (d && d.이름) || '';
+  return '<div class="dg-ph" style="width:' + w + 'px;height:' + h + 'px;flex-basis:' + w + 'px">' +
+    '<div class="ph-ini">' + esc(initial(nm)) + '</div>' +
+    (url ? '<img src="' + esc(url) + '" alt="' + esc(nm) + '" loading="lazy" onerror="this.remove()">' : '') + '</div>';
+}
 
 function viewDogs() {
   var v = $('#view');
-  v.innerHTML = pageHead('아이들', '등원견 프로필 · 배식·투약 · 보호자 연결',
-    '<div class="row" style="gap:8px"><input id="dogQ" type="text" placeholder="이름·견종 검색" style="width:170px">' +
+  v.innerHTML = pageHead('등원견 · 아이들', '아이 중심 — 사진·견종·급여·보호자 연락·출입 (보호자는 아이에 딸린 정보)',
+    '<div class="row" style="gap:8px"><input id="dogQ" type="text" placeholder="이름·견종·보호자 검색" style="width:180px">' +
     '<a class="btn sm primary" href="#/dogs/new">+ 개체 등록</a></div>') + '<div id="dgBody" class="empty">불러오는 중…</div>';
   var load = function () {
-    swr('dogs', { q: document.querySelector('#dogQ').value }, function (d) {
-      if (!d) return;
-      DG.items = d.dogs || []; DG.page = 40;
-      dgPaint();
+    var q = (document.querySelector('#dogQ') || {}).value || '';
+    DG.q = q;
+    DG.seq++;
+    var my = DG.seq;
+    swr('dogs', { q: q }, function (d) {
+      if (!d || my !== DG.seq) return;
+      DG.base = (d.dogs || []).slice();
+      DG.items = DG.base.slice();
+      DG.page = 40;
+      dgPaint();                       /* 먼저 그리고, 보호자 정보가 오면 한 번 더 그린다 */
+      dgOwnerIndex(q, my, dgPaint);
     });
   };
   document.querySelector('#dogQ').addEventListener('input', function () { clearTimeout(window._dq); window._dq = setTimeout(load, 250); });
@@ -2920,20 +2937,53 @@ function viewDogs() {
   }
 }
 
+/* 보호자 정보를 개체 카드에 붙인다. 검색어가 있으면 보호자 이름·연락처로 걸린 아이도 합집합으로 보여 준다. */
+function dgOwnerIndex(q, my, done) {
+  swr('owners', q ? { q: q } : {}, function (d) {
+    if (!d) { if (done && my === DG.seq) done(); return; }
+    var own = {}, extra = [];
+    (d.owners || []).forEach(function (o) {
+      own[o.owner_id] = o;
+      if (!q) return;
+      (o.dogs || []).forEach(function (x) {
+        if ((DG.base || []).some(function (y) { return y.dog_id === x.dog_id; })) return;
+        if (extra.some(function (y) { return y.dog_id === x.dog_id; })) return;
+        extra.push({ dog_id: x.dog_id, 이름: x.이름, 견종: x.견종, 상태: x.상태, 체중구간: x.체중구간,
+          투약여부: x.투약여부, 약물명: x.약물명, 사진URL: x.사진URL,
+          owner_id: o.owner_id, 보호자: o.이름, 현이용서비스: x.현이용서비스 || [] });
+      });
+    });
+    DG.own = own;
+    DG.items = extra.length
+      ? DG.base.concat(extra).sort(function (a, b) { return String(a.dog_id) < String(b.dog_id) ? -1 : 1; })
+      : DG.base.slice();
+    if (done && (my === undefined || my === DG.seq)) done();
+  });
+}
+
 function dgCard(x) {
-  return '<a class="card" href="#/dogs/' + esc(x.dog_id) + '" style="display:block">' +
-    '<div class="row">' +
-    dogAva(x, { w: 44, h: 55, r: 8 }) +
-    '<div style="flex:1;min-width:0"><div><b>' + esc(x.이름) + '</b> <span class="muted">' + esc(x.별칭 || '') + '</span></div>' +
-    '<div class="muted">' + esc(x.견종) + ' · ' + esc(x.체중구간) + ' · ' + esc(x.사업부 || '-') + '</div></div>' +
-    (x.투약여부 === '있음' ? '<span class="chip bad">💊 투약</span>' : '') +
-    (x.이슈 ? '<span class="chip bad">이슈 ' + x.이슈 + '</span>' : '') +
-    (x.미결제 ? '<span class="chip warn">미결제 ' + money(x.미결제) + '</span>' : '') +
-    '<span class="chip ' + (x.상태 === '재원' ? 'ok' : '') + '">' + esc(x.상태) + '</span></div>' +
-    (x.현이용서비스 && x.현이용서비스.length ? '<div class="row" style="gap:3px;margin-top:5px">' + svcChips(x.현이용서비스) + '</div>' : '') +
-    '<div class="dotline"></div>' +
-    '<div class="muted dg-meta">보호자 ' + esc(x.보호자 || '-') + ' · 멍바디 ' + esc(x.멍바디요일 || '-') +
-    ' · 촬영동의 ' + esc(x.촬영동의 || '-') + '</div></a>';
+  var o = (DG.own || {})[x.owner_id] || null;
+  return '<div class="card dg-card2">' +
+    '<a class="dg-top" href="#/dogs/' + esc(x.dog_id) + '">' + dgPhoto(x, 58, 72) +
+    '<div class="dg-main">' +
+    '<div class="dg-nm"><b>' + esc(x.이름) + '</b>' + (x.별칭 ? '<span class="br">' + esc(x.별칭) + '</span>' : '') +
+    (x.상태 ? '<span class="chip mini ' + (x.상태 === '재원' ? 'ok' : '') + '">' + esc(x.상태) + '</span>' : '') + '</div>' +
+    '<div class="dg-sub">' + [esc(x.견종 || ''), esc(x.체중구간 || ''), esc(x.사업부 || '')].filter(function (t) { return t && t !== '-'; }).join(' · ') + '</div>' +
+    '<div class="dg-own"><span class="k">보호자</span>' +
+    (o ? '<b>' + esc(o.이름) + '</b>' + (o.연락처 ? ' · ' + esc(o.연락처) : '') : esc(x.보호자 || '-')) + '</div>' +
+    (o && o.주소 ? '<div class="dg-own"><span class="k">주소</span>' + esc(o.주소) + '</div>' : '') +
+    (o && o.출입안내 ? '<div class="dg-own"><span class="k">출입·비번</span>' + esc(o.출입안내) + '</div>' : '') +
+    '</div></a>' +
+    ((x.투약여부 === '있음') || x.이슈 || x.미결제 || (x.현이용서비스 && x.현이용서비스.length)
+      ? '<div class="dg-chips">' +
+        (x.투약여부 === '있음' ? '<span class="chip bad">💊 ' + esc(x.약물명 || '투약') + '</span>' : '') +
+        (x.이슈 ? '<span class="chip bad">이슈 ' + x.이슈 + '</span>' : '') +
+        (x.미결제 ? '<span class="chip warn">미결제 ' + money(x.미결제) + '</span>' : '') +
+        (x.현이용서비스 && x.현이용서비스.length ? svcChips(x.현이용서비스) : '') + '</div>'
+      : '') +
+    '<div class="dg-foot"><span class="muted">' + esc(x.dog_id) + ' · 멍바디 ' + esc(x.멍바디요일 || '-') +
+    ' · 촬영동의 ' + esc(x.촬영동의 || '-') + '</span><span class="spacer"></span>' +
+    (o ? '<a class="btn sm" href="#/owners/' + esc(o.owner_id) + '">보호자</a>' : '') + '</div></div>';
 }
 
 function dgPaint() {
@@ -2964,6 +3014,37 @@ function dgMaybeMore() {
 }
 
 /* 6. 개체 카드 */
+/* v1.8.4 — 아이 상세의 보호자 카드. 아이 중심 화면에서 보호자명·연락처·비상연락·주소·출입비번·동의를
+ * 한 카드로 다 보여 주고, 수정은 보호자 화면으로 바로 넘긴다. */
+function dgOwnerCard(g, own) {
+  if (!own) return '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>보호자</div>' +
+    '<div class="empty">연결된 보호자가 없습니다. <a href="#/dogs/' + esc(g.dog_id) + '/edit">프로필 수정</a>에서 연결하세요.</div></div>';
+  var others = (own.dogs || []).filter(function (x) { return x.dog_id !== g.dog_id; });
+  return '<div class="card" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>보호자' +
+    '<span class="muted small">' + esc(own.owner_id) + ' · 아이 ' + own.dog_count + '마리</span>' +
+    '<span class="spacer"></span>' +
+    '<a class="btn sm ghost" href="#/owners/' + esc(own.owner_id) + '">보호자 상세</a>' +
+    '<a class="btn sm" href="#/owners/' + esc(own.owner_id) + '/edit">수정</a></div>' +
+    '<div class="kv">' +
+    kv('보호자명', esc(own.이름)) +
+    kv('연락처', esc(own.알림톡수신키 || own.연락처)) +
+    kv('비상연락', esc(own.비상연락)) +
+    kv('이메일', esc(own.이메일)) +
+    kv('주소', esc((own.zone ? '[' + own.zone + '] ' : '') + own.주소)) +
+    (own.보조주소 ? kv('보조주소', esc(own.보조주소)) : '') +
+    kv('출입·비번', esc(own.출입안내 || '-')) +
+    kv('동의', '촬영 ' + esc(own.사진동의 || '-') + ' · 마케팅 ' + esc(own.마케팅동의 || '-') + ' · 알림톡 ' + esc(own.알림톡동의 || '-')) +
+    kv('현금영수증', esc(own.현금영수증번호)) +
+    (own.메모 ? kv('메모', esc(own.메모)) : '') +
+    '</div>' +
+    '<div class="dotline"></div><div class="small muted">이 보호자의 다른 아이 ' + others.length + '마리</div>' +
+    (others.length
+      ? '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + others.map(function (x) {
+          return '<a class="chip" href="#/dogs/' + esc(x.dog_id) + '">' + esc(x.이름) + ' · ' + esc(x.상태) + (x.투약여부 === '있음' ? ' 💊' : '') + '</a>';
+        }).join('') + '</div>'
+      : '<div class="muted small" style="margin-top:4px">없음</div>') +
+    '<div style="margin-top:8px"><a class="btn sm" href="#/dogs/new?owner=' + esc(own.owner_id) + '">+ 이 보호자에 아이 추가</a></div></div>';
+}
 function kv(k, val) { return '<div class="k">' + esc(k) + '</div><div>' + (val === null || val === undefined || val === '' ? '-' : String(val)) + '</div>'; }
 
 function viewDog(id) {
@@ -3011,6 +3092,28 @@ function viewDog(id) {
     }
     html += '</div>';
 
+    /* v1.7.7 — 모바일에서 반쪽 폭으로 쪼그라들던 grid g2 를 없애고 프로필은 단독 풀폭 카드로 둔다. */
+    html += '<div class="card dg-profile" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>프로필 · 기본정보</div>' +
+      (g.사진URL ? '<div class="dg-photo"><img src="' + esc(g.사진URL) + '" alt="' + esc(g.이름) + '"></div>' : '') +
+      '<div class="kv">' +
+      kv('견종', esc(g.견종)) +
+      kv('성별/중성화', esc(g.성별) + ' / ' + esc(g.중성화)) +
+      kv('생년월일', esc(g.생년월일)) +
+      kv('체중구간', esc(g.체중구간)) +
+      kv('동물등록번호', esc(g.동물등록번호)) +
+      kv('급여사료', esc(g.급여사료)) +
+      kv('알러지', esc(g.알러지)) +
+      kv('주요질병', esc(g.주요질병)) +
+      kv('배변', esc(g.배변)) +
+      kv('양치', esc(g.양치)) +
+      kv('멍바디 요일', esc(g.멍바디요일)) +
+      kv('촬영·SNS 동의', esc(g.촬영동의) + ' / ' + esc(g.SNS동의)) +
+      kv('등록일', esc(g.등록일)) +
+      '</div></div>';
+
+    /* v1.8.4 — 보호자 정보는 프로필 바로 아래(아이 카드 안)에서 한눈에 — 보호자명·연락·비상연락·주소·출입비번·동의. */
+    html += dgOwnerCard(g, own);
+
     /* v1.7.2 — 픽드랍 카드: 기사·크루가 개체 카드만 보고 바로 출발할 수 있게 */
     if (own && (own.주소 || own.출입안내 || own.특이사항 || en.요일 || en.등원회차 || en.하원회차)) {
       var ph = String(own.연락처 || '').replace(/[^0-9]/g, '');
@@ -3045,24 +3148,6 @@ function viewDog(id) {
         '<a class="btn sm ghost" href="#/dogs/' + esc(g.dog_id) + '/edit">투약 정보 입력</a></div>';
     }
 
-    /* v1.7.7 — 모바일에서 반쪽 폭으로 쪼그라들던 grid g2 를 없애고 프로필은 단독 풀폭 카드로 둔다. */
-    html += '<div class="card dg-profile" style="margin-bottom:12px"><div class="card-t"><span class="dot"></span>프로필 · 기본정보</div>' +
-      (g.사진URL ? '<div class="dg-photo"><img src="' + esc(g.사진URL) + '" alt="' + esc(g.이름) + '"></div>' : '') +
-      '<div class="kv">' +
-      kv('견종', esc(g.견종)) +
-      kv('성별/중성화', esc(g.성별) + ' / ' + esc(g.중성화)) +
-      kv('생년월일', esc(g.생년월일)) +
-      kv('체중구간', esc(g.체중구간)) +
-      kv('동물등록번호', esc(g.동물등록번호)) +
-      kv('급여사료', esc(g.급여사료)) +
-      kv('알러지', esc(g.알러지)) +
-      kv('주요질병', esc(g.주요질병)) +
-      kv('배변', esc(g.배변)) +
-      kv('양치', esc(g.양치)) +
-      kv('멍바디 요일', esc(g.멍바디요일)) +
-      kv('촬영·SNS 동의', esc(g.촬영동의) + ' / ' + esc(g.SNS동의)) +
-      kv('등록일', esc(g.등록일)) +
-      '</div></div>';
 
     // 담당 선생님 한마디 타임라인 — 보호자에게 보이는 화면과 같다(내부피드백은 오지 않는다).
     html += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>담당 선생님 한마디' +
@@ -3079,29 +3164,6 @@ function viewDog(id) {
       kv('1회 급여량', esc(g['1회급여량'])) + kv('급여 횟수', esc(g.급여횟수)) +
       kv('급여 시간', esc(g.급여시간)) + kv('급수 주의', esc(g.급수주의)) +
       kv('금기 음식', esc(g.금기음식 || g.알러지)) + kv('사료 지참', esc(g.사료지참)) + '</div></div>';
-
-    // 보호자 (1:N)
-    html += '<div class="card" style="margin-top:12px"><div class="card-t"><span class="dot"></span>보호자' +
-      (own ? ' <span class="muted small">' + esc(own.owner_id) + ' · 개체 ' + own.dog_count + '마리</span>' +
-        '<a class="btn sm ghost" style="margin-left:auto" href="#/owners/' + esc(own.owner_id) + '">보호자 상세</a>' : '') + '</div>';
-    if (!own) html += '<div class="empty">연결된 보호자가 없습니다. <a href="#/dogs/' + esc(g.dog_id) + '/edit">프로필 수정</a>에서 연결하세요.</div>';
-    else {
-      html += '<div class="kv">' + kv('이름', esc(own.이름)) + kv('연락처(알림톡 키)', esc(own.알림톡수신키 || own.연락처)) +
-        kv('이메일', esc(own.이메일)) + kv('비상연락', esc(own.비상연락)) +
-        kv('주소', esc((own.zone ? '[' + own.zone + '] ' : '') + own.주소)) +
-        kv('현금영수증', esc(own.현금영수증번호)) +
-        kv('동의', '촬영 ' + esc(own.사진동의 || '-') + ' · 마케팅 ' + esc(own.마케팅동의 || '-') + ' · 알림톡 ' + esc(own.알림톡동의 || '-')) +
-        '</div>';
-      var others = (own.dogs || []).filter(function (x) { return x.dog_id !== g.dog_id; });
-      html += '<div class="dotline"></div><div class="small muted">이 보호자의 다른 개체 ' + others.length + '마리</div>';
-      html += others.length
-        ? '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + others.map(function (x) {
-            return '<a class="chip" href="#/dogs/' + esc(x.dog_id) + '">' + esc(x.이름) + ' · ' + esc(x.상태) + (x.투약여부 === '있음' ? ' 💊' : '') + '</a>';
-          }).join('') + '</div>'
-        : '<div class="muted small">없음</div>';
-      html += '<div style="margin-top:8px"><a class="btn sm" href="#/dogs/new?owner=' + esc(own.owner_id) + '">+ 이 보호자에 개체 추가</a></div>';
-    }
-    html += '</div>';
 
     var cns = d.careNotes || [];
     if (cns.length || writeDuty()['케어노트']) {
@@ -3436,67 +3498,102 @@ function viewDogForm(id, presetOwner) {
   }).catch(function () {});
 }
 
-/* 6-2. 보호자 목록 */
+/* 6-2. 보호자 목록 — v1.8.4: 아이(개체) 중심 카드.
+ * 카드 앞에는 연결된 아이의 사진·이름·견종이 서고, 보호자 이름·연락처·주소·출입비번은 보조 줄로 붙는다.
+ * 카드를 누르면 아이 상세로 가고, [보호자 정보]로 보호자 화면을 연다. */
+function owCard(o) {
+  var ds = (o.dogs || []).slice();
+  var main = ds[0] || null;
+  var oid = esc(o.owner_id);
+  var rest = ds.slice(1);
+  return '<div class="card ow-card">' +
+    '<a class="dg-top" href="' + (main ? '#/dogs/' + esc(main.dog_id) : '#/owners/' + oid) + '">' +
+    dgPhoto(main || { 이름: o.이름 }, 62, 78) +
+    '<div class="dg-main">' +
+    '<div class="dg-nm"><b>' + esc(main ? main.이름 : o.이름) + '</b>' +
+    (main ? '<span class="br">' + esc(main.견종 || '-') + '</span>' : '') +
+    (main && main.상태 ? '<span class="chip mini ' + (main.상태 === '재원' ? 'ok' : '') + '">' + esc(main.상태) + '</span>' : '') + '</div>' +
+    '<div class="dg-sub">' + (main ? esc(main.dog_id) : '') + (ds.length > 1 ? (main ? ' · ' : '') + '아이 ' + ds.length + '마리' : '') + (ds.length ? '' : '연결 개체 없음') + '</div>' +
+    '<div class="dg-own"><span class="k">보호자</span><b>' + esc(o.이름) + '</b>' + (o.연락처 ? ' · ' + esc(o.연락처) : '') + '</div>' +
+    (o.주소 ? '<div class="dg-own"><span class="k">주소</span>' + esc(o.주소) + '</div>' : '') +
+    (o.출입안내 ? '<div class="dg-own"><span class="k">출입·비번</span>' + esc(o.출입안내) + '</div>' : '') +
+    '</div></a>' +
+    (rest.length ? '<div class="owc-oth">' + rest.map(function (x) {
+      return '<a href="#/dogs/' + esc(x.dog_id) + '">' +
+        (x.사진URL ? '<img src="' + esc(x.사진URL) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
+        '<span>' + esc(x.이름) + '</span></a>';
+    }).join('') + '</div>' : '') +
+    '<div class="owc-act"><a class="btn sm" href="#/owners/' + oid + '">보호자 정보</a>' +
+    (main ? '<a class="btn sm ghost" href="#/dogs/' + esc(main.dog_id) + '">아이 상세</a>' : '') +
+    '<span class="spacer"></span>' +
+    (o.미결제 ? '<span class="chip warn">미결제 ' + money(o.미결제) + '</span>' : '') +
+    '<span class="muted">' + esc(o.owner_id) + '</span></div></div>';
+}
+
 function viewOwners() {
   var v = $('#view');
-  v.innerHTML = pageHead('보호자', '연락처·동의·연결 개체 (1:N)',
-    '<div class="row" style="gap:8px"><input id="owQ" type="text" placeholder="이름·연락처 검색" style="width:170px">' +
-    '<a class="btn sm primary" href="#/owners/new">+ 보호자 등록</a></div>') + '<div id="owBody" class="empty">불러오는 중…</div>';
+  v.innerHTML = pageHead('보호자', '아이 중심 — 아이 사진·이름이 먼저, 보호자 연락·주소·출입은 함께',
+    '<div class="row" style="gap:8px"><input id="owQ" type="text" placeholder="아이·보호자 이름·연락처 검색" style="width:190px">' +
+    '<a class="btn sm primary" href="#/owners/new">+ 보호자 등록</a></div>') + '<div id="owBody"><div class="empty">불러오는 중…</div></div>';
   var load = function () {
     swr('owners', { q: $('#owQ').value }, function (d) {
-      if (!d) return;
-      var html = '<div class="grid g2">';
-      d.owners.forEach(function (o) {
-        html += '<a class="card" href="#/owners/' + esc(o.owner_id) + '" style="display:block">' +
-          '<div class="row"><div class="avatar">' + esc(initial(o.이름)) + '</div><div style="flex:1;min-width:0">' +
-          '<div><b>' + esc(o.이름) + '</b> <span class="muted">' + esc(o.owner_id) + '</span></div>' +
-          '<div class="muted">' + esc(o.연락처 || '-') + ' · ' + esc(o.email || o.이메일 || '-') + '</div></div>' +
-          '<span class="chip">' + o.dog_count + '마리</span></div>' +
-          '<div class="dotline"></div><div class="muted">' + (o.dogs.length ? o.dogs.map(function (x) { return esc(x.이름); }).join(', ') : '연결 개체 없음') + '</div></a>';
-      });
-      html += '</div>';
-      $('#owBody').outerHTML = d.owners.length ? html : '<div class="empty">등록된 보호자가 없습니다.</div>';
+      var box = document.querySelector('#owBody');
+      if (!d || !box) return;
+      box.innerHTML = d.owners.length
+        ? '<div class="grid g2 ow-grid">' + d.owners.map(owCard).join('') + '</div>'
+        : '<div class="empty">등록된 보호자가 없습니다.</div>';
     });
   };
   $('#owQ').addEventListener('input', function () { clearTimeout(window._owqq); window._owqq = setTimeout(load, 250); });
   load();
 }
 
-/* 6-3. 보호자 상세 */
+/* 6-3. 보호자 상세 — v1.8.4: 아이(개체)가 먼저, 보호자 정보는 그 아래 카드로.
+ * 좌우 2열(grid g2)이 모바일에서 반쪽으로 쪼그라들어 주소·동의가 세로로 깨지던 문제와
+ * 화면 위에 '보호자 / loading' 이 남던 문제를 함께 고쳤다(그리는 시점에 한 번만 덮어쓴다). */
 function viewOwner(id) {
   var v = $('#view');
-  v.innerHTML = pageHead('보호자', 'loading', '<a class="btn sm" href="#/owners">목록</a>') + '<div id="owD" class="empty">불러오는 중…</div>';
+  v.innerHTML = pageHead('보호자', '불러오는 중…', '<a class="btn sm" href="#/owners">목록</a>') + '<div id="owD" class="empty">불러오는 중…</div>';
   api('owner', { id: id }).then(function (d) {
     if (!d) return;
-    var o = d.owner;
-    var html = pageHead(o.이름, o.owner_id + ' · 개체 ' + o.dog_count + '마리',
+    var o = d.owner, ds = o.dogs || [], main = ds[0] || null;
+    var html = pageHead(main ? main.이름 : o.이름,
+      '보호자 ' + o.이름 + ' · ' + o.owner_id + ' · 아이 ' + o.dog_count + '마리',
       '<a class="btn sm" href="#/owners">목록</a><a class="btn sm primary" href="#/owners/' + esc(o.owner_id) + '/edit">보호자 수정</a>' +
-      '<a class="btn sm" href="#/dogs/new?owner=' + esc(o.owner_id) + '">+ 개체 추가</a>');
-    html += '<div class="grid g2"><div class="card"><div class="card-t"><span class="dot"></span>연락·결제 정보</div><div class="kv">' +
-      kv('연락처(알림톡 키)', esc(o.연락처)) + kv('비상연락', esc(o.비상연락)) + kv('이메일', esc(o.이메일)) +
+      '<a class="btn sm" href="#/dogs/new?owner=' + esc(o.owner_id) + '">+ 아이 등록</a>');
+
+    /* ① 아이들 — 개체 중심 */
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>아이 ' + o.dog_count + '마리' +
+      '<span class="spacer"></span><span class="muted small">1:N 연결</span></div>';
+    if (!ds.length) html += '<div class="ow-empty-note">연결된 아이가 없습니다. <a href="#/dogs/new?owner=' + esc(o.owner_id) + '">+ 아이 등록</a></div>';
+    else html += ds.map(function (x) {
+      var cm = (d.media || []).filter(function (mm) { return mm.dog_id === x.dog_id; })[0];
+      return '<div class="ow-dog">' + dgPhoto(x, 52, 64) +
+        '<div class="dg-main"><a class="dg-nm" href="#/dogs/' + esc(x.dog_id) + '"><b>' + esc(x.이름) + '</b>' +
+        '<span class="br">' + esc(x.견종 || '-') + ' · ' + esc(x.체중구간 || '-') + '</span>' +
+        '<span class="chip mini ' + (x.상태 === '재원' ? 'ok' : '') + '">' + esc(x.상태 || '-') + '</span></a>' +
+        '<div class="dg-sub">' + esc(x.dog_id) + (x.투약여부 === '있음' ? ' · 💊 ' + esc(x.약물명 || '투약') : '') + '</div>' +
+        (cm ? bubble({ 이름: (cm.촬영자 && cm.촬영자.이름) || cm.코멘트작성자, 배지: cm.촬영자 && cm.촬영자.배지,
+          코멘트: cm.코멘트, slotLabel: cm.slotLabel, 날짜: cm.날짜, small: true, compact: true }) : '') +
+        '</div><a class="btn sm" href="#/dogs/' + esc(x.dog_id) + '">아이 상세</a></div>';
+    }).join('');
+    html += '</div>';
+
+    /* ② 보호자 정보 — 한 카드에 전부(주소·출입비번·동의) */
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>보호자 정보' +
+      '<span class="spacer"></span><a class="btn sm ghost" href="#/owners/' + esc(o.owner_id) + '/edit">수정</a></div><div class="kv">' +
+      kv('보호자명', esc(o.이름)) +
+      kv('연락처', esc(o.연락처)) + kv('비상연락', esc(o.비상연락)) + kv('이메일', esc(o.이메일)) +
       kv('현금영수증', esc(o.현금영수증번호)) + kv('주소', esc((o.zone ? '[' + o.zone + '] ' : '') + o.주소)) +
       (o.보조주소 ? kv('보조주소', esc(o.보조주소)) : '') +
-      kv('출입·비번(크루 전용)', esc(o.출입안내 || '-')) +
+      kv('출입·비번', esc(o.출입안내 || '-')) +
       (o.특이사항 ? kv('특이사항', '<span style="color:#C80808">' + esc(o.특이사항) + '</span>') : '') +
       (o.픽드랍메모 ? kv('픽드랍 메모', esc(o.픽드랍메모)) : '') +
       kv('동의', '촬영 ' + esc(o.사진동의 || '-') + ' · 마케팅 ' + esc(o.마케팅동의 || '-') + ' · 알림톡 ' + esc(o.알림톡동의 || '-')) +
       kv('카카오 연동', esc(o.채널연동상태 || '-') + (o.kakao_id ? ' · ' + esc(o.kakao_id) : '')) +
       kv('메모', esc(o.메모)) + '</div></div>';
-    html += '<div class="card"><div class="card-t"><span class="dot"></span>연결 개체 ' + o.dog_count + '마리</div>';
-    if (!o.dogs.length) html += '<div class="empty">연결된 개체가 없습니다. <a href="#/dogs/new?owner=' + esc(o.owner_id) + '">+ 개체 추가</a></div>';
-    else html += o.dogs.map(function (x) {
-      var cm = (d.media || []).filter(function (mm) { return mm.dog_id === x.dog_id; })[0];
-      return '<a class="list-item" href="#/dogs/' + esc(x.dog_id) + '" style="display:block">' +
-        '<div class="row" style="gap:10px;flex-wrap:nowrap;align-items:flex-start"><div class="avatar">' + esc(initial(x.이름)) + '</div>' +
-        '<div style="flex:1"><div><b>' + esc(x.이름) + '</b> <span class="muted">' + esc(x.견종) + ' · ' + esc(x.체중구간) + '</span></div>' +
-        '<div class="muted">' + esc(x.dog_id) + ' · ' + esc(x.상태) + (x.투약여부 === '있음' ? ' · 💊 ' + esc(x.약물명 || '투약') : '') + '</div></div>' +
-        '<span class="chip">카드</span></div>' +
-        (cm ? bubble({ 이름: (cm.촬영자 && cm.촬영자.이름) || cm.코멘트작성자, 배지: cm.촬영자 && cm.촬영자.배지,
-          코멘트: cm.코멘트, slotLabel: cm.slotLabel, 날짜: cm.날짜, small: true, compact: true }) : '') +
-        '</a>';
-    }).join('');
-    html += '</div></div>';
-    /* v1.7.13 — 안내 채널: 앱(펫코도니아) 기본 · 카카오톡 공식 채널(앱 미사용·어르신) */
+
+    /* ③ 안내 채널 — v1.7.13: 앱(펫코도니아) 기본 · 카카오톡 공식 채널(앱 미사용·어르신) */
     var curCh = o.안내채널 === '카카오' ? '카카오' : (o.안내채널 === '문자' ? '문자' : '앱');
     html += '<div class="card ow-ch"><div class="card-t"><span class="dot"></span>안내 채널</div>' +
       '<div class="muted small" style="margin-bottom:6px">기본은 앱(펫코도니아) 메시지입니다. 앱을 쓰지 않거나 쓰기 어려운 보호자(어르신)만 카카오톡 공식 채널·문자로 안내하세요.</div>' +
@@ -3504,7 +3601,7 @@ function viewOwner(id) {
       [['앱', '앱(펫코도니아) 기본'], ['카카오', '카카오톡 공식 채널 (앱 미사용·어르신)'], ['문자', '문자 안내']].map(function (kv) {
         return '<button class="ow-ch-b' + (curCh === kv[0] ? ' on' : '') + '" data-owch="' + kv[0] + '">' + kv[1] + '</button>';
       }).join('') + '</div></div>';
-    $('#owD').outerHTML = '<div id="owD">' + html + '</div>';
+    v.innerHTML = html;
     $$('[data-owch]').forEach(function (b) {
       b.onclick = function () {
         var val = this.getAttribute('data-owch');
@@ -6827,7 +6924,7 @@ function viewMore() {
       ['#/admit', '🐶 등원견 배치'], ['#/tasks', '내 업무'], ['#/cart', '장바구니·통합결제'], ['#/handover', '인수인계']
     ]],
     ['아이들', [
-      ['#/dogs', '개체 목록'], ['#/salon', '펫살롱'], ['#/owners', '보호자'], ['#/bodycheck', '멍바디'],
+      ['#/dogs', '등원견 목록'], ['#/owners', '보호자 연락처'], ['#/salon', '펫살롱'], ['#/bodycheck', '멍바디'],
       ['#/training-plan', '🎯 집중·재활훈련'], ['#/assign', '훈련 배정'], ['#/assign/me', '내 배정']
     ]],
     ['근무', [
@@ -7461,17 +7558,17 @@ function viewInventory() {
       }).join('') + '</div><div class="legend"><span><i style="background:#C80808"></i>현재고</span><span><i style="background:#E9C7CF"></i>안전재고</span></div></div>';
     if (d.low.length) html += '<div class="card"><div class="card-t"><span class="dot"></span>부족 품목</div><div class="row">' +
       d.low.map(function (x) { return '<span class="chip ' + (x.상태 === '위험' ? 'bad' : 'warn') + '">' + esc(x.품목명) + ' ' + x.현재고 + '/' + x.안전재고 + '</span>'; }).join('') + '</div></div>';
-    html += '<div class="card"><div class="card-t"><span class="dot"></span>품목</div><table><thead><tr><th>품목</th><th>분류</th><th>현재고</th><th>안전</th><th>판매가</th><th>상태</th><th></th></tr></thead><tbody>' +
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>품목</div><div class="tbl-scroll"><table><thead><tr><th>품목</th><th>분류</th><th>현재고</th><th>안전</th><th>판매가</th><th>상태</th><th></th></tr></thead><tbody>' +
       d.items.map(function (x) {
         return '<tr><td><b>' + esc(x.품목명) + '</b><div class="muted">' + esc(x.sku) + ' · ' + esc(x.규격 || '') + '</div></td>' +
           '<td>' + esc(x.분류) + '</td><td>' + x.현재고 + esc(x.단위) + '</td><td>' + x.안전재고 + '</td><td>' + money(x.판매가) + '</td>' +
           '<td><span class="chip ' + (x.상태 === '위험' ? 'bad' : x.상태 === '부족' ? 'warn' : 'ok') + '">' + esc(x.상태) + '</span></td>' +
           '<td>' + (d.canMove ? '<button class="btn sm" data-move="' + esc(x.sku) + '">입출고</button>' : '') + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-    html += '<div class="card"><div class="card-t"><span class="dot"></span>최근 입출고</div><table><thead><tr><th>날짜</th><th>품목</th><th>유형</th><th>수량</th><th>이동후</th><th>사유</th></tr></thead><tbody>' +
+      }).join('') + '</tbody></table></div></div>';
+    html += '<div class="card"><div class="card-t"><span class="dot"></span>최근 입출고</div><div class="tbl-scroll"><table><thead><tr><th>날짜</th><th>품목</th><th>유형</th><th>수량</th><th>이동후</th><th>사유</th></tr></thead><tbody>' +
       (d.moves.length ? d.moves.slice(0, 15).map(function (m) {
         return '<tr><td>' + esc(m.날짜) + '</td><td>' + esc(m.품목명) + '</td><td>' + esc(m.유형) + '</td><td>' + m.수량 + '</td><td>' + m.이동후 + '</td><td class="muted">' + esc(m.사유) + '</td></tr>';
-      }).join('') : '<tr><td colspan="6" class="muted">이력 없음</td></tr>') + '</tbody></table></div>';
+      }).join('') : '<tr><td colspan="6" class="muted">이력 없음</td></tr>') + '</tbody></table></div></div>';
     $('#invBody').outerHTML = '<div id="invBody">' + html + '</div>';
     $$('[data-move]').forEach(function (b) { b.onclick = function () { stockModal(b.getAttribute('data-move')); }; });
   });
@@ -16252,7 +16349,7 @@ function v170HomeAll(d) {
       return '<div class="v170-tt-row' + (mine ? ' mine' : '') + '">' +
         '<span class="v170-tt-t">' + esc(b.start || '') + '<i>' + esc(b.end || '') + '</i></span>' +
         '<span class="v170-tt-d">' + esc(b.dog || b.유형 || '') + '</span>' +
-        '<span class="v170-tt-s">' + esc(st ? (st.호칭 || st.이름) : (b.staff_id ? b.staff_id : '미배정')) + '</span>' +
+        '<span class="v170-tt-s">' + esc(st ? (st.이름 || st.호칭) : (b.staff_id ? b.staff_id : '미배정')) + '</span>' +
         '<span class="chip mini">' + esc(b.유형 || '') + '</span></div>';
     }).join('') + '</div>';
   }
@@ -16623,11 +16720,12 @@ function v170LeadTeam(d) {
     '<span class="chip" style="margin-left:auto">출근 ' + on.length + ' · 휴무 ' + off.length + '</span></div>' +
     '<div class="v170-team">' + on.map(function (s) {
       var late = s.출근상태 === '지각' || (s.기준 && s.출근 && s.출근 > s.기준);
-      return '<span class="chip ' + (s.출근 ? (late ? 'warn' : 'ok') : '') + '">' + esc(s.호칭 || s.이름) +
+      return '<span class="chip ' + (s.출근 ? (late ? 'warn' : 'ok') : '') + '"><b>' + esc(s.이름 || s.호칭) + '</b>' +
+        (s.호칭 ? ' <span class="muted" style="font-weight:400">' + esc(s.호칭) + '</span>' : '') +
         ' ' + esc(s.코드 || '') + ' ' + esc((s.시작 || '') + '~' + (s.종료 || '')) +
         (s.출근 ? ' · ' + esc(s.출근) : '') + '</span>';
     }).join('') + off.map(function (s) {
-      return '<span class="chip mini">' + esc(s.호칭 || s.이름) + ' ' + esc(s.코드 || '') + '</span>';
+      return '<span class="chip mini"><b>' + esc(s.이름 || s.호칭) + '</b> ' + esc(s.코드 || '') + '</span>';
     }).join('') + '</div></div>';
   box.innerHTML = h;
 }
@@ -16710,10 +16808,12 @@ function v170MedShift(d) {
     '<span class="chip" style="margin-left:auto">' + esc(now) + ' 기준</span></div>' +
     '<div class="v170-team">' + med.map(function (s) {
       var cur = s.시작 && s.종료 && now >= s.시작 && now <= s.종료;
-      return '<span class="chip ' + (cur ? 'ok' : '') + '">' + esc(s.호칭 || s.이름) + ' ' + esc(s.코드 || '') +
+      return '<span class="chip ' + (cur ? 'ok' : '') + '"><b>' + esc(s.이름 || s.호칭) + '</b>' +
+        (s.호칭 ? ' <span class="muted" style="font-weight:400">' + esc(s.호칭) + '</span>' : '') +
+        ' ' + esc(s.코드 || '') +
         ' ' + esc((s.시작 || '') + '~' + (s.종료 || '')) + (s.출근 ? ' · 출근 ' + esc(s.출근) : ' · 미출근') + '</span>';
     }).join('') + off.map(function (s) {
-      return '<span class="chip mini">' + esc(s.호칭 || s.이름) + ' ' + esc(s.코드 || '') + '</span>';
+      return '<span class="chip mini"><b>' + esc(s.이름 || s.호칭) + '</b> ' + esc(s.코드 || '') + '</span>';
     }).join('') + '</div></div>';
   box.innerHTML = h;
 }
@@ -16864,6 +16964,20 @@ function v170ExecQueue() {
 }
 
 /* ② 당일 출퇴근 현황 */
+/* v1.8.4 — 직원을 직무명(호칭)이 아니라 실명으로 보여 준다.
+ * 사용자 지시 "이름으로하던지 조직도로하던지": 명단이 '부문총괄 2팀 케F'처럼 직무만 남아
+ * 누가 미출근인지 알 수 없었다. → 이름을 앞에 굵게, 보조 라벨은 조직도 기준 '케어2팀 · 부문총괄'. */
+function v170OrgLabel(s) {
+  if (!s) return '';
+  var part = String(s.파트 || '').trim(), team = String(s.팀 || '').trim(), nick = String(s.호칭 || '').trim();
+  var org = part;
+  if (team) org = (!part || part === team) ? team : (/^[0-9]/.test(team) ? part + team : part + ' · ' + team);
+  var bits = [];
+  if (org) bits.push(org);
+  if (nick && nick !== org && nick !== team && nick !== part) bits.push(nick);
+  return bits.join(' · ');
+}
+
 function v170AttStats(d) {
   var now = nowHM();
   /* v1.7.11 — 출퇴근 체크 제외 대상은 당일 출퇴근 현황·미출근 집계에서 뺀다. */
@@ -16875,7 +16989,8 @@ function v170AttStats(d) {
     var state0 = inT ? (late ? '지각' : '정상') : (s.기준 && now > s.기준 ? '미출근' : '출근 전');
     if (inT) { out.출근++; if (late) out.지각++; } else if (state0 === '미출근') out.미출근++;
     if (s.퇴근) out.퇴근++;
-    out.rows.push({ 이름: s.호칭 || s.이름, 팀: s.팀 || s.파트 || '', 코드: s.코드 || '', 기준: s.기준 || '',
+    out.rows.push({ 이름: s.이름 || s.호칭 || '', 호칭: s.호칭 || '', 소속: v170OrgLabel(s),
+      팀: s.팀 || s.파트 || '', 코드: s.코드 || '', 기준: s.기준 || '',
       출근: inT, 퇴근: s.퇴근 || '', 상태: state0, 지각분: (late && inT && s.기준) ? Math.max(0, v170Min(inT) - v170Min(s.기준)) : 0 });
   });
   out.rows.sort(function (a, b) {
@@ -16917,14 +17032,14 @@ function v170ExecAtt(d) {
     '<span class="chip ' + (a.미출근 ? 'bad' : '') + '">미출근 ' + a.미출근 + '</span>' +
     '<span class="chip">퇴근 ' + a.퇴근 + '</span></div>' +
     '<div class="v170-att">' + a.rows.filter(function (r) { return r.상태 !== '정상'; }).slice(0, 30).map(function (r) {
-      return '<div class="v170-att-row"><b>' + esc(r.이름) + '</b><span class="muted small">' + esc(r.팀) + ' ' + esc(r.코드) + '</span>' +
+      return '<div class="v170-att-row"><b>' + esc(r.이름) + '</b><span class="muted small">' + esc(r.소속 ? ' ' + r.소속 : (r.팀 ? ' ' + r.팀 : '')) + '</span>' +
         '<span class="spacer"></span>' +
         (r.출근 ? '<span class="muted small">' + esc(r.출근) + '</span>' : '<span class="muted small">기준 ' + esc(r.기준) + '</span>') +
         '<span class="chip mini ' + (r.상태 === '지각' ? 'warn' : (r.상태 === '미출근' ? 'bad' : '')) + '">' + esc(r.상태) + (r.지각분 ? ' ' + r.지각분 + '분' : '') + '</span></div>';
     }).join('') + '</div>' +
     '<details style="margin-top:6px"><summary class="muted small">전체 ' + a.전체 + '명 보기</summary><div class="v170-att">' +
     a.rows.map(function (r) {
-      return '<div class="v170-att-row"><b>' + esc(r.이름) + '</b><span class="muted small">' + esc(r.팀) + ' ' + esc(r.코드) + '</span>' +
+      return '<div class="v170-att-row"><b>' + esc(r.이름) + '</b><span class="muted small">' + esc(r.소속 ? ' ' + r.소속 : (r.팀 ? ' ' + r.팀 : '')) + '</span>' +
         '<span class="spacer"></span><span class="muted small">' + esc(r.출근 || '-') + ' ~ ' + esc(r.퇴근 || '-') + '</span>' +
         '<span class="chip mini">' + esc(r.상태) + '</span></div>';
     }).join('') + '</div></details></div>';
@@ -17709,9 +17824,9 @@ var V173_MENU = [
     ] }
   ] },
   { k: 'care', icon: '🐶', label: '등원견 · 케어', mids: [
-    { k: 'care/dog', label: '개체 · 보호자', leaves: [
-      { nav: 'dogs', href: '#/dogs', label: '아이들 목록' },
-      { nav: 'owners', href: '#/owners', label: '보호자' },
+    { k: 'care/dog', label: '등원견 · 보호자', leaves: [
+      { nav: 'dogs', href: '#/dogs', label: '🐶 등원견 · 아이들' },
+      { nav: 'owners', href: '#/owners', label: '보호자 연락·출입' },
       { nav: 'bodycheck', href: '#/bodycheck', label: '멍바디' },
       { nav: 'voucher', href: '#/voucher', label: '🎟 바우처 · 회차권' },
       { nav: 'coupon', href: '#/coupon', label: '🏷 인앱 쿠폰' }
