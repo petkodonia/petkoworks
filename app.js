@@ -3570,7 +3570,7 @@ function viewOwner(id) {
       var cm = (d.media || []).filter(function (mm) { return mm.dog_id === x.dog_id; })[0];
       return '<div class="ow-dog">' + dgPhoto(x, 52, 64) +
         '<div class="dg-main"><a class="dg-nm" href="#/dogs/' + esc(x.dog_id) + '"><b>' + esc(x.이름) + '</b>' +
-        '<span class="br">' + esc(x.견종 || '-') + ' · ' + esc(x.체중구간 || '-') + '</span>' +
+        '<span class="br">' + [esc(x.견종 || ''), esc(x.체중구간 || '')].filter(function (t) { return t && t !== '-'; }).join(' · ') + '</span>' +
         '<span class="chip mini ' + (x.상태 === '재원' ? 'ok' : '') + '">' + esc(x.상태 || '-') + '</span></a>' +
         '<div class="dg-sub">' + esc(x.dog_id) + (x.투약여부 === '있음' ? ' · 💊 ' + esc(x.약물명 || '투약') : '') + '</div>' +
         (cm ? bubble({ 이름: (cm.촬영자 && cm.촬영자.이름) || cm.코멘트작성자, 배지: cm.촬영자 && cm.촬영자.배지,
