@@ -12795,6 +12795,10 @@ function capPaintLive(on) {
   if (on) document.body.classList.add('cap-live');
 }
 
+/* v1.8.4 — 마이크(오디오) 때문에 카메라까지 막히던 문제.
+ * 안드로이드 WebView·일부 기기에서 audio 트랙만 못 열어도('Could not start audio source',
+ * NotReadableError/AbortError/NotAllowedError) getUserMedia 전체가 실패해 카메라 화면이 뜨지 않았다.
+ * → 영상이면 소리까지 시도하되, 실패하면 곧바로 무음(video only)으로 다시 열어 카메라는 반드시 뜨게 한다. */
 function capCameraOpen(facing) {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     toast('이 기기/브라우저에서는 카메라를 열 수 없습니다. [📁]로 올려 주세요.', 3500);
@@ -12804,23 +12808,34 @@ function capCameraOpen(facing) {
   capStopStream();
   var hint = document.querySelector('#capHint');
   if (hint) { hint.hidden = false; hint.innerHTML = '카메라를 여는 중…'; }
-  navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: want }, width: { ideal: 1080 }, height: { ideal: 1920 } }, audio: true
-  }).catch(function () {
-    /* 전면 카메라가 없거나 제약을 못 맞추면 기본 카메라로 한 번 더 */
-    return navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-  }).then(function (s) {
+  var wantAudio = CAP.mode !== 'photo';
+  var video = { facingMode: { ideal: want }, width: { ideal: 1080 }, height: { ideal: 1920 } };
+  var tries = [];
+  if (wantAudio) tries.push({ video: video, audio: true });   /* ① 소리까지 */
+  tries.push({ video: video, audio: false });                 /* ② 무음 — 마이크 때문에 막혔을 때 */
+  tries.push({ video: true, audio: false });                  /* ③ 제약도 빼고 기본 카메라 */
+  var idx = 0, lastErr = null;
+  function attempt() {
+    if (idx >= tries.length) return Promise.reject(lastErr || new Error('카메라를 열 수 없습니다.'));
+    var c = tries[idx++];
+    return navigator.mediaDevices.getUserMedia(c).catch(function (e) { lastErr = e; return attempt(); });
+  }
+  attempt().then(function (s) {
     CAP.stream = s; CAP.facing = want;
+    var hasAudio = !!(s.getAudioTracks && s.getAudioTracks().length);
+    CAP.silent = !!wantAudio && !hasAudio;
     var vid = document.querySelector('#capPrev');
     if (vid) { vid.srcObject = s; vid.play().catch(function () { }); }
     capPaintLive(true);
     document.addEventListener('keydown', capKeyEsc);
     setTimeout(capGuidePaint, 60);
-    toast(want === 'user' ? '전면 카메라 준비 완료' : '후면 카메라 준비 완료');
+    toast((want === 'user' ? '전면' : '후면') + ' 카메라 준비 완료' +
+      (CAP.silent ? ' · 마이크를 열지 못해 무음으로 촬영합니다' : ''));
   }).catch(function (e) {
     var h2 = document.querySelector('#capHint');
     if (h2) { h2.hidden = false; h2.innerHTML = '[카메라 열기]를 누르면 촬영 화면이 켜집니다.<br>아래 <b>촬영 버튼</b>을 눌러도 바로 열립니다.'; }
-    toast('카메라를 열지 못했습니다: ' + (e && e.message ? e.message : e) + ' · 📁로 올려 주세요.', 4000);
+    toast('카메라를 열지 못했습니다: ' + (e && e.message ? e.message : e) +
+      ' · 권한(설정 > 사이트 권한 > 카메라)을 확인하거나 📁로 올려 주세요.', 4200);
   });
 }
 
