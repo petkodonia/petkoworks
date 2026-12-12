@@ -19315,7 +19315,7 @@ function pnSvcStateText(dog, key) {
   if (!pnHasSvc(dog, key)) return '이용 안내';
   var rows = pnRowsFor(dog, key, {});
   if (rows.length) return rows[0].status;
-  return '가입 중';
+  return '예정된 일정 없음';
 }
 function pnSvcHeadHtml(dog, key) {
   var joined = pnHasSvc(dog, key);
