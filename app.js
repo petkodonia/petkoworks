@@ -12173,10 +12173,10 @@ function v161GuardianView(tok) {
       tabs[i].onclick = function () { v161GuardianTab(this.getAttribute('data-gtab')); };
     }
     pnBindNote();
+    gNotifStart(tok);   /* v1.8.6 — 알림 폴링을 먼저 걸어 벨이 빨리 뜨게(다른 호출 뒤로 밀리지 않도록) */
     if (typeof gReqBind === 'function') gReqBind(tok);
     v161GuardianStore();
     pnTrackLoop();
-    gNotifStart(tok);
     v161GuardianBenefits();
     v161GuardianPays();
     v161GuardianChat(true);
