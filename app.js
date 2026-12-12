@@ -7396,19 +7396,24 @@ function salonBookModal(bookId) {
       '<div class="foot"><button class="btn" id="bkClose">닫기</button><button class="btn primary" id="bkSave">저장</button></div>';
     modal(html);
     var calc = function () {
+      if (!$('#bkMenu') || !$('#bkPrice')) return;
       var opts = $$('#bkOpts input:checked').map(function (x) { return x.value; });
       guard(api('salon_calc', { menu: $('#bkMenu').value, 체중kg: $('#bkKg').value, 모질: $('#bkCoat').value,
                                  엉킴: $('#bkTan').value, 옵션: opts })).then(function (r) {
-        var rate = +$('#bkRate').value || 0, fixed = +$('#bkFixed').value || 0;
+        /* 응답이 늦게 오는 사이에 모달을 닫았을 수 있다 — 없으면 그린다. */
+        var box = $('#bkPrice'), rateEl = $('#bkRate'), fixEl = $('#bkFixed');
+        if (!box || !r) return;
+        var rate = +((rateEl || {}).value || 0) || 0, fixed = +((fixEl || {}).value || 0) || 0;
         var unit = fixed > 0 ? fixed : Math.round(r.정가 * (100 - rate) / 100);
-        $('#bkPrice').innerHTML = '<b>정가 ' + money(r.정가) + '원</b> · ' + r.소요분 + '분' +
-          '<div class="muted">' + r.lines.map(function (x) { return esc(x.항목) + ' ' + money(x.금액); }).join(' · ') + '</div>' +
+        box.innerHTML = '<b>정가 ' + money(r.정가) + '원</b> · ' + r.소요분 + '분' +
+          '<div class="muted">' + (r.lines || []).map(function (x) { return esc(x.항목) + ' ' + money(x.금액); }).join(' · ') + '</div>' +
           '<div>최종 <b class="red">' + money(unit) + '원</b> · 예약금 ' + money(r.예약금) + '원</div>';
       });
     };
     // 개체 목록
     api('dogs', {}).then(function (dd) {
       var sel = $('#bkDog');
+      if (!sel) return;
       sel.innerHTML = (dd.dogs || []).map(function (x) {
         return '<option value="' + esc(x.dog_id) + '"' + (cur && cur.dog_id === x.dog_id ? ' selected' : '') + '>' +
           esc(x.이름) + ' · ' + esc(x.견종) + (x.보호자 ? ' / ' + esc(x.보호자) : '') + '</option>';
@@ -7417,6 +7422,7 @@ function salonBookModal(bookId) {
     });
     ['#bkMenu', '#bkKg', '#bkCoat', '#bkTan', '#bkRate', '#bkFixed'].forEach(function (s) { $(s).onchange = calc; $(s).oninput = calc; });
     $$('#bkOpts input').forEach(function (x) { x.onchange = calc; });
+    calc();   /* 개체 목록을 기다리지 않고 바로 가격을 계산한다(느린 회선에서도 바로 보임) */
     $('#bkClose').onclick = closeModal;
     $('#bkSave').onclick = function () {
       var opts = $$('#bkOpts input:checked').map(function (x) { return x.value; });
