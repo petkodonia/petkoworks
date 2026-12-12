@@ -2173,3 +2173,10 @@ body.nda-lock{overflow:hidden}
   .salon-slot{min-height:32px}
   .sal-t{font-size:9.5px}
 }
+
+/* 타임테이블 — 하루 18칸이 화면을 다 먹지 않게 박스 안에서 넘긴다(예약 일정·캘린더가 바로 보이도록) */
+.sal-tt{max-height:min(56vh,540px);overflow-y:auto;overscroll-behavior:contain;border-radius:10px;
+  scrollbar-width:thin;scrollbar-color:#DADADA transparent}
+.sal-tt::-webkit-scrollbar{width:5px}
+.sal-tt::-webkit-scrollbar-thumb{background:#DEDEDE;border-radius:4px}
+@media(max-width:640px){ .sal-tt{max-height:min(46vh,420px)} }

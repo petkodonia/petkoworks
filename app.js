@@ -7191,7 +7191,7 @@ function salonTableHtml(d) {
           (x.예약여부 ? ' ✓' : ' <button class="btn sm" data-link="' + esc(x.session_id || x.dog_id) + '" data-dog="' + esc(x.dog_id) + '">+ 미용</button>') + '</span>';
       }).join('') + '</div></div>';
   }
-  var body = gs.length ? salonDayHtml(d)
+  var body = gs.length ? '<div class="sal-tt">' + salonDayHtml(d) + '</div>'
     : '<div class="sal-empty">미용사 설정이 없습니다. 마스터 설계에서 미용사를 추가해 주세요.</div>';
   return '<div class="card sal-sec">' + head + link + body + '</div>';
 }
