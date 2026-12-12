@@ -7544,8 +7544,8 @@ function salonBookModal(bookId) {
         return '<option value="' + esc(x.dog_id) + '"' + (cur && cur.dog_id === x.dog_id ? ' selected' : '') + '>' +
           esc(x.이름) + ' · ' + esc(x.견종) + (x.보호자 ? ' / ' + esc(x.보호자) : '') + '</option>';
       }).join('');
-      sel.onchange = function () { salonDogFill(cur); calc(); };
-      salonDogFill(cur);
+      sel.onchange = function () { salonDogFill(cur, dd.dogs || []); calc(); };
+      salonDogFill(cur, dd.dogs || []);
       calc();
     });
     ['#bkMenu', '#bkKg', '#bkCoat', '#bkTan', '#bkRate', '#bkFixed'].forEach(function (s) { $(s).onchange = calc; $(s).oninput = calc; });
@@ -7569,12 +7569,20 @@ function salonBookModal(bookId) {
 
 /** 예약 모달 — 개체를 고르면 견종·체중·보호자·연락처·미용주기·다음 미용을 채운다(멍멍이 연동). */
 var SALON_W_BY_BAND = { '~8': 6, '~12': 10, '~16': 14, '~20': 18, '~24': 22, '24+': 26 };
-function salonDogFill(cur) {
+function salonDogFill(cur, list) {
   var sel = $('#bkDog'), box = $('#bkDogInfo');
   if (!sel || !box) return;
   var id = sel.value;
   if (!id) { box.innerHTML = ''; return; }
-  var opt = sel.options[sel.selectedIndex] || {};
+  /* 먼저 목록에 있는 값으로 바로 보여 주고, 상세(연락처·주기·다음 예약)는 도착하면 덮어쓴다. */
+  var quick = null;
+  (list || []).forEach(function (x) { if (x.dog_id === id) quick = x; });
+  if (quick) {
+    box.innerHTML = '<div class="sal-doginfo-t">' + esc(quick.이름) + '</div><div class="row" style="gap:4px">' +
+      '<span class="chip mini">' + esc(quick.견종 || '') + '</span>' +
+      (quick.보호자 ? '<span class="chip mini">보호자 ' + esc(quick.보호자) + '</span>' : '') +
+      '</div><div class="muted small">보호자·체중·미용주기를 불러오는 중…</div>';
+  }
   api('dog', { id: id }).then(function (d) {
     if (!d || !d.dog) return;
     var g = d.dog, own = d.owner || {};
