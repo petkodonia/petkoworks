@@ -6975,7 +6975,9 @@ document.addEventListener('DOMContentLoaded', function () {
  * v1.5.0 화면 — 펫살롱 · 장바구니/통합결제 · 재고 · 마스터 설계 · 보호자 뷰
  * ===================================================================== */
 
-var SV = { date: todayStr(), view: 'day', groomer: '' };
+var SV = { date: todayStr(), view: 'day', groomer: '', listTab: 'today', calMonth: '' };
+/* 데이터 슬롯 — 일(타임테이블)·주·월(서비스 캘린더) 응답을 따로 보관해 필요한 부분만 다시 그린다. */
+var SD = { day: null, dayDate: '', cal: null, calMonth: '', week: null, weekDate: '' };
 
 function svcChips(list) {
   if (!list || !list.length) return '';
@@ -6986,7 +6988,7 @@ function isMaster() { return !!(state.user && state.user.canMaster); }
 /* ------------------------------ 펫살롱 ------------------------------ */
 function viewSalon() {
   var v = $('#view');
-  v.innerHTML = pageHead('펫살롱', '예약 타임라인 · 자동 가격 · 알림장',
+  v.innerHTML = pageHead('펫살롱', '오늘 타임테이블 · 예약 일정 · 서비스 캘린더',
     '<a class="btn sm" href="#/salon/stats" data-lead="1">매출·재방문</a>' +
     '<button class="btn sm primary" id="salonNew">+ 예약</button>') +
     '<div class="row" style="gap:6px;margin-bottom:10px">' +
@@ -6995,26 +6997,35 @@ function viewSalon() {
     '<button class="btn sm" id="svNext">→</button>' +
     '<button class="btn sm" id="svToday">오늘</button>' +
     '<span class="spacer"></span>' +
-    '<button class="btn sm" data-sv="day">일</button>' +
-    '<button class="btn sm" data-sv="week">주</button>' +
-    '<button class="btn sm" data-sv="month">월</button>' +
-    '</div><div id="salonBody" class="empty">불러오는 중…</div>';
-  var load = function () {
-    swr('salon_board', { date: SV.date, view: SV.view }, function (d) {
-      if (!d) return;
-      salonRender(d);
-    }).catch(function (e) { $('#salonBody').outerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
-  };
-  $('#svPrev').onclick = function () { SV.date = shiftSalonDate(SV.date, SV.view, -1); load(); $('#svDate').value = SV.date; };
-  $('#svNext').onclick = function () { SV.date = shiftSalonDate(SV.date, SV.view, 1); load(); $('#svDate').value = SV.date; };
-  $('#svToday').onclick = function () { SV.date = todayStr(); $('#svDate').value = SV.date; load(); };
-  $('#svDate').onchange = function () { SV.date = this.value || todayStr(); load(); };
+    '<div class="sal-tabs">' +
+    '<button class="sal-tab' + (SV.view === 'day' ? ' on' : '') + '" data-sv="day">타임테이블</button>' +
+    '<button class="sal-tab' + (SV.view === 'week' ? ' on' : '') + '" data-sv="week">주간</button>' +
+    '<button class="sal-tab' + (SV.view === 'month' ? ' on' : '') + '" data-sv="month">월간 달력</button>' +
+    '</div></div><div id="salonBody" class="empty">불러오는 중…</div>';
+  $('#svPrev').onclick = function () { SV.date = shiftSalonDate(SV.date, SV.view, -1); salonDateChange(); };
+  $('#svNext').onclick = function () { SV.date = shiftSalonDate(SV.date, SV.view, 1); salonDateChange(); };
+  $('#svToday').onclick = function () { SV.date = todayStr(); SV.listTab = 'today'; salonDateChange(); };
+  $('#svDate').onchange = function () { SV.date = this.value || todayStr(); salonDateChange(); };
   $$('[data-sv]').forEach(function (b) {
-    b.onclick = function () { SV.view = b.getAttribute('data-sv'); load(); };
+    b.onclick = function () {
+      SV.view = b.getAttribute('data-sv');
+      SV.listTab = SV.view === 'month' ? 'month' : 'today';
+      $$('[data-sv]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      salonLoad();
+    };
   });
   $('#salonNew').onclick = function () { salonBookModal(null); };
-  load();
+  salonLoad();
 }
+
+/** 날짜 이동 — 달력 기준월도 함께 옮긴다. */
+function salonDateChange() {
+  SV.calMonth = monthOf(SV.date);
+  var inp = $('#svDate');
+  if (inp) inp.value = SV.date;
+  salonLoad();
+}
+
 function shiftSalonDate(d, view, n) {
   if (view === 'month') {
     var p = d.split('-'), y = +p[0], m = +p[1] + n;
@@ -7023,47 +7034,171 @@ function shiftSalonDate(d, view, n) {
   }
   return addDays(d, view === 'week' ? 7 * n : n);
 }
+
 var SALON_ST_CLASS = { '예약': '', '확정': 'ok', '도착': 'warn', '완료': 'done', '노쇼': 'bad', '취소': 'off' };
+var SALON_ST_CHIP = { '예약': '', '확정': 'ok', '도착': 'warn', '완료': 'ok', '노쇼': 'bad', '취소': '' };
 
-function salonRender(d) {
-  var html = '';
-  // 요약
-  html += '<div class="grid g4" style="margin-bottom:10px">' +
-    stat('예약', nf(d.stats.건수)) + stat('완료', nf(d.stats.완료)) +
-    stat('노쇼', nf(d.stats.노쇼), d.stats.노쇼 > 0) + stat('매출', money(d.stats.매출) + '원') + '</div>';
+/* 서비스 구분 색 — 메뉴 이름으로 갈래를 정한다(달력 점·범례). */
+var SALON_SVC = [
+  { k: 'svc1', n: '전체미용', re: /전체미용/ },
+  { k: 'svc2', n: '부분미용', re: /부분미용/ },
+  { k: 'svc3', n: '목욕·건조', re: /목욕/ },
+  { k: 'svc4', n: '위생관리', re: /위생/ },
+  { k: 'svc5', n: '스포팅', re: /스포팅/ },
+  { k: 'svc6', n: '디셰딩', re: /디셰딩/ },
+  { k: 'svc7', n: '스파', re: /스파/ },
+  { k: 'svc8', n: '기타', re: /[\s\S]/ }
+];
+function salonSvcKey(menu) {
+  for (var i = 0; i < SALON_SVC.length; i++) if (SALON_SVC[i].re.test(String(menu || ''))) return SALON_SVC[i].k;
+  return 'svc8';
+}
+function salonSvcName(k) {
+  for (var i = 0; i < SALON_SVC.length; i++) if (SALON_SVC[i].k === k) return SALON_SVC[i].n;
+  return '기타';
+}
 
-  // 등원견 원클릭 연계
-  if (d.등원견 && d.등원견.length) {
-    html += '<div class="card" style="padding:10px"><div class="card-t" style="margin-bottom:6px"><span class="dot"></span>등원견 미용 연계</div><div class="row">';
-    d.등원견.forEach(function (x) {
-      html += '<span class="chip ' + (x.예약여부 ? 'ok' : '') + '">' + esc(x.개체) + ' · ' + esc(x.사업부) +
-        (x.예약여부 ? ' ✓' : ' <button class="btn sm" data-link="' + esc(x.session_id || x.dog_id) + '" data-dog="' + esc(x.dog_id) + '">+ 미용</button>') + '</span>';
-    });
-    html += '</div></div>';
+/** 화면에 필요한 것만 받는다 — 일: day + month, 주: week, 월: month. */
+function salonLoad() {
+  if (SV.view === 'week') {
+    salonLoadWeek();
+    salonLoadCal();
+    return;
   }
-
-  if (SV.view === 'day') html += salonDayHtml(d);
-  else if (SV.view === 'week') html += salonWeekHtml(d);
-  else html += salonMonthHtml(d);
-
-  $('#salonBody').outerHTML = '<div id="salonBody">' + html + '</div>';
-  $$('[data-link]').forEach(function (b) {
-    b.onclick = function () {
-      var sid = b.getAttribute('data-link'), did = b.getAttribute('data-dog');
-      guard(api('salon_link', { session_id: sid.indexOf('SE') === 0 ? sid : '', dog_id: did, date: SV.date })).then(function (r) {
-        toast('미용 예약을 만들었습니다 (' + (r.start || '') + ')'); viewSalon();
-      });
-    };
+  if (SV.view === 'month') {
+    salonLoadCal();
+    salonPaint();
+    return;
+  }
+  swr('salon_board', { date: SV.date, view: 'day' }, function (d) {
+    if (SV.view !== 'day' || SV.date !== d.date) return;
+    SD.day = d; SD.dayDate = d.date; salonPaint();
   });
-  $$('[data-book]').forEach(function (el) {
-    el.onclick = function () { salonBookModal(el.getAttribute('data-book')); };
+  if (SV.listTab === 'week') salonLoadWeek();
+  salonLoadCal();
+}
+
+function salonLoadWeek() {
+  var want = SV.date;
+  swr('salon_board', { date: want, view: 'week' }, function (d) {
+    if (SV.date !== want || SV.view === 'month') return;
+    SD.week = d; SD.weekDate = want; salonPaint();
   });
 }
 
+function salonLoadCal() {
+  var m = SV.calMonth || monthOf(SV.date);
+  swr('salon_board', { date: m + '-01', view: 'month' }, function (d) {
+    if (m !== (SV.calMonth || monthOf(SV.date))) return;
+    SD.cal = d; SD.calMonth = m; salonPaint();
+  });
+}
+
+function salonCal(month) {
+  var m = month || SV.calMonth || monthOf(SV.date);
+  return (SD.cal && SD.calMonth === m) ? SD.cal : null;
+}
+
+function salonPaint() {
+  var host = $('#salonBody');
+  if (!host) return;
+  var html = '';
+  if (SV.view === 'month') {
+    var mc = salonCal();
+    html = (mc ? salonStatsHtml(mc) : '') + salonCalHtml(true) + salonListHtml(SD.day, 'month');
+  } else if (SV.view === 'week') {
+    var w = (SD.week && SD.weekDate === SV.date) ? SD.week : null;
+    if (!w) { host.className = 'empty'; host.innerHTML = '불러오는 중…'; return; }
+    html = salonStatsHtml(w) + salonWeekBoardHtml(w) + salonCalHtml(false);
+  } else {
+    var d = (SD.day && SD.dayDate === SV.date) ? SD.day : null;
+    if (!d) { host.className = 'empty'; host.innerHTML = '불러오는 중…'; return; }
+    html = salonStatsHtml(d) + '<div class="sal-dash">' + salonTableHtml(d) +
+      '<div class="sal-side">' + salonListHtml(d) + salonCalHtml(false) + '</div></div>';
+  }
+  host.className = '';
+  host.innerHTML = html;
+  salonBind(host);
+}
+
+function salonBind(host) {
+  $$('[data-book]', host).forEach(function (el) {
+    el.onclick = function () { salonBookDetail(el.getAttribute('data-book')); };
+  });
+  $$('[data-link]', host).forEach(function (b) {
+    b.onclick = function (e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      var sid = b.getAttribute('data-link'), did = b.getAttribute('data-dog');
+      guard(api('salon_link', { session_id: sid.indexOf('SE') === 0 ? sid : '', dog_id: did, date: SV.date })).then(function (r) {
+        toast('미용 예약을 만들었습니다 (' + (r.start || '') + ')');
+        viewSalon();
+      });
+    };
+  });
+  $$('[data-new]', host).forEach(function (b) {
+    b.onclick = function (e) { if (e && e.stopPropagation) e.stopPropagation(); salonBookModal(null); };
+  });
+  $$('[data-mday]', host).forEach(function (el) {
+    el.onclick = function () {
+      SV.date = el.getAttribute('data-mday');
+      SV.calMonth = monthOf(SV.date);
+      SV.view = 'day'; SV.listTab = 'today';
+      viewSalon();
+    };
+  });
+  $$('[data-calnav]', host).forEach(function (b) {
+    b.onclick = function (e) { if (e && e.stopPropagation) e.stopPropagation(); salonCalNav(+b.getAttribute('data-calnav')); };
+  });
+  $$('[data-list]', host).forEach(function (b) {
+    b.onclick = function () {
+      SV.listTab = b.getAttribute('data-list');
+      if (SV.listTab === 'week') salonLoadWeek();
+      if (SV.listTab === 'month') salonLoadCal();
+      salonPaint();
+    };
+  });
+}
+
+function salonCalNav(n) {
+  var m = SV.calMonth || monthOf(SV.date);
+  var p = m.split('-'), y = +p[0], mo = +p[1] + n;
+  if (mo < 1) { mo = 12; y--; } if (mo > 12) { mo = 1; y++; }
+  SV.calMonth = y + '-' + pad2(mo);
+  if (SV.view === 'month') SV.date = SV.calMonth + '-01';
+  SD.cal = null;
+  salonPaint();
+  salonLoadCal();
+}
+
+function salonStatsHtml(d) {
+  var s = (d && d.stats) || {};
+  return '<div class="grid g4" style="margin-bottom:10px">' +
+    stat('예약', nf(s.건수)) + stat('완료', nf(s.완료)) +
+    stat('노쇼', nf(s.노쇼), s.노쇼 > 0) + stat('매출', money(s.매출) + '원') + '</div>';
+}
+
+/** ① 당일 타임테이블 — 지금 화면 그대로를 첫 영역에 둔다. */
+function salonTableHtml(d) {
+  var gs = d.groomers || [];
+  var head = '<div class="sal-sec-h"><b>오늘 타임테이블</b>' +
+    '<span class="muted">' + esc(dateKo(d.date || SV.date)) + ' · 미용사 ' + gs.length + '명</span>' +
+    '<button class="btn sm ghost" data-new="1" style="margin-left:auto">+ 예약</button></div>';
+  var link = '';
+  if (d.등원견 && d.등원견.length) {
+    link = '<div class="sal-link"><div class="sal-link-h">등원견 미용 연계</div><div class="row">' +
+      d.등원견.map(function (x) {
+        return '<span class="chip mini' + (x.예약여부 ? ' ok' : '') + '">' + esc(x.개체) + ' · ' + esc(x.사업부) +
+          (x.예약여부 ? ' ✓' : ' <button class="btn sm" data-link="' + esc(x.session_id || x.dog_id) + '" data-dog="' + esc(x.dog_id) + '">+ 미용</button>') + '</span>';
+      }).join('') + '</div></div>';
+  }
+  var body = gs.length ? salonDayHtml(d)
+    : '<div class="sal-empty">미용사 설정이 없습니다. 마스터 설계에서 미용사를 추가해 주세요.</div>';
+  return '<div class="card sal-sec">' + head + link + body + '</div>';
+}
+
 function salonDayHtml(d) {
-  if (!d.groomers.length) return '<div class="empty">미용사 설정이 없습니다. 마스터 설계에서 미용사를 추가해 주세요.</div>';
   var html = '<div class="salon-grid">';
-  d.groomers.forEach(function (g) {
+  (d.groomers || []).forEach(function (g) {
     var slots = (d.slots || {})[g.staff_id] || [];
     html += '<div class="salon-col' + (g.근무일 ? '' : ' off') + '">' +
       '<div class="salon-col-h"><b>' + esc(g.이름) + '</b>' +
@@ -7079,10 +7214,18 @@ function salonDayHtml(d) {
   html += '</div>';
   return html;
 }
+
+/** 주간 보드 — 좁은 화면에서는 가로로 넘겨 본다(칸이 눌려 글자가 세로로 쪼개지지 않게). */
+function salonWeekBoardHtml(d) {
+  var head = '<div class="sal-sec-h"><b>주간 보드</b>' +
+    '<span class="muted">' + esc(dateKo(d.from)) + ' ~ ' + esc(dateKo(d.to)) + '</span></div>';
+  return '<div class="card sal-sec">' + head + '<div class="sal-week-wrap">' + salonWeekHtml(d) + '</div></div>';
+}
+
 function salonWeekHtml(d) {
   var html = '<div class="salon-week">';
-  d.days.forEach(function (day) {
-    var list = d.bookings.filter(function (b) { return b.날짜 === day.날짜 && b.상태 !== '취소'; });
+  (d.days || []).forEach(function (day) {
+    var list = (d.bookings || []).filter(function (b) { return b.날짜 === day.날짜 && b.상태 !== '취소'; });
     html += '<div class="salon-wday' + (day.날짜 === todayStr() ? ' today' : '') + '">' +
       '<div class="salon-wday-h"><b>' + dateKo(day.날짜) + '</b><span class="muted">' + day.건수 + '건 · ' + money(day.매출) + '원</span></div>';
     list.sort(function (a, b) { return a.시작 < b.시작 ? -1 : 1; });
@@ -7095,19 +7238,116 @@ function salonWeekHtml(d) {
   });
   return html + '</div>';
 }
-function salonMonthHtml(d) {
-  var first = d.from, startDow = new Date(first + 'T12:00:00').getDay();
-  var html = '<div class="salon-month">';
-  ['일', '월', '화', '수', '목', '금', '토'].forEach(function (w) { html += '<div class="salon-mh">' + w + '</div>'; });
-  for (var i = 0; i < ((startDow + 6) % 7); i++) html += '<div class="salon-mcell empty-cell"></div>';
-  d.days.forEach(function (day) {
-    html += '<div class="salon-mcell' + (day.날짜 === todayStr() ? ' today' : '') + '" data-mday="' + day.날짜 + '">' +
-      '<div class="salon-mday">' + (+day.날짜.substring(8, 10)) + '</div>' +
-      (day.건수 ? '<div class="salon-mn">' + day.건수 + '건</div><div class="muted">' + money(day.매출) + '원</div>' : '') + '</div>';
-  });
-  html += '</div>';
-  return html;
+
+/** ② 예약 일정 — 오늘/이번 주/이번 달. 줄을 누르면 예약 상세(상태 변경·수정). */
+function salonListHtml(dayData, forceTab) {
+  var tab = forceTab || SV.listTab || 'today';
+  var cal = salonCal();
+  var weekData = (SD.week && SD.weekDate === SV.date) ? SD.week : null;
+  var live = function (b) { return b.상태 !== '취소'; };
+  var todayList = ((dayData && dayData.bookings) || []).filter(function (b) { return b.날짜 === SV.date; });
+  var weekList = weekData ? (weekData.bookings || []).filter(live) : null;
+  var monthList = cal ? (cal.bookings || []).filter(live) : null;
+  var rows = tab === 'week' ? (weekList || []) : tab === 'month' ? (monthList || []) : todayList.filter(live);
+  rows = rows.slice().sort(function (a, b) { return (a.날짜 + a.시작) < (b.날짜 + b.시작) ? -1 : 1; });
+
+  var head = '<div class="sal-sec-h"><b>펫살롱 예약 일정</b>' +
+    '<span class="muted">' + (tab === 'today' ? esc(dateKo(SV.date)) : tab === 'week' ? '이번 주' : (+(SV.calMonth || monthOf(SV.date)).substring(5, 7)) + '월') + '</span>';
+  if (forceTab) {
+    head += '<button class="btn sm ghost" data-new="1" style="margin-left:auto">+ 예약</button>';
+  } else {
+    head += '<div class="sal-tabs" style="margin-left:auto">' +
+      '<button class="sal-tab' + (tab === 'today' ? ' on' : '') + '" data-list="today">오늘<i>' + todayList.filter(live).length + '</i></button>' +
+      '<button class="sal-tab' + (tab === 'week' ? ' on' : '') + '" data-list="week">이번 주' + (weekList ? '<i>' + weekList.length + '</i>' : '') + '</button>' +
+      '<button class="sal-tab' + (tab === 'month' ? ' on' : '') + '" data-list="month">이번 달' + (monthList ? '<i>' + monthList.length + '</i>' : '') + '</button>' +
+      '</div>';
+  }
+  head += '</div>';
+
+  var body;
+  if (!rows.length) {
+    body = '<div class="sal-empty"><div>' + (tab === 'today' ? esc(dateKo(SV.date)) + ' 예약이 없습니다.' : '해당 기간 예약이 없습니다.') + '</div>' +
+      '<button class="btn sm primary" data-new="1">+ 예약 등록</button></div>';
+  } else {
+    body = '<div class="sal-list">';
+    var lastDate = '';
+    rows.forEach(function (b) {
+      if (tab !== 'today' && b.날짜 !== lastDate) {
+        lastDate = b.날짜;
+        body += '<div class="sal-day-g">' + esc(dateKo(b.날짜)) + '</div>';
+      }
+      body += salonRowHtml(b);
+    });
+    body += '</div>';
+  }
+  return '<div class="card sal-sec">' + head + body + '</div>';
 }
+
+function salonRowHtml(b) {
+  var cls = SALON_ST_CLASS[b.상태] || '';
+  var opt = (b.옵션 && b.옵션.length) ? ' + ' + b.옵션.join(',') : '';
+  return '<div class="sal-item ' + cls + '" data-book="' + esc(b.book_id) + '">' +
+    '<div class="sal-it-t">' + esc(b.시작) + '<span>' + esc(b.종료) + '</span></div>' +
+    '<div class="sal-it-m"><div class="sal-it-n">' + esc(b.개체 || '(개체 미지정)') +
+    ' <span class="muted">' + esc(b.견종 || '') + '</span></div>' +
+    '<div class="sal-it-s">' + esc(b.미용사 || '') + ' · ' + esc(b.메뉴 || '') + esc(opt) + ' · ' + money(b.최종가) + '원</div></div>' +
+    '<span class="chip mini ' + (SALON_ST_CHIP[b.상태] || '') + '">' + esc(b.상태) + '</span></div>';
+}
+
+/** ③ 서비스 캘린더 — 날짜별 건수·서비스 구분·매출. 날짜를 누르면 그 날 타임테이블. */
+function salonCalHtml(big) {
+  var m = SV.calMonth || monthOf(SV.date);
+  var cal = salonCal(m);
+  var byDay = {}, seen = {};
+  ((cal && cal.bookings) || []).forEach(function (b) {
+    if (b.상태 === '취소') return;
+    var o = byDay[b.날짜] || (byDay[b.날짜] = { n: 0, 매출: 0, svc: {} });
+    o.n++; o.매출 += (+b.최종가 || 0);
+    var k = salonSvcKey(b.메뉴);
+    o.svc[k] = true; seen[k] = true;
+  });
+
+  var head = '<div class="sal-sec-h"><b>서비스 캘린더</b>' +
+    '<span class="muted">' + (big ? '날짜를 누르면 그 날 예약·타임테이블' : '예약 건수 · 서비스 구분') + '</span>' +
+    '<div class="sal-calnav"><button class="btn sm" data-calnav="-1">◀</button>' +
+    '<span class="sal-mon">' + (+m.substring(0, 4)) + '년 ' + (+m.substring(5, 7)) + '월</span>' +
+    '<button class="btn sm" data-calnav="1">▶</button></div></div>';
+
+  var html = '<div class="sal-cal' + (big ? ' big' : '') + '">';
+  ['일', '월', '화', '수', '목', '금', '토'].forEach(function (w, i) {
+    html += '<div class="sal-dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + w + '</div>';
+  });
+  var firstDow = new Date(m + '-01T12:00:00').getDay();
+  for (var i2 = 0; i2 < firstDow; i2++) html += '<div class="sal-day out"></div>';
+  var dim = daysInMonth(m);
+  for (var dd = 1; dd <= dim; dd++) {
+    var ds = m + '-' + pad2(dd);
+    var wd = new Date(ds + 'T12:00:00').getDay();
+    var cls = 'sal-day' + (wd === 0 ? ' sun' : wd === 6 ? ' sat' : '') +
+      (ds === todayStr() ? ' today' : '') + (ds === SV.date ? ' sel' : '');
+    html += '<div class="' + cls + '" data-mday="' + ds + '"><div class="sal-dn">' + dd + '</div>';
+    var info = byDay[ds];
+    if (info) {
+      html += '<div class="sal-dots">' + Object.keys(info.svc).slice(0, 4).map(function (k) { return '<i class="' + k + '"></i>'; }).join('') + '</div>' +
+        '<div class="sal-dcnt">' + info.n + '건</div>';
+      if (info.매출) html += '<div class="sal-sales">' + money(info.매출) + '</div>';
+    }
+    html += '</div>';
+  }
+  var tail = (7 - ((firstDow + dim) % 7)) % 7;
+  for (var t2 = 0; t2 < tail; t2++) html += '<div class="sal-day out"></div>';
+  html += '</div>';
+
+  if (cal && !cal.bookings.length) {
+    html += '<div class="sal-legend"><span class="muted">이번 달 예약이 아직 없습니다.</span></div>';
+  } else if (cal) {
+    html += '<div class="sal-legend">' + SALON_SVC.filter(function (s) { return seen[s.k]; }).map(function (s) {
+      return '<span><i class="' + s.k + '"></i>' + esc(s.n) + '</span>';
+    }).join('') + '</div>';
+  }
+  return '<div class="card sal-sec">' + head + html + '</div>';
+}
+
 function salonBookingCard(b) {
   return '<div class="salon-bk ' + (SALON_ST_CLASS[b.상태] || '') + '" data-book="' + esc(b.book_id) + '">' +
     '<div class="salon-bk-t">' + esc(b.시작) + '~' + esc(b.종료) + ' ' + esc(b.상태) + '</div>' +

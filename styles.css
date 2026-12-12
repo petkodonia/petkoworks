@@ -2050,3 +2050,126 @@ body.nda-lock{overflow:hidden}
 @media(max-width:819px){
   .view{padding-bottom:calc(var(--tab-h) + 86px + env(safe-area-inset-bottom))}
 }
+
+/* ===================== 펫살롱 첫 화면 (v1.8.5) =====================
+ * 당일 타임테이블 + 예약 일정 + 서비스 캘린더를 한 화면에. */
+
+.sal-tabs{display:inline-flex;gap:3px;background:#F1F2F4;border-radius:999px;padding:3px;flex-wrap:nowrap}
+.sal-tab{border:0;background:none;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;
+  color:#6F6F73;line-height:1;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.sal-tab i{font-style:normal;font-size:10.5px;font-weight:700;color:#9B9B9B}
+.sal-tab.on{background:#fff;color:var(--red);font-weight:800;box-shadow:0 1px 4px rgba(0,0,0,.10)}
+.sal-tab.on i{color:var(--magenta)}
+
+.sal-sec{margin-top:14px}
+.sal-sec .sal-sec-h+p,.sal-sec .sal-tabs{margin-left:auto}
+.sal-sec-h{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.sal-sec-h>b{font-size:13.5px;font-weight:800;color:var(--ink-strong);letter-spacing:-.01em}
+.sal-sec-h::before{content:'';width:3px;height:13px;border-radius:2px;background:var(--magenta);flex:none;margin-right:-3px}
+.sal-sec-h>.muted{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 등원견 미용 연계 */
+.sal-link{margin:-2px 0 10px;padding:8px 10px;border-radius:10px;background:#FFF8FA;border:1px solid #F6E3EA}
+.sal-link-h{font-size:11px;font-weight:800;color:var(--red-dark);margin-bottom:6px;letter-spacing:.01em}
+.sal-link .chip.mini{gap:4px;padding-right:4px}
+
+/* 예약 일정 목록 */
+.sal-list{display:flex;flex-direction:column;gap:6px}
+.sal-day-g{font-size:11px;font-weight:800;color:var(--idle);letter-spacing:.02em;margin:8px 0 1px}
+.sal-day-g:first-child{margin-top:0}
+.sal-item{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:10px;align-items:center;
+  border:1px solid var(--line);border-left:3px solid var(--magenta);border-radius:11px;padding:9px 10px 9px 11px;
+  background:#fff;cursor:pointer;transition:background .12s,border-color .12s}
+.sal-item:hover{background:#FFFBFD;border-color:var(--pink)}
+.sal-item:active{background:#FFF5F8}
+.sal-item.ok{border-left-color:#2D7FF9}
+.sal-item.warn{border-left-color:#C98A00}
+.sal-item.done{border-left-color:#0E9F6E;background:#FCFEFD}
+.sal-item.bad{border-left-color:var(--bad);background:#FFFBFB}
+.sal-item.off{border-left-color:#CFCFCF;opacity:.72}
+.sal-it-t{font-size:13px;font-weight:800;color:var(--ink-strong);font-variant-numeric:tabular-nums;line-height:1.15}
+.sal-it-t span{display:block;font-size:10px;font-weight:600;color:var(--idle)}
+.sal-it-m{min-width:0}
+.sal-it-n{font-size:13.5px;font-weight:700;color:var(--ink-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sal-it-n .muted{font-weight:500;font-size:11.5px}
+.sal-it-s{font-size:11.5px;color:var(--idle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+
+.sal-empty{padding:16px 12px;border:1px dashed var(--line);border-radius:12px;background:#FCFCFD;
+  display:flex;flex-direction:column;align-items:center;gap:9px;font-size:12.5px;color:var(--idle);text-align:center}
+
+/* 서비스 캘린더 */
+.sal-calnav{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.sal-calnav .btn{padding:4px 7px;font-size:11px;line-height:1}
+.sal-mon{font-size:12.5px;font-weight:800;color:var(--ink-strong);min-width:78px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sal-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:2px}
+.sal-dow{font-size:10.5px;font-weight:700;color:var(--idle);text-align:center;padding:2px 0 4px}
+.sal-dow.sun{color:var(--magenta)}
+.sal-dow.sat{color:#2D7FF9}
+.sal-day{position:relative;border:1px solid var(--line);border-radius:9px;min-height:52px;padding:4px;
+  background:#fff;display:flex;flex-direction:column;gap:2px;cursor:pointer;transition:background .12s,border-color .12s}
+.sal-day:hover{border-color:var(--pink);background:#FFFBFC}
+.sal-day.out{background:#FAFAFB;border-style:dashed;border-color:#F0F0F1;opacity:.6;cursor:default;pointer-events:none}
+.sal-day.today{border-color:var(--magenta);background:#FFF7F9}
+.sal-day.sel{box-shadow:0 0 0 1.5px var(--magenta) inset}
+.sal-day.today .sal-dn,.sal-day.sun .sal-dn{color:var(--magenta)}
+.sal-day.sat .sal-dn{color:#2D7FF9}
+.sal-dn{font-size:11px;font-weight:800;color:var(--ink-strong);line-height:1.1;font-variant-numeric:tabular-nums}
+.sal-dots{display:flex;gap:2px;flex-wrap:wrap;margin-top:auto}
+.sal-dots i{width:5px;height:5px;border-radius:50%;display:block}
+.sal-dcnt{font-size:9.5px;font-weight:800;color:var(--red-dark);line-height:1.1;font-variant-numeric:tabular-nums}
+.sal-sales{display:none;font-size:9px;color:var(--idle);line-height:1.1}
+.sal-cal.big .sal-day{min-height:76px}
+.sal-cal.big .sal-dn{font-size:12px}
+.sal-legend{display:flex;flex-wrap:wrap;gap:9px;margin-top:10px;font-size:11px;color:#6F6F73;align-items:center}
+.sal-legend i{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:0}
+
+/* 서비스 구분 색 */
+.svc1{background:#E51B54}
+.svc2{background:#7A5AF8}
+.svc3{background:#2D7FF9}
+.svc4{background:#0E9F6E}
+.svc5{background:#C98A00}
+.svc6{background:#0E7C66}
+.svc7{background:#D63384}
+.svc8{background:#9B9B9B}
+
+@media(min-width:720px){
+  .sal-sales{display:block}
+  .sal-day{min-height:60px}
+}
+@media(max-width:640px){
+  .sal-sec-h{gap:6px}
+  .sal-sec-h>.muted{flex:1 1 100%;order:3;white-space:normal}
+  .sal-sec-h .sal-calnav{margin-left:auto}
+  .sal-tab{padding:5px 9px;font-size:11.5px}
+  .sal-item{grid-template-columns:48px minmax(0,1fr) auto;gap:7px;padding:8px 8px 8px 9px}
+  .sal-it-t{font-size:12.5px}
+  .sal-day{min-height:48px;padding:3px}
+  .sal-cal.big .sal-day{min-height:64px}
+  .sal-mon{min-width:70px;font-size:12px}
+}
+
+/* v1.8.5 — 밀도/배치 다듬기 */
+.salon-grid{grid-auto-columns:minmax(200px,340px)}
+.salon-slot{min-height:36px}
+.salon-t{padding:4px 4px}
+.sal-week-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.salon-week{grid-template-columns:repeat(7,minmax(146px,1fr))}
+.sal-week-wrap .salon-wday{min-height:132px}
+.sal-week-wrap .salon-wday-h b{font-size:11.5px;white-space:nowrap}
+.sal-week-wrap .salon-wday-h .muted{font-size:10.5px;white-space:nowrap}
+
+/* 넓은 화면 — 왼쪽 타임테이블 / 오른쪽 예약 일정 + 서비스 캘린더 */
+.sal-dash{display:block}
+@media(min-width:1080px){
+  .sal-dash{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);gap:14px;align-items:start}
+  .sal-dash>.sal-sec{margin-top:0}
+  .sal-side>.sal-sec{margin-top:0}
+  .sal-side>.sal-sec+.sal-sec{margin-top:14px}
+  .sal-side .sal-cal.big .sal-day{min-height:64px}
+  .salon-week{grid-template-columns:repeat(7,1fr)}
+}
+@media(max-width:640px){
+  .salon-slot{min-height:32px}
+  .sal-t{font-size:9.5px}
+}
