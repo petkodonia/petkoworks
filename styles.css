@@ -2180,3 +2180,47 @@ body.nda-lock{overflow:hidden}
 .sal-tt::-webkit-scrollbar{width:5px}
 .sal-tt::-webkit-scrollbar-thumb{background:#DEDEDE;border-radius:4px}
 @media(max-width:640px){ .sal-tt{max-height:min(46vh,420px)} }
+
+
+/* ===================== v1.8.6 펫살롱 연동 · 보호자 알림 ===================== */
+.sal-doginfo{margin:2px 0 8px;padding:9px 10px;border:1px solid #F3E2E9;background:#FFFAFC;border-radius:10px}
+.sal-doginfo:empty{display:none}
+.sal-doginfo-t{font-size:12.5px;font-weight:800;color:var(--ink-strong);margin-bottom:5px}
+.sal-doginfo .chip.mini{font-size:10.5px}
+.sal-dg-next{padding:7px 9px;border-radius:9px;background:#FFF7F9;border:1px solid #F6E3EA;font-size:12px;margin-bottom:6px}
+.sal-dg-row{display:grid;grid-template-columns:44px 44px minmax(0,1fr) auto;gap:6px;align-items:center;
+  padding:5px 0;border-bottom:1px dashed #F1F1F1;font-size:11.5px}
+.sal-dg-row:last-child{border-bottom:0}
+.sal-dg-d{color:var(--idle);font-variant-numeric:tabular-nums}
+.sal-dg-t{font-weight:800;color:var(--ink-strong);font-variant-numeric:tabular-nums}
+.sal-dg-m{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 가격표 */
+.sp-body{margin-bottom:4px}
+.sp-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.sp-table th{font-size:11px;color:var(--idle);font-weight:700;text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+.sp-table td{padding:7px 6px;border-bottom:1px solid #F4F4F4;vertical-align:top}
+.sp-table tr:last-child td{border-bottom:0}
+.sp-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.sp-table .muted.small{font-size:10.5px}
+.sp-note{margin-top:10px;font-size:11px;color:var(--idle);line-height:1.6}
+
+/* 보호자 앱 — 펫살롱 일정 · 알림 벨 */
+.pn-groom-list{display:flex;flex-direction:column;gap:6px}
+.pn-groom-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"w c" "m c";gap:2px 8px;
+  padding:8px 10px;border-radius:11px;background:#FBF8F5;border:1px solid #F0E9E2}
+.pn-groom-when{grid-area:w;font-size:12.5px;color:#5b534c}
+.pn-groom-when b{color:#2b2723;margin-right:5px}
+.pn-groom-what{grid-area:m;font-size:11.5px;color:#6b6259;display:flex;flex-direction:column;gap:1px}
+.pn-groom-row .pn-chip{grid-area:c;align-self:center}
+.pn-bell{position:relative;padding-right:12px}
+.pn-bell i{position:absolute;top:-5px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#E51B54;color:#fff;
+  font-style:normal;font-size:10px;font-weight:800;line-height:16px;text-align:center;padding:0 3px;display:none}
+.pn-bell i:not(:empty){display:block}
+.pn-bell.on{border-color:#F3C7D3;background:#FFF3F6}
+.gnotif-list{display:flex;flex-direction:column;gap:7px;max-height:52vh;overflow:auto}
+.gnotif-item{border:1px solid var(--line);border-radius:11px;padding:9px 11px;background:#fff}
+.gnotif-item.unread{background:#FFFAFC;border-color:#F3DCE5}
+.gnotif-t{font-size:13px;font-weight:800;color:var(--ink-strong)}
+.gnotif-b{font-size:12px;color:var(--ink);margin-top:3px;line-height:1.45}
+.gnotif-d{font-size:10.5px;color:var(--idle);margin-top:4px;font-variant-numeric:tabular-nums}

@@ -3081,9 +3081,21 @@ function viewDog(id) {
             '<span class="spacer"></span>' + money(l.금액) + '원</div>';
         }).join('');
     }
-    if (d.펫살롱 && d.펫살롱.다음) {
-      html += '<div class="dotline"></div><div class="muted">다음 미용 · <b>' + esc(d.펫살롱.다음.날짜) + ' ' + esc(d.펫살롱.다음.시작) +
-        '</b> ' + esc(d.펫살롱.다음.메뉴) + ' · ' + esc(d.펫살롱.다음.미용사) + '</div>';
+    /* v1.8.6 — 펫살롱 예약 일정(다음 예약 + 최근 지난 예약, 상태 포함) · 멍멍이 ↔ 살롱 연동 */
+    if (d.펫살롱 && ((d.펫살롱.목록 || []).length || d.펫살롱.다음)) {
+      var pl = (d.펫살롱.목록 || []).slice(0, 4);
+      html += '<div class="dotline"></div><div class="card-t" style="margin:2px 0 4px"><span class="dot"></span>펫살롱 예약' +
+        '<span class="spacer"></span><a class="btn sm ghost" href="#/salon">살롱 보드</a></div>';
+      if (d.펫살롱.다음) {
+        html += '<div class="sal-dg-next">다음 미용 · <b>' + esc(dateKo(d.펫살롱.다음.날짜)) + ' ' + esc(d.펫살롱.다음.시작) + '</b> ' +
+          esc(d.펫살롱.다음.메뉴) + ' · ' + esc(d.펫살롱.다음.미용사) + '</div>';
+      }
+      pl.forEach(function (b) {
+        html += '<div class="sal-dg-row"><span class="sal-dg-d">' + esc(b.날짜.substring(5)) + '</span>' +
+          '<span class="sal-dg-t">' + esc(b.시작) + '</span>' +
+          '<span class="sal-dg-m">' + esc(b.메뉴) + ' · ' + esc(b.미용사) + '</span>' +
+          '<span class="chip mini ' + (SALON_ST_CHIP[b.상태] || '') + '">' + esc(b.상태) + '</span></div>';
+      });
     }
     if (d.미용기록 && d.미용기록.length) {
       html += '<div class="dotline"></div>' + d.미용기록.slice(0, 3).map(function (r) {
@@ -6990,6 +7002,7 @@ function viewSalon() {
   var v = $('#view');
   v.innerHTML = pageHead('펫살롱', '오늘 타임테이블 · 예약 일정 · 서비스 캘린더',
     '<a class="btn sm" href="#/salon/stats" data-lead="1">매출·재방문</a>' +
+    '<button class="btn sm" id="salonPrice">가격표</button>' +
     '<button class="btn sm primary" id="salonNew">+ 예약</button>') +
     '<div class="row" style="gap:6px;margin-bottom:10px">' +
     '<button class="btn sm" id="svPrev">←</button>' +
@@ -7015,6 +7028,7 @@ function viewSalon() {
     };
   });
   $('#salonNew').onclick = function () { salonBookModal(null); };
+  $('#salonPrice').onclick = salonPriceModal;
   salonLoad();
 }
 
@@ -7348,6 +7362,117 @@ function salonCalHtml(big) {
   return '<div class="card sal-sec">' + head + html + '</div>';
 }
 
+
+/* ---------------------------- 서비스 가격표 (v1.8.6) ----------------------------
+ * 미용요금 시트(GR001~)를 그대로 보여 준다. 마스터는 master_list 한 번,
+ * 그 외에는 메뉴를 고를 때마다 소형/중형/대형 3건만 salon_calc 으로 계산해 캐시한다.
+ */
+var SALON_PRICE = { rows: null, at: 0, menus: {}, sel: '' };
+
+function salonBandsFor(rows) { return rows; }
+
+function salonPriceModal() {
+  var rules = (SD.day && SD.day.rules) || {};
+  var menus = rules.menus || ['목욕·건조', '전체미용', '부분미용', '위생관리', '스포팅', '디셰딩'];
+  SALON_PRICE.sel = SALON_PRICE.sel || menus[0];
+  var opts = rules.optionPrices || {};
+  var optNames = rules.options || Object.keys(opts);
+  var html = '<h3>펫살롱 가격표</h3>' +
+    '<div class="muted">미용요금표 기준입니다. 모질·엉킴은 추가율, 예약금은 예약할 때 자동으로 계산돼요.</div>' +
+    '<div class="sal-tabs" id="spTabs" style="margin:10px 0 8px">' + menus.map(function (m) {
+      return '<button class="sal-tab' + (m === SALON_PRICE.sel ? ' on' : '') + '" data-spmenu="' + esc(m) + '">' + esc(m) + '</button>';
+    }).join('') + '</div>' +
+    '<div id="spBody" class="sp-body"><div class="empty">불러오는 중…</div></div>' +
+    '<div class="sp-opts"><div class="card-t" style="margin:12px 0 6px"><span class="dot"></span>옵션 (메뉴에 더해집니다)</div>' +
+    '<table class="sp-table"><tbody>' + optNames.map(function (o) {
+      var p = opts[o];
+      return '<tr><td><b>' + esc(o) + '</b></td><td class="num">' + (p ? money(p) + '원' : '-') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<div class="sp-note">' +
+    '<div>· 모질·엉킴 추가율은 마스터 설정값을 따릅니다(현재 ' + esc(rules.coats ? rules.coats.join('·') : '') + ' / ' + esc(rules.tangles ? rules.tangles.join('·') : '') + ').</div>' +
+    (rules.예약금 ? '<div>· 예약금 ' + money(rules.예약금) + '원(' + (rules.예약금율 || 0) + '%) — 예약 확정 시 안내드려요.</div>' : '') +
+    (rules.노쇼정책 ? '<div>· ' + esc(rules.노쇼정책) + '</div>' : '') +
+    '</div>' +
+    '<div class="foot"><button class="btn" id="spX">닫기</button><button class="btn primary" id="spNew">이 가격으로 예약</button></div>';
+  modal(html);
+  $('#spX').onclick = closeModal;
+  $('#spNew').onclick = function () { closeModal(); salonBookModal(null); };
+  $$('[data-spmenu]').forEach(function (b) {
+    b.onclick = function () {
+      SALON_PRICE.sel = b.getAttribute('data-spmenu');
+      $$('[data-spmenu]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      salonPricePaint();
+    };
+  });
+  salonPriceLoad();
+}
+
+/** 미용요금 표를 한 번에(마스터) — 없으면 메뉴별 계산으로 대체. */
+function salonPriceLoad() {
+  if (SALON_PRICE.rows && Date.now() - SALON_PRICE.at < 600000) { salonPricePaint(); return; }
+  api('master_list', { table: 'groom' }).then(function (d) {
+    var rows = [];
+    (d.rows || []).forEach(function (r) {
+      if (String(r['활성'] || 'Y') === 'N') return;
+      rows.push({ menu: r['메뉴'], band: r['체중구간'] || r['견종군'], price: +r['기본가'] || 0,
+                  minutes: +r['소요분'] || 0, option: String(r['견종군']) === '옵션', memo: r['메모'] || '' });
+    });
+    SALON_PRICE.rows = rows; SALON_PRICE.at = Date.now();
+    salonPricePaint();
+  }).catch(function () { salonPriceCalcMenu(SALON_PRICE.sel); });
+}
+
+/** 마스터가 아닐 때 — 그 메뉴의 소형/중형/대형만 계산(3건). */
+function salonPriceCalcMenu(menu) {
+  if (SALON_PRICE.menus[menu]) { salonPricePaint(); return; }
+  var box = $('#spBody');
+  if (box && menu === SALON_PRICE.sel) box.innerHTML = '<div class="empty">가격을 계산하는 중…</div>';
+  var bands = [{ kg: 6, name: '소형 (~8kg)' }, { kg: 12, name: '중형 (~16kg)' }, { kg: 24, name: '대형 (24kg+)' }];
+  var out = [], left = bands.length;
+  bands.forEach(function (b, i) {
+    api('salon_calc', { menu: menu, 체중kg: b.kg, 모질: '단모', 엉킴: '없음' }).then(function (r) {
+      out[i] = { menu: menu, band: b.name, price: r.정가, minutes: r.소요분, option: false, memo: '' };
+    }).catch(function () { out[i] = null; }).then(function () {
+      if (--left === 0) {
+        SALON_PRICE.menus[menu] = out.filter(Boolean);
+        salonPricePaint();
+      }
+    });
+  });
+}
+
+function salonPriceRowsOf(menu) {
+  if (SALON_PRICE.rows) {
+    return SALON_PRICE.rows.filter(function (r) { return !r.option && String(r.menu) === String(menu); });
+  }
+  return SALON_PRICE.menus[menu] || null;
+}
+
+function salonPricePaint() {
+  var box = $('#spBody');
+  if (!box) return;
+  var rows = salonPriceRowsOf(SALON_PRICE.sel);
+  if (!rows) { salonPriceCalcMenu(SALON_PRICE.sel); return; }
+  if (!rows.length) { box.innerHTML = '<div class="empty">이 메뉴의 요금 정보가 없습니다.</div>'; return; }
+  var bandName = function (b) {
+    var s = String(b || '');
+    if (s === '~8') return '소형 (~8kg)';
+    if (s === '~12') return '소형 (~12kg)';
+    if (s === '~16') return '중형 (~16kg)';
+    if (s === '~20') return '중형 (~20kg)';
+    if (s === '~24') return '대형 (~24kg)';
+    if (s === '24+') return '대형 (24kg+)';
+    if (s === '소형' || s === '중형' || s === '대형') return s;
+    return s || '기본';
+  };
+  var hh = function (m) { return m ? (m >= 60 ? Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : '') : m + '분') : ''; };
+  box.innerHTML = '<table class="sp-table"><thead><tr><th>체급</th><th class="num">기본가</th><th class="num">소요</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      return '<tr><td><b>' + esc(bandName(r.band)) + '</b>' + (r.memo ? '<div class="muted small">' + esc(r.memo) + '</div>' : '') + '</td>' +
+        '<td class="num"><b>' + money(r.price) + '원</b></td><td class="num muted">' + esc(hh(r.minutes)) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
 function salonBookingCard(b) {
   return '<div class="salon-bk ' + (SALON_ST_CLASS[b.상태] || '') + '" data-book="' + esc(b.book_id) + '">' +
     '<div class="salon-bk-t">' + esc(b.시작) + '~' + esc(b.종료) + ' ' + esc(b.상태) + '</div>' +
@@ -7383,6 +7508,7 @@ function salonBookModal(bookId) {
         return '<option' + (cur && cur.엉킴 === c ? ' selected' : '') + '>' + esc(c) + '</option>';
       }).join('') + '</select></label>' +
       '</div>' +
+      '<div id="bkDogInfo" class="sal-doginfo"></div>' +
       '<label class="f"><span class="l">옵션</span><div class="row" id="bkOpts">' + d.rules.options.map(function (o) {
         return '<label class="chip"><input type="checkbox" value="' + esc(o) + '"' + (cur && (cur.옵션 || []).indexOf(o) >= 0 ? ' checked' : '') + '> ' + esc(o) + '</label>';
       }).join('') + '</div></label>' +
@@ -7400,9 +7526,9 @@ function salonBookModal(bookId) {
       var opts = $$('#bkOpts input:checked').map(function (x) { return x.value; });
       guard(api('salon_calc', { menu: $('#bkMenu').value, 체중kg: $('#bkKg').value, 모질: $('#bkCoat').value,
                                  엉킴: $('#bkTan').value, 옵션: opts })).then(function (r) {
-        /* 응답이 늦게 오는 사이에 모달을 닫았을 수 있다 — 없으면 그린다. */
+        /* 응답이 늦게 오는 사이에 모달을 닫았거나 값이 비어 있으면 그리지 않는다. */
         var box = $('#bkPrice'), rateEl = $('#bkRate'), fixEl = $('#bkFixed');
-        if (!box || !r) return;
+        if (!box || !r || r.정가 === undefined) return;
         var rate = +((rateEl || {}).value || 0) || 0, fixed = +((fixEl || {}).value || 0) || 0;
         var unit = fixed > 0 ? fixed : Math.round(r.정가 * (100 - rate) / 100);
         box.innerHTML = '<b>정가 ' + money(r.정가) + '원</b> · ' + r.소요분 + '분' +
@@ -7418,6 +7544,8 @@ function salonBookModal(bookId) {
         return '<option value="' + esc(x.dog_id) + '"' + (cur && cur.dog_id === x.dog_id ? ' selected' : '') + '>' +
           esc(x.이름) + ' · ' + esc(x.견종) + (x.보호자 ? ' / ' + esc(x.보호자) : '') + '</option>';
       }).join('');
+      sel.onchange = function () { salonDogFill(cur); calc(); };
+      salonDogFill(cur);
       calc();
     });
     ['#bkMenu', '#bkKg', '#bkCoat', '#bkTan', '#bkRate', '#bkFixed'].forEach(function (s) { $(s).onchange = calc; $(s).oninput = calc; });
@@ -7436,6 +7564,36 @@ function salonBookModal(bookId) {
     };
   };
   api('salon_board', { date: SV.date, view: 'day' }).then(open);
+}
+
+
+/** 예약 모달 — 개체를 고르면 견종·체중·보호자·연락처·미용주기·다음 미용을 채운다(멍멍이 연동). */
+var SALON_W_BY_BAND = { '~8': 6, '~12': 10, '~16': 14, '~20': 18, '~24': 22, '24+': 26 };
+function salonDogFill(cur) {
+  var sel = $('#bkDog'), box = $('#bkDogInfo');
+  if (!sel || !box) return;
+  var id = sel.value;
+  if (!id) { box.innerHTML = ''; return; }
+  var opt = sel.options[sel.selectedIndex] || {};
+  api('dog', { id: id }).then(function (d) {
+    if (!d || !d.dog) return;
+    var g = d.dog, own = d.owner || {};
+    var kg = SALON_W_BY_BAND[String(g.체중구간)] || 6;
+    var kgEl = $('#bkKg');
+    if (kgEl && (!kgEl.value || (cur && cur.dog_id !== id))) { kgEl.value = kg; }
+    var nx = (d.펫살롱 && d.펫살롱.다음) || null;
+    var bits = [];
+    bits.push('<span class="chip mini">' + esc(g.견종) + ' · ' + esc(g.체중구간 || '') + '</span>');
+    if (own.이름) bits.push('<span class="chip mini">보호자 ' + esc(own.이름) + (own.연락처 ? ' · ' + esc(own.연락처) : '') + '</span>');
+    if (g.미용주기) bits.push('<span class="chip mini">주기 ' + g.미용주기 + '일</span>');
+    if (g.알러지 && g.알러지 !== '없음') bits.push('<span class="chip mini warn">알러지 ' + esc(g.알러지) + '</span>');
+    if (nx) bits.push('<span class="chip mini">다음 ' + esc(nx.날짜.substring(5)) + ' ' + esc(nx.시작) + '</span>');
+    box.innerHTML = '<div class="sal-doginfo-t">' + esc(g.이름) + '</div><div class="row" style="gap:4px">' + bits.join('') + '</div>' +
+      '<div class="muted small">체중은 체중구간에서 자동으로 채웁니다 — 실제 몸무게로 고쳐도 됩니다.' +
+      (own.주소 ? ' · 픽드랍 주소 연동됨' : '') + '</div>';
+    var kg2 = $('#bkKg');
+    if (kg2 && kg2.oninput) kg2.oninput();
+  }).catch(function () { box.innerHTML = ''; });
 }
 
 /** 예약 카드 → 상세(상태·리마인드·동의서·알림장) */
@@ -11450,6 +11608,7 @@ function pnShellHtml(d) {
       '<div class="pn-top-row">' +
         '<div class="pn-brand">PETKO<span>DONIA</span></div>' +
         '<div class="pn-top-act">' +
+          '<button class="pn-pill pn-bell" id="gBell" hidden>🔔<i id="gBellN"></i></button>' +
           '<button class="pn-pill" id="gGuide">이용 가이드</button>' +
           '<button class="pn-pill" id="gInstall">홈 화면</button>' +
         '</div>' +
@@ -11779,15 +11938,35 @@ function pnBodyCard(dog) {
   return h + '</section>';
 }
 
-/* 미용 알림장 */
+/* 미용 알림장 — v1.8.6: 다가오는 예약·지난 예약을 상태와 함께 */
 function pnGroomHtml(dog) {
   var next = dog.다음미용예약, recs = dog.미용기록 || [];
-  if (!next && !recs.length) return '';
+  var sg = dog.펫살롱예약 || null;
+  var up = (sg && sg.다가오는) || [];
+  var past = (sg && sg.지난) || [];
+  if (!next && !recs.length && !up.length && !past.length) return '';
   var h = '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">✂️</span>펫살롱' +
     (next ? '<span class="pn-h-sub">다음 ' + esc(pnMmdd(next.날짜)) + ' ' + esc(next.시작 || '') + '</span>' : '') + '</div>';
-  if (next) {
+  if (up.length) {
+    h += '<div class="pn-groom-list">' + up.map(function (b) {
+      var st = String(b.상태 || '');
+      return '<div class="pn-groom-row">' +
+        '<div class="pn-groom-when"><b>' + esc(pnMmdd(b.날짜)) + '</b><span>' + esc(b.요일 || weekdayKo(b.날짜)) + ' ' + esc(b.시작) + '~' + esc(b.종료) + '</span></div>' +
+        '<div class="pn-groom-what">' + esc(b.메뉴 || '미용') + (b.옵션 && b.옵션.length ? ' + ' + esc(b.옵션.join(',')) : '') +
+          '<span class="pn-muted">' + (b.미용사 ? esc(b.미용사) + ' · ' : '') + (b.최종가 ? money(b.최종가) + '원' : '') + '</span></div>' +
+        '<span class="pn-chip ' + (st === '확정' ? 'sage' : st === '완료' ? 'sage' : '') + '">' + esc(st || '예약') + '</span></div>';
+    }).join('') + '</div>';
+    if (up[0].예약금) h += '<div class="pn-muted pn-note">예약금 ' + money(up[0].예약금) + '원 · 방문 전 안내드릴게요.</div>';
+  } else if (next) {
     h += '<div class="pn-soft">' + esc(next.메뉴 || '미용') + (next.미용사 ? ' · ' + esc(next.미용사) : '') +
       (next.예약금 ? ' · 예약금 ' + money(next.예약금) + '원' : '') + '</div>';
+  }
+  if (past.length) {
+    h += '<details class="pn-acc"><summary>지난 예약 ' + past.length + '건</summary>' + past.map(function (b) {
+      return '<div class="pn-groom-row"><div class="pn-groom-when"><b>' + esc(pnMmdd(b.날짜)) + '</b><span>' + esc(b.시작 || '') + '</span></div>' +
+        '<div class="pn-groom-what">' + esc(b.메뉴 || '미용') + '<span class="pn-muted">' + (b.미용사 ? esc(b.미용사) : '') + '</span></div>' +
+        '<span class="pn-chip">' + esc(b.상태 || '') + '</span></div>';
+    }).join('') + '</details>';
   }
   if (recs.length) {
     h += '<details class="pn-acc"><summary>지난 미용 기록 ' + recs.length + '건</summary>' + recs.map(function (r) {
@@ -11876,6 +12055,93 @@ function pnTrack() {
   }).catch(function () { pnPaintTrack(); });
 }
 
+
+/* ---------------- v1.8.6 보호자 알림(펫살롱 예약) ----------------
+ * guardian_notices 를 60초마다 폴링해 배지·목록으로 보여 주고, 새 알림은 브라우저 알림으로 띄운다.
+ * 백엔드 v1.8.6 이 아직 아니면(없는 action) 조용히 감춘다 — 화면을 방해하지 않는다.
+ */
+var GNOTIF = { tok: '', timer: null, ok: false, last: '', list: [], permAsked: false };
+
+function gNotifStart(tok) {
+  GNOTIF.tok = tok;
+  try { GNOTIF.last = localStorage.getItem('petko_gnotif_last_' + String(tok).slice(-12)) || ''; } catch (e) { }
+  gNotifPoll();
+  if (GNOTIF.timer) clearInterval(GNOTIF.timer);
+  GNOTIF.timer = setInterval(function () {
+    if ((location.hash || '').indexOf('#/guardian') !== 0) { clearInterval(GNOTIF.timer); GNOTIF.timer = null; return; }
+    gNotifPoll();
+  }, 60000);
+}
+
+function gNotifPoll() {
+  if (!GNOTIF.tok) return;
+  api('guardian_notices', { g: GNOTIF.tok }).then(function (d) {
+    GNOTIF.ok = true;
+    GNOTIF.list = (d && d.알림) || [];
+    var bell = document.querySelector('#gBell');
+    var n = (d && d.안읽음) || 0;
+    if (bell) {
+      bell.hidden = false;
+      var badge = document.querySelector('#gBellN');
+      if (badge) badge.textContent = n > 9 ? '9+' : (n ? String(n) : '');
+      bell.classList.toggle('on', n > 0);
+    }
+    /* 새 알림 → 브라우저 알림(한 번에 최신 1건) */
+    var top = GNOTIF.list[0];
+    if (top && !top.읽음 && top.알림_id !== GNOTIF.last) {
+      if (GNOTIF.last) gNotifNotify(top);
+      GNOTIF.last = top.알림_id;
+      try { localStorage.setItem('petko_gnotif_last_' + String(GNOTIF.tok).slice(-12), GNOTIF.last); } catch (e) { }
+    }
+  }).catch(function () {
+    if (GNOTIF.ok) return;
+    var bell = document.querySelector('#gBell');
+    if (bell) bell.hidden = true;
+    if (GNOTIF.timer) { clearInterval(GNOTIF.timer); GNOTIF.timer = null; }
+  });
+}
+
+function gNotifNotify(item) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    var n = new Notification(item.제목 || '펫코도니아', { body: item.본문 || '', icon: 'icons/coby-assistant.png', tag: item.알림_id });
+    n.onclick = function () { window.focus(); gNotifOpen(); n.close(); };
+  } catch (e) { }
+}
+
+function gNotifOpen() {
+  var list = GNOTIF.list || [];
+  var html = '<h3>알림</h3><div class="muted">펫살롱 예약 소식이 도착하면 여기에 쌓입니다.</div>';
+  html += list.length ? '<div class="gnotif-list">' + list.map(function (x) {
+    return '<div class="gnotif-item' + (x.읽음 ? '' : ' unread') + '">' +
+      '<div class="gnotif-t">' + esc(x.제목 || '') + '</div>' +
+      '<div class="gnotif-b">' + esc(x.본문 || '').replace(/\n/g, '<br>') + '</div>' +
+      '<div class="gnotif-d">' + esc(String(x.시각 || '').substring(5, 16)) + '</div></div>';
+  }).join('') + '</div>' : '<div class="empty">아직 알림이 없습니다.</div>';
+  html += '<div class="foot"><button class="btn" id="gnX">닫기</button>' +
+    (list.length ? '<button class="btn primary" id="gnRead">모두 읽음</button>' : '') + '</div>';
+  modal(html);
+  $('#gnX').onclick = closeModal;
+  if ($('#gnRead')) $('#gnRead').onclick = function () {
+    guard(api('guardian_notices_read', { g: GNOTIF.tok })).then(function () {
+      GNOTIF.list.forEach(function (x) { x.읽음 = true; });
+      closeModal();
+      gNotifPoll();
+    });
+  };
+}
+
+/** 벨을 처음 누르면 브라우저 알림 권한을 한 번만 묻는다(사용자 손짓 안에서). */
+function gNotifAskPermission() {
+  try {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'default' && !GNOTIF.permAsked) {
+      GNOTIF.permAsked = true;
+      Notification.requestPermission();
+    }
+  } catch (e) { }
+}
+
 /* ---------- 화면 진입 ---------- */
 function v161GuardianView(tok) {
   GNOTE.tok = tok;
@@ -11891,6 +12157,8 @@ function v161GuardianView(tok) {
     PN.sel = (d.개체 && d.개체.length) ? (pnDogOf(d, PN.sel) || d.개체[0]).dog_id : '';
     v.innerHTML = pnShellHtml(d);
     var gb = document.querySelector('#gGuide'); if (gb) gb.onclick = v161GuideOpen;
+    var gbell = document.querySelector('#gBell');
+    if (gbell) gbell.onclick = function () { gNotifAskPermission(); gNotifPoll(); gNotifOpen(); };
     var gi = document.querySelector('#gInstall'); if (gi) gi.onclick = v161InstallGuide;
     var tabs = document.querySelectorAll('[data-gtab]');
     for (var i = 0; i < tabs.length; i++) {
@@ -11900,6 +12168,7 @@ function v161GuardianView(tok) {
     if (typeof gReqBind === 'function') gReqBind(tok);
     v161GuardianStore();
     pnTrackLoop();
+    gNotifStart(tok);
     v161GuardianBenefits();
     v161GuardianPays();
     v161GuardianChat(true);
