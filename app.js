@@ -1231,9 +1231,12 @@ function chalkStripHtml(d) {
   if (!c) return '';
   var cyc = c.순환 || {};
   var done = c.확정 === '확정';
+  /* v1.8.8 — 화·수·목 밀어내기 순환 배지는 그 요일에만 보인다(금·토·일·월은 고정파트 날). */
+  var chalkDow = c.요일 || (d && d.weekday) || weekdayKo(c.date);
+  var sune = '화수목'.indexOf(chalkDow) >= 0;
   var h = '<div class="chalk card' + (done ? ' chalk-done' : '') + '">' +
     '<div class="card-t"><span class="dot" style="background:#1F1F1F"></span>근무표' +
-    (cyc.순환 ? '<span class="chip" title="화·수·목 밀어내기">화·수·목 <b>' + esc(cyc.순환) + '</b>' +
+    (sune && cyc.순환 ? '<span class="chip" title="화·수·목 밀어내기">화·수·목 <b>' + esc(cyc.순환) + '</b>' +
       (cyc.앞팀 ? ' ' + esc(cyc.앞팀) + ' 08:00 / ' + esc(cyc.뒤팀) + ' 12:00 합류' : '') + '</span>' : '') +
     '<span class="chip ' + (done ? 'ok' : 'warn') + '" style="margin-left:auto">' + esc(c.확정) + '</span>' +
     (c.canEdit ? '<button class="btn sm" id="chalkConfirm">' + (done ? '확정 해제' : '확정') + '</button>' : '') +
@@ -1264,7 +1267,7 @@ function chalkStripHtml(d) {
   h += '</div>';
   var att = c.근태 || {};
   h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">';
-  if (cyc.제외팀) h += '<span class="chip tiny">화·수·목 제외 ' + esc(cyc.제외팀) + '</span>';
+  if (sune && cyc.제외팀) h += '<span class="chip tiny">화·수·목 제외 ' + esc(cyc.제외팀) + '</span>';
   if (att.출근 || att.퇴근) {
     h += '<span class="chip tiny' + (att.지각 ? ' warn' : '') + '">근태 출근 ' + att.출근 + ' · 퇴근 ' + att.퇴근 +
       (att.지각 ? ' · 지각 ' + att.지각 : '') + '</span>';
