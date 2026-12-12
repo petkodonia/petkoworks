@@ -11625,7 +11625,7 @@ function pnShellHtml(d) {
         '<div class="pn-hello-s">' + esc(co.이름) + ' · 보호자 알림장</div></div>' +
     '</div>' +
     '<div class="gn-tabs pn-tabs" id="gnTabs">' +
-      '<button class="on" data-gtab="note">오늘 알림장</button>' +
+      '<button class="on" data-gtab="note">내 펫코홈</button>' +
       '<button data-gtab="store">스토어</button>' +
       '<button data-gtab="chat">상담</button>' +
     '</div>' +
@@ -12159,7 +12159,7 @@ function v161GuardianView(tok) {
   var v = $('#view');
   v.hidden = false;
   v.innerHTML = '<div class="pn-wrap"><div class="pn-load"><div class="pn-load-m">PETKODONIA</div>' +
-    '<div class="pn-muted">오늘 알림장을 준비하고 있어요…</div></div></div>';
+    '<div class="pn-muted">내 펫코홈을 준비하고 있어요…</div></div></div>';
   api('guardian', { g: tok }).then(function (d) {
     GNOTE.data = d;
     PN.sel = (d.개체 && d.개체.length) ? (pnDogOf(d, PN.sel) || d.개체[0]).dog_id : '';
@@ -19037,3 +19037,519 @@ if (typeof window !== 'undefined' && window.addEventListener) {
     try { v1715AiSync(); } catch (e) { }
   });
 }
+
+
+/* ============================================================================
+ * v1.8.7 — 내 펫코홈 · 5대 서비스 개편
+ *   · 내가 가입 중인 서비스 카드 + 서비스 선택 바(전체·유치원·호텔·펫살롱·독피트·독아쿠아)
+ *   · 📅 예약 현황 표 — 서비스 · 날짜/시간 · 내용/담당 · 상태 (전체/서비스별 필터)
+ *   · 서비스별 화면: 가입 상태 배지 · 예약 표 · 케어노트 · 이용권 · 상담 문의
+ *   데이터는 v1.8.6 `guardian` 응답(현이용서비스·오늘·내일등원·펫살롱예약·미용기록·타임라인·
+ *   멍바디·등원바우처·인증샷)만 쓴다. 새 API 를 만들지 않으므로 Apps Script 재배포가 필요 없다.
+ * ============================================================================ */
+
+var PN_SVCS = [
+  { key: 'all', name: '전체', icon: '🏠', depts: [] },
+  { key: 'kinder', name: '유치원', icon: '🎒', depts: ['유치원', '데이케어'] },
+  { key: 'hotel', name: '호텔', icon: '🏨', depts: ['호텔'] },
+  { key: 'salon', name: '펫살롱', icon: '✂️', depts: ['펫살롱'] },
+  { key: 'feet', name: '독피트', icon: '🦵', depts: ['일반재활', '재활훈련', '재활'] },
+  { key: 'aqua', name: '독아쿠아', icon: '🌊', depts: ['아쿠아재활', '아쿠아'] }
+];
+var PN_VCH_KEYS = {
+  kinder: ['유치원', '데이케어', '픽드랍'],
+  hotel: ['호텔'],
+  salon: ['펫살롱'],
+  feet: ['일반재활', '재활훈련', '재활'],
+  aqua: ['아쿠아재활', '아쿠아']
+};
+var PN_VOUCHER = { items: null, loading: false };
+
+if (typeof PN.svc === 'undefined' || !PN.svc) PN.svc = 'all';
+
+function pnSvcDef(key) {
+  for (var i = 0; i < PN_SVCS.length; i++) if (PN_SVCS[i].key === key) return PN_SVCS[i];
+  return PN_SVCS[0];
+}
+function pnDeptList(dog) { return (dog && dog.현이용서비스) || []; }
+
+/** 그 서비스를 지금 이용 중인가 — 현이용서비스(+펫살롱은 예약 유무)로 판단한다. */
+function pnHasSvc(dog, key) {
+  var def = pnSvcDef(key);
+  if (!def.depts.length) return false;
+  var list = pnDeptList(dog);
+  for (var i = 0; i < def.depts.length; i++) if (list.indexOf(def.depts[i]) >= 0) return true;
+  if (key === 'salon') {
+    var sg = (dog && dog.펫살롱예약) || {};
+    if ((sg.다가오는 || []).length || (sg.지난 || []).length) return true;
+    if (dog && dog['다음미용예약']) return true;
+  }
+  return false;
+}
+
+/** 오늘 등원이 어느 사업부인지(유치원·호텔·데이케어) — 예약 표의 서비스 이름에 쓴다. */
+function pnDeptName(dog) {
+  var list = pnDeptList(dog), order = ['유치원', '호텔', '데이케어'];
+  for (var i = 0; i < order.length; i++) if (list.indexOf(order[i]) >= 0) return order[i];
+  return '';
+}
+function pnKeyOfDept(dept) {
+  if (dept === '호텔') return 'hotel';
+  return 'kinder';
+}
+function pnToneOf(s) {
+  s = String(s || '');
+  if (/완료|케어 중|이용 중|오늘 진행|확정|등원 중|양호/.test(s)) return 'sage';
+  if (/결석|취소|노쇼|반려/.test(s)) return 'rest';
+  if (/요청|예정|대기|배차/.test(s)) return 'plan';
+  return '';
+}
+function pnChipOf(status) {
+  var t = pnToneOf(status);
+  var cls = t === 'sage' ? ' sage' : t === 'plan' ? ' coral' : t === 'rest' ? ' rest' : '';
+  return '<span class="pn-chip' + cls + '">' + esc(status || '-') + '</span>';
+}
+
+/* ---------- 예약 현황 데이터 ---------- */
+
+/** 아이 한 마리의 예약·일정 행 — { key, svc, when, what, who, status } */
+function pnBookRows(dog, opt) {
+  opt = opt || {};
+  var today = G_NOTE_DATA_DATE();
+  var out = [], mid = [], nxt = [], salon = [], past = [];
+  var dept = pnDeptName(dog);
+  var t = (dog && dog['오늘']) || {};
+
+  /* 1) 오늘 등원(유치원·호텔·데이케어) */
+  if (t['있음'] || t['예정등원'] || t['입실']) {
+    var st = t['단계'] || '';
+    var when = pnMmdd(today) + (weekdayKo(today) ? ' (' + weekdayKo(today) + ')' : '');
+    var tm = t['입실'] || t['예정등원'] || '';
+    if (tm) when += ' ' + tm;
+    var label = st === 'here' ? '케어 중' : st === 'home' ? '하원 완료'
+      : st === 'absent' ? '결석' : st === 'plan' ? '등원 예정' : '진행 중';
+    var what = '등원' + (t['예정하원'] ? ' · 하원 ' + t['예정하원'] : '');
+    out.push({ key: pnKeyOfDept(dept || '유치원'), svc: dept || '유치원', when: when,
+               what: what, who: '', status: label });
+  }
+
+  /* 2) 오늘 재활·아쿠아·호텔 — 현이용서비스 배지가 뜻하는 '오늘 배정' */
+  if (pnHasSvc(dog, 'feet')) {
+    mid.push({ key: 'feet', svc: '독피트', when: pnMmdd(today), what: '재활 운동', who: '', status: '오늘 진행' });
+  }
+  if (pnHasSvc(dog, 'aqua')) {
+    mid.push({ key: 'aqua', svc: '독아쿠아', when: pnMmdd(today), what: '수중 트레드밀', who: '', status: '오늘 진행' });
+  }
+  if (pnHasSvc(dog, 'hotel') && dept !== '호텔') {
+    mid.push({ key: 'hotel', svc: '호텔', when: pnMmdd(today), what: '호텔 투숙', who: '', status: '이용 중' });
+  }
+
+  /* 3) 내일 등원 요청·예정 (유치원) */
+  var n = (dog && dog['내일등원']) || {};
+  if (n['날짜'] && n['상태'] && n['상태'] !== '없음') {
+    var when2 = pnMmdd(n['날짜']) + (weekdayKo(n['날짜']) ? ' (' + weekdayKo(n['날짜']) + ')' : '');
+    if (n['예정등원']) when2 += ' ' + n['예정등원'];
+    var rq = n['요청'] || null;
+    var what2 = '등원' + (n['등원방법'] ? ' · ' + n['등원방법'] : '');
+    var st2 = n['상태'] === '요청' ? '요청 접수' : n['상태'] === '결석' ? '결석 요청' : '등원 예정';
+    nxt.push({ key: 'kinder', svc: '유치원', when: when2, what: what2, who: '', status: st2 });
+    if (rq && rq['등원'] && rq['등원']['방법'] && String(rq['등원']['방법']).indexOf('픽업') >= 0) {
+      nxt.push({ key: 'kinder', svc: '유치원', when: when2, what: '픽업',
+                 who: rq['등원']['회차'] || '', status: '배차 요청' });
+    }
+    if (rq && rq['하원'] && rq['하원']['방법'] && String(rq['하원']['방법']).indexOf('드랍') >= 0) {
+      nxt.push({ key: 'kinder', svc: '유치원', when: pnMmdd(n['날짜']), what: '드랍(하원)',
+                 who: rq['하원']['회차'] || '', status: '배차 요청' });
+    }
+  }
+
+  /* 4) 펫살롱 예약 — 다가오는(+지난) */
+  var sg = (dog && dog['펫살롱예약']) || {};
+  function addSalon(b, isPast) {
+    var when = pnMmdd(b['날짜']) + (weekdayKo(b['날짜']) ? ' (' + weekdayKo(b['날짜']) + ')' : '');
+    if (b['시작']) when += ' ' + b['시작'] + (b['종료'] ? '~' + b['종료'] : '');
+    var what = (b['메뉴'] || '미용') + (b['옵션'] && b['옵션'].length ? ' + ' + b['옵션'].join(',') : '');
+    var row = { key: 'salon', svc: '펫살롱', when: when, what: what, who: b['미용사'] || '', status: b['상태'] || '예약' };
+    if (isPast) past.push(row); else salon.push(row);
+  }
+  (sg['다가오는'] || []).forEach(function (b) { addSalon(b, false); });
+  if (!(sg['다가오는'] || []).length && !(sg['지난'] || []).length && dog && dog['다음미용예약']) {
+    addSalon(dog['다음미용예약'], false);
+  }
+  if (opt.past) (sg['지난'] || []).forEach(function (b) { addSalon(b, true); });
+
+  return out.concat(mid, nxt, salon, past);
+}
+/** payload 기준일 — 예약 표의 '오늘' 표기에 쓴다. */
+function G_NOTE_DATA_DATE() {
+  var d = GNOTE.data || {};
+  return d.date || d['날짜'] || '';
+}
+
+function pnRowsFor(dog, key, opt) {
+  var rows = pnBookRows(dog, opt || {});
+  if (!key || key === 'all') return rows;
+  return rows.filter(function (r) { return r.key === key; });
+}
+
+/* ---------- 예약 현황 표 ---------- */
+
+function pnBookTableHtml(dog, key, opt) {
+  opt = opt || {};
+  var rows = pnRowsFor(dog, key, opt);
+  if (!rows.length) {
+    return '<div class="pn-soft pn-bk-empty">예정된 예약이 없습니다.' +
+      (key === 'all' ? '<div class="pn-muted" style="margin-top:4px">센터에 문의하시면 바로 도와드릴게요. 이용권·이용 안내는 상담 탭에서 확인할 수 있어요.</div>' : '') +
+      '</div><div class="pn-row" style="margin-top:8px">' +
+      '<button class="pn-btn primary" data-pnchat="1">상담 탭에서 문의하기</button>' +
+      (key === 'all' ? '<button class="pn-btn ghost" data-pnsvc="kinder">서비스 둘러보기</button>' : '') +
+      '</div>';
+  }
+  var body = rows.map(function (r) {
+    return '<tr>' +
+      '<td class="sv">' + esc(r.svc) + '</td>' +
+      '<td class="dt">' + esc(r.when || '-') + '</td>' +
+      '<td class="ct">' + esc(r.what || '') + (r.who ? '<i>' + esc(r.who) + '</i>' : '') + '</td>' +
+      '<td class="st">' + pnChipOf(r.status) + '</td>' +
+      '</tr>';
+  }).join('');
+  return '<table class="pn-bk">' +
+    '<colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>' +
+    '<thead><tr><th>서비스</th><th>날짜/시간</th><th>내용 · 담당</th><th class="st">상태</th></tr></thead>' +
+    '<tbody>' + body + '</tbody></table>';
+}
+
+function pnBookCardHtml(dog, key, opt) {
+  var rows = pnRowsFor(dog, key, opt || {});
+  var sub = rows.length ? rows.length + '건' : '예약 없음';
+  return '<section class="pn-card" id="pnBookCard"><div class="pn-h"><span class="pn-h-i">📅</span>예약 현황' +
+    '<span class="pn-h-sub">' + esc(sub) + '</span></div>' + pnBookTableHtml(dog, key, opt || {}) + '</section>';
+}
+
+/* ---------- 내가 가입 중인 서비스 ---------- */
+
+function pnJoinSummary(dog, key) {
+  var rows = pnRowsFor(dog, key, {});
+  if (rows.length) return rows[0].what + ' · ' + rows[0].status + (rows[0].when ? ' (' + rows[0].when + ')' : '');
+  if (key === 'kinder' && dog && dog['내일등원'] && dog['내일등원']['자동']) return '평일 매일등원 · 자동 배정';
+  return '가입 중 · 예정된 예약은 없어요';
+}
+
+function pnJoinedCardHtml(dog) {
+  var list = PN_SVCS.filter(function (s) { return s.key !== 'all' && pnHasSvc(dog, s.key); });
+  if (!list.length) {
+    return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🌿</span>내가 가입 중인 서비스' +
+      '<span class="pn-h-sub">0개</span></div>' +
+      '<div class="pn-soft">아직 가입 중인 서비스가 없어요. 아래 서비스에서 안내를 보고 상담 탭으로 문의해 주세요.</div>' +
+      '<div class="pn-row" style="margin-top:8px"><button class="pn-btn primary" data-pnchat="1">상담 탭에서 문의하기</button></div></section>';
+  }
+  return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🌿</span>내가 가입 중인 서비스' +
+    '<span class="pn-h-sub">' + list.length + '개 이용 중</span></div><div class="pn-join">' +
+    list.map(function (s) {
+      return '<button class="pn-join-row" data-pnsvc="' + esc(s.key) + '">' +
+        '<span class="pn-join-i">' + s.icon + '</span>' +
+        '<span><span class="pn-join-t">' + esc(s.name) + ' <span class="pn-chip sage">가입 중</span></span>' +
+        '<span class="pn-join-s">' + esc(pnJoinSummary(dog, s.key)) + '</span></span>' +
+        '<span class="pn-join-a">›</span></button>';
+    }).join('') + '</div></section>';
+}
+
+/* ---------- 서비스 선택 바 ---------- */
+
+function pnSvcBarHtml(dog) {
+  return '<div class="pn-svcbar" id="pnSvcBar">' + PN_SVCS.map(function (s) {
+    var on = PN.svc === s.key;
+    var joined = s.key === 'all' ? true : pnHasSvc(dog, s.key);
+    var bCls = s.key === 'all' ? 'all' : (joined ? 'on' : 'off');
+    var bTxt = s.key === 'all' ? '홈' : (joined ? '가입 중' : '미가입');
+    return '<button class="pn-svcb' + (on ? ' on' : '') + (joined ? '' : ' off') + '" data-pnsvc="' + esc(s.key) + '"' +
+      ' aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      '<span class="pn-svcb-i">' + s.icon + '</span>' +
+      '<span class="pn-svcb-n">' + esc(s.name) + '</span>' +
+      '<span class="pn-svcb-b ' + bCls + '">' + bTxt + '</span></button>';
+  }).join('') + '</div>';
+}
+
+/* ---------- 이용권 ---------- */
+
+function pnVoucherLoad() {
+  if (PN_VOUCHER.items || PN_VOUCHER.loading) return;
+  if (!GNOTE.tok) return;
+  PN_VOUCHER.loading = true;
+  api('gvouchers', { g: GNOTE.tok }).then(function (v) {
+    PN_VOUCHER.items = (v && v.items) || [];
+    PN_VOUCHER.loading = false;
+    pnVoucherPaint();
+  }).catch(function () { PN_VOUCHER.loading = false; });
+}
+function pnVoucherChips(key) {
+  var items = PN_VOUCHER.items;
+  if (items === null) return '<div class="pn-muted">이용권을 확인하는 중…</div>';
+  var keys = key === 'all' ? null : (PN_VCH_KEYS[key] || []);
+  var live = items.filter(function (x) {
+    if (x['상태'] !== '사용중' || (x['잔여'] || 0) <= 0) return false;
+    if (!keys) return true;
+    return keys.indexOf(x['서비스']) >= 0;
+  });
+  if (!live.length) return '<div class="pn-muted">사용할 수 있는 이용권이 없습니다 · 센터에 문의해 주세요.</div>';
+  return '<div class="pn-chips">' + live.map(function (x) {
+    return '<span class="pn-chip sage">' + esc(x['서비스'] || '이용권') + ' ' + esc(x['잔여']) + '/' + esc(x['총횟수']) + '회' +
+      (x['만료일'] ? ' · ~' + esc(pnYmd(x['만료일'])) : '') + '</span>';
+  }).join('') + '</div>';
+}
+function pnVoucherPaint() {
+  var boxes = document.querySelectorAll('[data-pnvb]');
+  for (var i = 0; i < boxes.length; i++) {
+    boxes[i].innerHTML = pnVoucherChips(boxes[i].getAttribute('data-pnvb'));
+  }
+}
+function pnVoucherCardHtml(key, title) {
+  return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🎟</span>' + esc(title || '이용권') +
+    '<span class="pn-h-sub">잔여 회차</span></div>' +
+    '<div data-pnvb="' + esc(key || 'all') + '">' + pnVoucherChips(key || 'all') + '</div></section>';
+}
+
+/* ---------- 브리핑(현재 상태) ---------- */
+
+function pnSvcStateText(dog, key) {
+  if (!pnHasSvc(dog, key)) return '이용 안내';
+  var rows = pnRowsFor(dog, key, {});
+  if (rows.length) return rows[0].status;
+  return '가입 중';
+}
+function pnSvcHeadHtml(dog, key) {
+  var joined = pnHasSvc(dog, key);
+  var def = pnSvcDef(key);
+  return '<section class="pn-card pn-svc-head-card"><div class="pn-svc-head">' +
+    '<span class="pn-svc-head-i">' + def.icon + '</span>' +
+    '<b class="pn-svc-head-n">' + esc(def.name) + '</b>' +
+    '<span class="pn-chip ' + (joined ? 'sage' : '') + '">' + esc(joined ? '가입 중' : '이용 안내') + '</span>' +
+    '<span class="pn-spacer"></span><span class="pn-muted">' + esc(pnSvcStateText(dog, key)) + '</span>' +
+    '</div></section>';
+}
+
+/* ---------- 서비스 소개(미가입) ---------- */
+
+var PN_SVC_INTRO = {
+  kinder: { t: '유치원 프로그램', lines: ['사회화·기초훈련·놀이 중심 종일반', '오늘의 케어 사진·영상과 선생님 케어노트', '픽업·드랍(등·하원) 연계'] },
+  hotel: { t: '호텔', lines: ['1박부터 장기까지 아이 맞춤 객실', '투숙 중 케어노트·영상으로 안심 확인', '식사·산책·투약 루틴 그대로'] },
+  salon: { t: '펫살롱', lines: ['목욕·전체미용·부분미용·스포팅', 'Before / After 사진과 컨디션 8항목 기록', '미용사 코멘트로 다음 미용까지 안내'] },
+  feet: { t: '독피트 1:1 재활운동', lines: ['체형·관절 평가 후 1:1 재활 운동', '재활 타임라인·노트로 진행 상황 공유', '이번 달 멍바디(체중·컨디션) 함께 관리'] },
+  aqua: { t: '독아쿠아 수중재활', lines: ['수중 트레드밀 중심 저부하 재활', '관절 부담을 줄인 유산소·근력 운동', '아쿠아 타임라인·노트로 진행 공유'] }
+};
+function pnSvcIntroHtml(key) {
+  var intro = PN_SVC_INTRO[key] || { t: pnSvcDef(key).name, lines: [] };
+  return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">💡</span>' + esc(intro.t) + ' 안내</div>' +
+    '<ul class="pn-intro">' + intro.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+    '<div class="pn-row" style="margin-top:10px"><button class="pn-btn primary" data-pnchat="1">상담 탭에서 문의하기</button></div></section>';
+}
+
+/* ---------- 펫살롱: 다가오는 예약 + 지난 미용 기록 ---------- */
+
+function pnSalonNextHtml(dog) {
+  var sg = (dog && dog['펫살롱예약']) || {};
+  var up = sg['다가오는'] || [];
+  if (!up.length) {
+    return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">✂️</span>다가오는 미용 예약</div>' +
+      '<div class="pn-soft">예정된 미용 예약이 없어요. 상담 탭에서 원하시는 날짜로 문의해 주세요.</div></section>';
+  }
+  return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">✂️</span>다가오는 미용 예약' +
+    '<span class="pn-h-sub">' + up.length + '건</span></div><div class="pn-groom-list">' + up.map(function (b) {
+      return '<div class="pn-groom-row">' +
+        '<div class="pn-groom-when"><b>' + esc(pnMmdd(b['날짜'])) + '</b><span>' + esc(b['요일'] || weekdayKo(b['날짜'])) + ' ' + esc(b['시작']) + '~' + esc(b['종료']) + '</span></div>' +
+        '<div class="pn-groom-what">' + esc(b['메뉴'] || '미용') + (b['옵션'] && b['옵션'].length ? ' + ' + esc(b['옵션'].join(',')) : '') +
+        '<span class="pn-muted">' + (b['미용사'] ? esc(b['미용사']) + ' · ' : '') + (b['최종가'] ? money(b['최종가']) + '원' : '') + '</span></div>' +
+        pnChipOf(b['상태'] || '예약') + '</div>';
+    }).join('') + '</div>' +
+    (up[0]['예약금'] ? '<div class="pn-muted pn-note">예약금 ' + money(up[0]['예약금']) + '원 · 방문 전 안내드릴게요.</div>' : '') +
+    '<div class="pn-row" style="margin-top:10px"><button class="pn-btn ghost" data-pnchat="1">미용 문의하기</button></div></section>';
+}
+
+function pnSalonRecHtml(dog) {
+  var recs = (dog && dog['미용기록']) || [];
+  var past = ((dog && dog['펫살롱예약']) || {})['지난'] || [];
+  if (!recs.length && !past.length) return '';
+  var h = '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">📋</span>지난 미용 기록' +
+    '<span class="pn-h-sub">' + (recs.length || past.length) + '건</span></div>';
+  if (past.length) {
+    h += '<div class="pn-groom-list" style="margin-bottom:8px">' + past.map(function (b) {
+      return '<div class="pn-groom-row">' +
+        '<div class="pn-groom-when"><b>' + esc(pnMmdd(b['날짜'])) + '</b><span>' + esc(b['시작'] || '') + '</span></div>' +
+        '<div class="pn-groom-what">' + esc(b['메뉴'] || '미용') + '<span class="pn-muted">' + (b['미용사'] ? esc(b['미용사']) : '') + '</span></div>' +
+        pnChipOf(b['상태'] || '') + '</div>';
+    }).join('') + '</div>';
+  }
+  recs.forEach(function (r) {
+    h += '<div class="pn-groom"><div class="pn-groom-t">' + esc(pnMmdd(r['날짜'])) + ' · ' + esc(r['메뉴'] || '미용') + '</div>' +
+      (r['beforeURL'] || r['afterURL'] ? '<div class="pn-ba">' +
+        (r['beforeURL'] ? '<figure><img src="' + esc(r['beforeURL']) + '" alt="before" loading="lazy"><figcaption>Before</figcaption></figure>' : '') +
+        (r['afterURL'] ? '<figure><img src="' + esc(r['afterURL']) + '" alt="after" loading="lazy"><figcaption>After</figcaption></figure>' : '') +
+      '</div>' : '');
+    var cond = r['컨디션'] || {}, chips = '';
+    for (var k in cond) {
+      if (!cond.hasOwnProperty(k) || !cond[k]) continue;
+      var warn = /주의|조치/.test(String(cond[k]));
+      chips += '<span class="pn-chip' + (warn ? ' coral' : ' sage') + ' mini">' + esc(k) + ' ' + esc(cond[k]) + '</span>';
+    }
+    if (chips) h += '<div class="pn-chips">' + chips + '</div>';
+    if (r['코멘트']) {
+      h += '<div class="pn-letter-b">' + esc(r['코멘트']) + '</div>';
+    }
+    if (r['코멘트작성자']) h += '<div class="pn-muted">' + esc(r['코멘트작성자']) + ' 미용사</div>';
+    h += '</div>';
+  });
+  return h + '</section>';
+}
+
+/* ---------- 재활: 타임라인·노트 ---------- */
+
+function pnRehabTimeHtml(dog, label) {
+  var tl = (dog && dog['타임라인']) || [];
+  if (!tl.length) {
+    return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🧭</span>' + esc(label || '재활') + ' 타임라인' +
+      '<span class="pn-h-sub">0건</span></div>' +
+      '<div class="pn-soft">아직 올라온 ' + esc(label || '재활') + ' 기록이 없어요. 수업 후 선생님이 노트를 남겨 드립니다.</div></section>';
+  }
+  return '<section class="pn-card"><div class="pn-h"><span class="pn-h-i">🧭</span>' + esc(label || '재활') + ' 타임라인' +
+    '<span class="pn-h-sub">' + tl.length + '건</span></div><div class="pn-tl">' + tl.map(function (c) {
+      return '<div class="pn-tl-row">' +
+        '<span class="pn-tl-dot on"></span>' +
+        '<div class="pn-tl-main"><div class="pn-tl-t">' + esc(c['slotLabel'] || '케어') +
+          '<span class="pn-chip">' + esc(pnMmdd(c['날짜'])) + '</span></div>' +
+          (c['코멘트'] ? '<div class="pn-tl-s">' + esc(c['코멘트']) + '</div>' : '') + '</div>' +
+        (c['결과URL'] ? '<button class="pn-thumb" data-pnshot="' + esc(c['결과URL']) + '"><img src="' + esc(c['결과URL']) + '" alt="" loading="lazy"></button>' : '') +
+        '</div>';
+    }).join('') + '</div></section>';
+}
+
+/* ---------- 화면 조립 ---------- */
+
+function pnHomeBodyHtml(dog) {
+  return pnJoinedCardHtml(dog) +
+    pnBookCardHtml(dog, 'all', {}) +
+    pnCareHtml(dog) +
+    pnNoteCardsHtml(dog) +
+    pnTrackCardHtml(dog) +
+    pnNextCard(dog) +
+    pnBodyCard(dog) +
+    '<section class="pn-card" id="gBenefit"><div class="pn-h"><span class="pn-h-i">🎟</span>이용권 · 쿠폰' +
+    '<span class="pn-h-sub" id="gBenefitSum"></span></div>' +
+    '<div id="gBenefitBody" class="pn-muted">불러오는 중…</div></section>' +
+    '<section class="pn-card" id="gPays"><div class="pn-h"><span class="pn-h-i">🧾</span>결제 내역' +
+    '<span class="pn-h-sub" id="gPaysSum"></span></div>' +
+    '<div id="gPaysBody" class="pn-muted">불러오는 중…</div></section>';
+}
+
+function pnSvcBodyHtml(dog, key) {
+  var joined = pnHasSvc(dog, key);
+  var h = pnSvcHeadHtml(dog, key);
+  h += pnBookCardHtml(dog, key, { past: key === 'salon' });
+  if (!joined) return h + pnSvcIntroHtml(key) + pnVoucherCardHtml(key, pnSvcDef(key).name + ' 이용권');
+  if (key === 'kinder') {
+    h += pnNextCard(dog);
+    h += pnTrackCardHtml(dog);
+    h += pnCareHtml(dog);
+    h += pnNoteCardsHtml(dog);
+    h += pnVoucherCardHtml(key, '유치원 이용권');
+  } else if (key === 'hotel') {
+    h += pnCareHtml(dog);
+    h += pnNoteCardsHtml(dog);
+    h += pnVoucherCardHtml(key, '호텔 이용권');
+  } else if (key === 'salon') {
+    h += pnSalonNextHtml(dog);
+    h += pnSalonRecHtml(dog);
+  } else if (key === 'feet') {
+    h += pnRehabTimeHtml(dog, '재활');
+    h += pnNoteCardsHtml(dog);
+    h += pnBodyCard(dog);
+    h += pnVoucherCardHtml(key, '재활 이용권');
+  } else if (key === 'aqua') {
+    h += pnRehabTimeHtml(dog, '아쿠아');
+    h += pnNoteCardsHtml(dog);
+    h += pnVoucherCardHtml(key, '아쿠아 이용권');
+  }
+  h += '<section class="pn-card"><div class="pn-muted">담당 선생님과 상담이 필요하시면 언제든 말씀해 주세요.</div>' +
+    '<div class="pn-row" style="margin-top:8px"><button class="pn-btn ghost" data-pnchat="1">상담 탭에서 문의하기</button></div></section>';
+  return h;
+}
+
+/* 기존 pnNoteHtml 을 대체 — 내 펫코홈(전체) / 서비스별 화면을 그린다. */
+pnNoteHtml = function (d) {
+  if (!d || !d.개체 || !d.개체.length) {
+    return '<section class="pn-card pn-emptybig"><div class="pn-e-i">🐾</div>' +
+      '<div><b>등록된 아이 정보가 없습니다.</b></div>' +
+      '<div class="pn-muted">센터에 문의해 주시면 바로 연결해 드릴게요.</div>' +
+      '<a class="pn-btn" href="tel:025122575">📞 02-512-2575</a></section>';
+  }
+  var dog = pnDogOf(d, PN.sel);
+  PN.sel = dog.dog_id;
+  var h = '';
+  if (d.개체.length > 1) {
+    h += '<div class="pn-dogs">' + d.개체.map(function (x) {
+      return '<button class="pn-dog' + (x.dog_id === dog.dog_id ? ' on' : '') + '" data-pndog="' + esc(x.dog_id) + '">' +
+        '<span class="pn-dog-a">' + (x.사진URL ? '<img src="' + esc(x.사진URL) + '" alt="">' : esc(initial(x.이름))) + '</span>' +
+        esc(x.이름) + '</button>';
+    }).join('') + '</div>';
+  }
+  if (d.미결제합계 && d.미결제합계.금액 > 0) {
+    h += '<div class="pn-soft warn">미결제 ' + d.미결제합계.건수 + '건 · ' + money(d.미결제합계.금액) + '원' +
+      '<span class="pn-muted"> · 결제 전 항목은 계속 유지돼요</span></div>';
+  }
+  h += pnHeroHtml(dog);
+  h += pnSvcBarHtml(dog);
+  if (PN.svc === 'all') h += pnHomeBodyHtml(dog);
+  else h += pnSvcBodyHtml(dog, PN.svc);
+  return h;
+};
+
+/** 서비스 전환 — 같은 스크롤 위치에서 화면만 바꾼다. */
+function pnSvcTab(key) {
+  PN.svc = key || 'all';
+  var box = document.querySelector('#gTabNote');
+  if (!box || !GNOTE.data) return;
+  box.innerHTML = pnNoteHtml(GNOTE.data);
+  pnPaintTrack();
+  pnVoucherPaint();
+  if (typeof v161GuardianBenefits === 'function') v161GuardianBenefits();
+  if (typeof v161GuardianPays === 'function') v161GuardianPays();
+  try {
+    var bar = document.querySelector('#pnSvcBar');
+    if (bar && bar.scrollIntoView) bar.scrollIntoView({ block: 'start' });
+  } catch (e) { }
+}
+
+/* 기존 pnBindNote 를 대체 — 서비스 바·가입 카드 클릭을 더한다(나머지는 그대로). */
+pnBindNote = function () {
+  var box = document.querySelector('#gTabNote');
+  if (!box) return;
+  if (!box.__pnBound) {
+    box.__pnBound = true;
+    box.addEventListener('click', function (e) {
+      var sv = e.target.closest('[data-pnsvc]');
+      if (sv) { pnSvcTab(sv.getAttribute('data-pnsvc')); return; }
+      var dg = e.target.closest('[data-pndog]');
+      if (dg) {
+        PN.sel = dg.getAttribute('data-pndog');
+        box.innerHTML = pnNoteHtml(GNOTE.data);
+        pnPaintTrack();
+        pnVoucherPaint();
+        if (typeof v161GuardianBenefits === 'function') v161GuardianBenefits();
+        if (typeof v161GuardianPays === 'function') v161GuardianPays();
+        window.scrollTo(0, 0);
+        return;
+      }
+      var gal = e.target.closest('[data-pngal]');
+      if (gal) {
+        var dog = pnDogOf(GNOTE.data, PN.sel);
+        pnLightbox(galItems(dog), +gal.getAttribute('data-pngal'));
+        return;
+      }
+      var shot = e.target.closest('[data-pnshot]');
+      if (shot) { pnLightbox([{ 유형: 'photo', URL: shot.getAttribute('data-pnshot'), label: '인증샷' }], 0); return; }
+      var ch = e.target.closest('[data-pnchat]');
+      if (ch) { v161GuardianTab('chat'); return; }
+    });
+  }
+  pnPaintTrack();
+  pnVoucherLoad();
+};

@@ -2229,3 +2229,69 @@ body.nda-lock{overflow:hidden}
 #spTabs{max-width:100%;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 #spTabs::-webkit-scrollbar{display:none}
 #spTabs .sal-tab{flex:0 0 auto}
+
+
+/* ===================== v1.8.7 내 펫코홈 · 5대 서비스 ===================== */
+/* 서비스 선택 바 — 390px 3열 2줄(가로 스크롤 없음) */
+.pn-svcbar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 12px;scroll-margin-top:66px}
+.pn-svcb{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--pn-line);
+  background:#fff;border-radius:16px;padding:9px 4px 7px;font-family:inherit;color:var(--pn-ink2);
+  box-shadow:0 3px 10px rgba(180,150,130,.07);cursor:pointer;min-width:0}
+.pn-svcb:active{transform:scale(.98)}
+.pn-svcb.on{border-color:var(--pn-coral);background:var(--pn-rose);color:var(--pn-coral-d);
+  box-shadow:0 4px 14px rgba(232,131,124,.22)}
+.pn-svcb-i{font-size:17px;line-height:1.1}
+.pn-svcb-n{font-size:12px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.pn-svcb-b{font-size:9.5px;font-weight:800;border-radius:999px;padding:1px 6px;background:var(--pn-sand);color:var(--pn-ink2)}
+.pn-svcb-b.on{background:var(--pn-sage-bg);color:var(--pn-sage)}
+.pn-svcb-b.off{background:#F4EFE9;color:#B5A79A}
+.pn-svcb-b.all{background:#FFF1EE;color:var(--pn-coral-d)}
+.pn-svcb.off .pn-svcb-i{opacity:.55}
+.pn-svcb.off .pn-svcb-n{color:#9C8D80}
+
+/* 내가 가입 중인 서비스 */
+.pn-join{display:flex;flex-direction:column;gap:6px}
+.pn-join-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:9px;align-items:center;
+  border:1px solid var(--pn-line2);background:#FFFDFB;border-radius:14px;padding:9px 11px;
+  text-align:left;font-family:inherit;width:100%;cursor:pointer}
+.pn-join-row:active{background:var(--pn-rose)}
+.pn-join-i{font-size:16px;text-align:center;line-height:1}
+.pn-join-t{display:block;font-size:13px;font-weight:800;color:var(--pn-ink)}
+.pn-join-t .pn-chip{font-size:9.5px;padding:1px 6px;margin-left:3px;vertical-align:1px}
+.pn-join-s{display:block;font-size:11.5px;color:var(--pn-ink2);margin-top:2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pn-join-a{font-size:15px;color:var(--pn-coral);font-weight:900}
+
+/* 예약 현황 표 — 모바일 390px 4컬럼(넘침 없음) */
+.pn-bk{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px}
+.pn-bk col.c1{width:19%}
+.pn-bk col.c2{width:27%}
+.pn-bk col.c3{width:37%}
+.pn-bk col.c4{width:17%}
+.pn-bk th{font-size:10px;font-weight:800;color:var(--pn-ink2);text-align:left;padding:0 3px 6px;
+  border-bottom:1px solid var(--pn-line);letter-spacing:-.01em}
+.pn-bk th.st{text-align:right}
+.pn-bk td{padding:7px 3px;border-bottom:1px dashed var(--pn-line2);vertical-align:top;
+  word-break:break-all;line-height:1.35}
+.pn-bk tbody tr:last-child td{border-bottom:0}
+.pn-bk .sv{font-weight:800;color:var(--pn-coral-d);font-size:11px}
+.pn-bk .dt{font-variant-numeric:tabular-nums;color:var(--pn-ink)}
+.pn-bk .ct{color:#54453C}
+.pn-bk .ct i{display:block;font-style:normal;font-size:10.5px;color:var(--pn-ink2);margin-top:1px}
+.pn-bk .st{text-align:right}
+.pn-bk .pn-chip{font-size:9.5px;padding:2px 6px;font-weight:800}
+.pn-bk-empty{padding:9px 12px}
+
+/* 서비스 헤더 · 소개 */
+.pn-svc-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.pn-svc-head-i{font-size:16px;line-height:1}
+.pn-svc-head-n{font-size:14.5px;font-weight:900;color:var(--pn-ink)}
+.pn-svc-head .pn-muted{margin-left:auto;font-size:11.5px}
+.pn-svc-head-card{padding:13px 15px}
+.pn-spacer{flex:1}
+.pn-intro{margin:2px 0 0;padding-left:16px;font-size:12.5px;color:#54453C;line-height:1.7}
+.pn-intro li{margin:2px 0}
+
+/* 상태 칩 — 결석 등 */
+.pn-chip.rest{background:#F3EEE7;color:#7E6C5F}
+.pn-chip.mini{font-size:10px;padding:2px 7px}
