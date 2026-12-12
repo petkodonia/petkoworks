@@ -19200,10 +19200,10 @@ function pnBookTableHtml(dog, key, opt) {
   if (!rows.length) {
     return '<div class="pn-soft pn-bk-empty">예정된 예약이 없습니다.' +
       (key === 'all' ? '<div class="pn-muted" style="margin-top:4px">센터에 문의하시면 바로 도와드릴게요. 이용권·이용 안내는 상담 탭에서 확인할 수 있어요.</div>' : '') +
-      '</div><div class="pn-row" style="margin-top:8px">' +
+      '</div>' + (opt.noCta ? '' : '<div class="pn-row" style="margin-top:8px">' +
       '<button class="pn-btn primary" data-pnchat="1">상담 탭에서 문의하기</button>' +
       (key === 'all' ? '<button class="pn-btn ghost" data-pnsvc="kinder">서비스 둘러보기</button>' : '') +
-      '</div>';
+      '</div>');
   }
   var body = rows.map(function (r) {
     return '<tr>' +
@@ -19324,7 +19324,7 @@ function pnSvcHeadHtml(dog, key) {
     '<span class="pn-svc-head-i">' + def.icon + '</span>' +
     '<b class="pn-svc-head-n">' + esc(def.name) + '</b>' +
     '<span class="pn-chip ' + (joined ? 'sage' : '') + '">' + esc(joined ? '가입 중' : '이용 안내') + '</span>' +
-    '<span class="pn-spacer"></span><span class="pn-muted">' + esc(pnSvcStateText(dog, key)) + '</span>' +
+    (joined ? '<span class="pn-spacer"></span><span class="pn-muted">' + esc(pnSvcStateText(dog, key)) + '</span>' : '') +
     '</div></section>';
 }
 
@@ -19443,8 +19443,8 @@ function pnHomeBodyHtml(dog) {
 function pnSvcBodyHtml(dog, key) {
   var joined = pnHasSvc(dog, key);
   var h = pnSvcHeadHtml(dog, key);
-  h += pnBookCardHtml(dog, key, { past: key === 'salon' });
-  if (!joined) return h + pnSvcIntroHtml(key) + pnVoucherCardHtml(key, pnSvcDef(key).name + ' 이용권');
+  h += pnBookCardHtml(dog, key, { past: key === 'salon', noCta: !joined });
+  if (!joined) return h + pnSvcIntroHtml(key);
   if (key === 'kinder') {
     h += pnNextCard(dog);
     h += pnTrackCardHtml(dog);
