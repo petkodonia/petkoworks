@@ -73,7 +73,10 @@ function modal(html, cls) {
   });
   return root.querySelector('.modal');
 }
-function closeModal() { $('#modalRoot').innerHTML = ''; }
+function closeModal() {
+  $('#modalRoot').innerHTML = '';
+  if (document.body && document.body.classList && document.body.classList.contains('mtg-print-open')) document.body.classList.remove('mtg-print-open');
+}
 
 /* ------------------------------ api ------------------------------ */
 function apiUrl() {
@@ -163,7 +166,8 @@ var WRITE_ACTIONS = {
   dog_save: 1, owner_save: 1, staff_save: 1, shift_save: 1, shift_batch: 1, board_role: 1, board_assign: 1,
   task_toggle: 1, form_save: 1, form_review: 1, close_confirm: 1, close_save: 1, attendance_mark: 1,
   assign_save: 1, training_save: 1, handover_save: 1, onboarding_save: 1, peer_save: 1, company_save: 1,
-  narrative_save: 1, voc_save: 1, quote_save: 1, quote_pay: 1, eval_period_set: 1, eval_discipline: 1
+  narrative_save: 1, voc_save: 1, quote_save: 1, quote_pay: 1, eval_period_set: 1, eval_discipline: 1,
+  meeting_save: 1, meeting_delete: 1, meeting_action_toggle: 1
 };
 
 function cacheUser() {
@@ -654,6 +658,10 @@ function viewSecurity() {
 /* ------------------------------ router ------------------------------ */
 var routes = [
   [/^#?\/?login$/, viewLogin, 'login'],
+  /* v1.8.9 — 🗒 회의록 */
+  [/^#\/meetings\/?$/, viewMeetings, 'meetings'],
+  [/^#\/meeting\/new\/?$/, function () { viewMeeting(''); }, 'meetings'],
+  [/^#\/meeting\/([^/]+)\/?$/, viewMeeting, 'meetings'],
   [/^#\/exec\/?$/, viewExec, 'exec'],
   [/^#\/ceo\/?$/, viewExec, 'exec'],
   [/^#\/salon\/stats\/?$/, viewSalonStats, 'salon'],
@@ -10747,10 +10755,21 @@ var V161_MANUAL = [
   { id: 'manual-note', title: '펫코도니아 · iOS PWA', icon: '📱', link: '#/guardian',
     desc: '보호자는 토큰 링크로 펫코도니아를 열어 타임라인·멍바디·미용·결제·채팅을 봅니다. 홈 화면에 추가하면 전체화면 앱처럼 동작합니다.',
     why: '앱 설치를 요구하면 보호자가 떠납니다. 링크 하나로 열리고, 아이폰에서는 홈 화면 추가만으로 앱과 같은 경험을 주게 했습니다.',
-    use: ['보호자에게 #/guardian/{토큰} 링크를 보냅니다.', '아이폰 사파리 [공유] → [홈 화면에 추가]를 안내합니다.', '앱 안 [📘 이용 가이드]에서 고객용 사용법을 확인합니다.'] }
+    use: ['보호자에게 #/guardian/{토큰} 링크를 보냅니다.', '아이폰 사파리 [공유] → [홈 화면에 추가]를 안내합니다.', '앱 안 [📘 이용 가이드]에서 고객용 사용법을 확인합니다.'] },
+  { id: 'manual-meetings', title: '회의록 · 결정 · 할 일', icon: '🗒', link: '#/meetings',
+    desc: '전사회의·경영진·운영·팀장·메디컬·라이프스타일·미용·아카데미 회의록을 한곳에 모읍니다. 원문(텍스트·카톡·녹취록·음성 받아쓰기)을 붙여넣고 ✨ AI 자동 정리를 누르면 핵심 요약·결정사항·할 일·다음 안건이 채워집니다. 할 일은 담당자·기한·완료를 체크하고, 카톡·슬랙용 텍스트 복사와 A4 인쇄가 됩니다.',
+    why: '회의는 했는데 결정과 할 일이 흩어지면 안 됩니다. 공개 범위(전사·팀장급 이상·경영진·참석자만)를 서버에서 검증해 경영 회의록은 일반 크루에게 내려가지 않게 했습니다.',
+    use: ['[+ 새 회의록] → 원문 붙여넣기 → [✨ AI 자동 정리] → 내용 확인 → [공유하며 저장].',
+          '상세에서 할 일 체크박스를 누르면 즉시 완료 처리되고 내 할 일(미완료) KPI가 줄어듭니다.',
+          '상세 상단 [📋 복사]·[💬 채팅 공유]·[🖨 인쇄]로 같은 내용을 다른 채널로 보냅니다.'] }
 ];
 
 var V161_CHANGELOG = [
+  { v: '1.8.9', date: '2026-12-26', items: [
+    '🗒 회의록(#/meetings · #/meeting/:id) — 목록 KPI·검색·유형/상태/기간 필터·카드',
+    '✨ AI 자동 정리(Gemini) — 원문 → 핵심 요약 · 결정사항 · 할 일(담당자·기한) · 다음 안건',
+    '🎤 음성 받아쓰기(ko-KR Web Speech) · 💬 채팅 공유 · 📋 복사 · 🖨 A4 인쇄 미리보기',
+    '🔒 공개 범위 서버 검증(전사/팀장급 이상/경영진·임원/참석자만) · 할 일 실시간 체크' ] },
   { v: '1.7.19', date: '2026-12-10', items: [
     '⚙️ 홈 편집 — 첫 화면(경영·팀장·메디컬·내 홈)의 블록을 직접 켜고 끄고 ▲▼로 순서 변경',
     '빠른 바로가기·하단 메뉴바 탭도 내가 고르기 · 기본값 복원 버튼',
@@ -11011,8 +11030,8 @@ function v1719DutyTab() {
 }
 function v1719QuickDefault(kind) {
   var pool = ({
-    exec: ['#/approvals', '#/report-form/status', '#/supplies', '#/media/review', '#/org'],
-    lead: ['#/board', '#/shift', '#/carenote', '#/handover', '#/chat'],
+    exec: ['#/approvals', '#/report-form/status', '#/supplies', '#/media/review', '#/org', '#/meetings'],
+    lead: ['#/board', '#/shift', '#/carenote', '#/handover', '#/chat', '#/meetings'],
     medical: ['#/handover', '#/dogs', '#/bodycheck', '#/report-form/close', '#/chat'],
     home: ['#/tasks', '#/board', '#/capture', '#/handover', '#/chat']
   })[kind] || [];
@@ -18354,6 +18373,7 @@ var V173_MENU = [
     { k: 'today/report', label: '소통 · 보고', leaves: [
       { nav: 'ai', href: '#/ai', label: '코비 AI 비서' },
       { nav: 'chat', href: '#/chat', label: '💬 채팅 · 알림' },
+      { nav: 'meetings', href: '#/meetings', label: '🗒 회의록' },
       { nav: 'handover', href: '#/handover', label: '인수인계' },
       { nav: 'form', href: '#/report-form', label: '업무보고 작성', perm: 'report' },
       { nav: 'carenote', href: '#/carenote', label: '🐾 훈련사 케어노트', perm: 'carenote' },
@@ -18676,7 +18696,8 @@ function v1715AiHashLabel(href) {
     'report-form/status': '제출 현황', 'tasks': '내 업무', 'home': '내 홈', 'exec': '경영총괄',
     'org': '조직도', 'pickdrop': '배차·라이브맵', 'pickdrop/timetable': '운행 타임테이블',
     'carenote': '훈련사 케어노트', 'manual': '기능 설명서', 'chat': '채팅·알림', 'eval': '인사평가',
-    'today/checkin': '등원·퇴원 체크', 'bodycheck': '멍바디', 'salon': '펫살롱', 'handover': '인수인계'
+    'today/checkin': '등원·퇴원 체크', 'bodycheck': '멍바디', 'salon': '펫살롱', 'handover': '인수인계',
+    'meetings': '회의록'
   };
   return map[k] || k;
 }
@@ -19556,3 +19577,1101 @@ pnBindNote = function () {
   pnPaintTrack();
   pnVoucherLoad();
 };
+
+/* v1.8.9 — 🗒 회의록 모듈 시작 */
+
+/* ===== v1.8.9 BEGIN — 🗒 회의록 모듈 (#/meetings · #/meeting/:id) =====
+ *  · 목록: KPI(전체 회의록 · 내 할 일(미완료) · 이번 달 회의) · 검색 · 유형/상태/기간 필터 · 카드
+ *  · 작성·편집: 기본 정보 · 원문(붙여넣기/음성 받아쓰기 ko-KR) · ✨ AI 자동 정리(요약·결정·할 일·다음 안건)
+ *  · 상세: 할 일 실시간 체크 · 복사 · 채팅 공유 · A4 인쇄 미리보기 · 삭제
+ *  · 권한: 공개 범위(전사/팀장/경영진/참석자)는 서버(meeting_list·meeting_get)가 필터링한다.
+ * ========================================================================= */
+var MTG_TYPES = ['전사회의', '경영진', '운영·팀장', '메디컬', '라이프스타일', '미용·아카데미', '기타'];
+var MTG_VIS = ['전사', '팀장', '경영진', '참석자'];
+var MTG_VIS_LABEL = { '전사': '전사 공개', '팀장': '팀장급 이상', '경영진': '경영진·임원', '참석자': '참석자만' };
+var MTG_VIS_ICON = { '전사': '🔓', '팀장': '🔒', '경영진': '🔒', '참석자': '👥' };
+var MTG_VIS_HINT = {
+  '전사': '재직 크루 누구나 볼 수 있습니다.',
+  '팀장': '팀장급 이상(팀장·실장·센터장·경영지원·대표)만 볼 수 있습니다.',
+  '경영진': '경영진·임원(센터장·경영지원·대표·대표원장)만 볼 수 있습니다.',
+  '참석자': '작성자·참석자와 경영진만 볼 수 있습니다.'
+};
+var MTG_STATUS = ['초안', '공유됨', '보관'];
+var MTG_TCLS = { '전사회의': 'all', '경영진': 'exec', '운영·팀장': 'ops', '메디컬': 'med', '라이프스타일': 'life', '미용·아카데미': 'groom', '기타': 'etc' };
+
+var MTG = { staff: null, list: null, perm: null, q: '', fType: '', fStatus: '', fPeriod: '',
+            rec: null, edit: false, actFilter: 'all', speech: null, speechOn: false, speechBase: '', speechFinal: '',
+            aiBusy: false, saving: false, justId: '', aiResult: null };
+
+/* ---------------- helpers ---------------- */
+function mtgStaffById(id) {
+  var list = MTG.staff || [];
+  for (var i = 0; i < list.length; i++) if (list[i].staff_id === id) return list[i];
+  return null;
+}
+function mtgPerm() {
+  var u = state.user || {};
+  var exec = !!(u.canAdmin || u.canExec || u.canMaster || u.역할 === '센터장' || u.이름 === '지은석');
+  var lead = exec || !!u.canLead;
+  if (MTG.perm) { exec = !!MTG.perm.exec; lead = !!MTG.perm.lead; }
+  return { lead: lead, exec: exec };
+}
+function mtgDatePart(s) { return String(s || '').substring(0, 10); }
+function mtgTimePart(s) { var m = String(s || '').match(/(\d{1,2}:\d{2})/); return m ? (m[1].length === 4 ? '0' + m[1] : m[1]) : ''; }
+function mtgWhenLabel(s) {
+  var d = mtgDatePart(s), t = mtgTimePart(s);
+  if (!d) return '일시 미정';
+  return dateKo(d) + (t ? ' ' + t : '');
+}
+function mtgShortDue(s) {
+  s = String(s || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return (+s.substring(5, 7)) + '/' + (+s.substring(8, 10));
+  return s;
+}
+function mtgOptHtml(list, cur, blankLabel) {
+  var h = '<option value=""' + (!cur ? ' selected' : '') + '>' + esc(blankLabel) + '</option>';
+  for (var i = 0; i < list.length; i++) {
+    h += '<option value="' + esc(list[i]) + '"' + (cur === list[i] ? ' selected' : '') + '>' + esc(list[i]) + '</option>';
+  }
+  return h;
+}
+function mtgBlank() {
+  var d = new Date();
+  return { id: '', title: '', date: todayStr(), time: pad2(d.getHours()) + ':' + pad2(d.getMinutes()),
+           type: '전사회의', visibility: '전사', location: '',
+           attendees: [], rawText: '', summary: '', decisions: [], actions: [], nextAgenda: [],
+           status: '초안', authorId: '', authorName: '', updatedAt: '', updatedBy: '',
+           canEdit: true, canDelete: true };
+}
+function mtgFromServer(m) {
+  m = m || {};
+  return {
+    id: m.id || '', title: m.title || '', date: mtgDatePart(m.meetingDate), time: mtgTimePart(m.meetingDate),
+    type: m.type || '기타', visibility: m.visibility || '전사', location: m.location || '',
+    attendees: (m.attendees || []).map(function (a) { return (a && typeof a === 'object') ? { id: a.id || '', name: a.name || '' } : { id: '', name: String(a || '') }; }),
+    rawText: m.rawText || '', summary: m.summary || '',
+    decisions: (m.decisions || []).slice(),
+    actions: (m.actions || []).map(function (a) {
+      return { id: a.id || '', text: a.text || '', assignee: a.assignee || '', assigneeId: a.assigneeId || '', due: a.due || '', done: !!a.done, doneAt: a.doneAt || '' };
+    }),
+    nextAgenda: (m.nextAgenda || []).slice(),
+    status: m.status || '초안', authorId: m.authorId || '', authorName: m.authorName || '',
+    updatedAt: m.updatedAt || '', updatedBy: m.updatedBy || '',
+    canEdit: !!m.canEdit, canDelete: !!m.canDelete
+  };
+}
+function mtgMyCheck(a) {
+  var u = state.user || {};
+  var sid = u.staff_id || '', nm = u.이름 || '';
+  if (!a || a.done) return false;
+  if (a.assigneeId) return !!sid && a.assigneeId === sid;
+  return !!nm && a.assignee === nm;
+}
+function mtgCanEditRec(r) {
+  if (!r) return false;
+  var p = mtgPerm(), u = state.user || {};
+  if (r.canEdit === false) return false;
+  if (r.canEdit === true) return true;
+  return p.exec || (r.authorId && r.authorId === (u.staff_id || ''));
+}
+function mtgEnsureStaff(cb) {
+  if (MTG.staff) { if (cb) cb(); return; }
+  api('staffs', {}).then(function (d) { MTG.staff = (d && d.staff) || []; })
+    .catch(function () { MTG.staff = MTG.staff || []; })
+    .then(function () { if (cb) cb(); });
+}
+
+/* ---------------- 목록 (#/meetings) ---------------- */
+function viewMeetings() {
+  mtgStopSpeech();
+  document.body.classList.remove('mtg-print-open');
+  document.body.classList.remove('mtg-editing');
+  MTG.justId = '';
+  var v = $('#view');
+  v.innerHTML = pageHead('회의록', '전사 · 경영 회의록 · 결정 · 할 일', '<a class="btn sm primary" href="#/meeting/new">+ 새 회의록</a>') +
+    '<div id="mtgKpi" class="grid g3 mtg-kpi" style="margin-bottom:12px">' +
+      stat('전체 회의록', '–') + stat('내 할 일(미완료)', '–') + stat('이번 달 회의', '–') + '</div>' +
+    '<div class="card mtg-tools">' +
+      '<div class="mtg-searchw"><span aria-hidden="true">🔍</span>' +
+      '<input id="mtgQ" type="search" placeholder="제목 · 요약 · 참석자 · 결정 검색" value="' + esc(MTG.q) + '" autocomplete="off"></div>' +
+      '<div class="mtg-filters">' +
+        '<select id="mtgFType" aria-label="유형">' + mtgOptHtml(MTG_TYPES, MTG.fType, '전체 유형') + '</select>' +
+        '<select id="mtgFStatus" aria-label="상태">' + mtgOptHtml(MTG_STATUS, MTG.fStatus, '전체 상태') + '</select>' +
+        '<select id="mtgFPeriod" aria-label="기간">' +
+          '<option value=""' + (!MTG.fPeriod ? ' selected' : '') + '>전체 기간</option>' +
+          '<option value="month"' + (MTG.fPeriod === 'month' ? ' selected' : '') + '>이번 달</option>' +
+          '<option value="3m"' + (MTG.fPeriod === '3m' ? ' selected' : '') + '>최근 3개월</option>' +
+          '<option value="year"' + (MTG.fPeriod === 'year' ? ' selected' : '') + '>올해</option>' +
+        '</select>' +
+      '</div>' +
+    '</div>' +
+    '<div id="mtgList" class="empty">불러오는 중…</div>';
+  var qEl = $('#mtgQ');
+  var tmr = null;
+  qEl.oninput = function () {
+    MTG.q = qEl.value;
+    clearTimeout(tmr);
+    tmr = setTimeout(mtgPaintList, 120);
+  };
+  $('#mtgFType').onchange = function () { MTG.fType = this.value; mtgPaintList(); };
+  $('#mtgFStatus').onchange = function () { MTG.fStatus = this.value; mtgPaintList(); };
+  $('#mtgFPeriod').onchange = function () { MTG.fPeriod = this.value; mtgPaintList(); };
+  mtgLoadList();
+}
+
+function mtgLoadList() {
+  swr('meeting_list', {}, function (d) {
+    if (!d) return;
+    MTG.list = d;
+    if (d.perm) MTG.perm = d.perm;
+    mtgPaintKpi();
+    mtgPaintList();
+  });
+}
+
+function mtgPaintKpi() {
+  var box = $('#mtgKpi');
+  if (!box || !MTG.list) return;
+  var k = MTG.list.kpi || {};
+  box.innerHTML = stat('전체 회의록', k.total || 0) +
+    stat('내 할 일(미완료)', k.myTodo || 0, (k.myTodo || 0) > 0) +
+    stat('이번 달 회의', k.thisMonth || 0);
+}
+
+function mtgFiltered() {
+  var items = (MTG.list && MTG.list.items) || [];
+  var q = String(MTG.q || '').trim().toLowerCase();
+  var out = [];
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (MTG.fType && it.type !== MTG.fType) continue;
+    if (MTG.fStatus && it.status !== MTG.fStatus) continue;
+    if (MTG.fPeriod) {
+      var d = mtgDatePart(it.meetingDate);
+      if (!d) continue;
+      if (MTG.fPeriod === 'month' && d.substring(0, 7) !== todayStr().substring(0, 7)) continue;
+      if (MTG.fPeriod === '3m' && d < addDays(todayStr(), -92)) continue;
+      if (MTG.fPeriod === 'year' && d.substring(0, 4) !== todayStr().substring(0, 4)) continue;
+    }
+    if (q) {
+      var hay = [it.title, it.summary, it.type, it.location, it.authorName,
+          (it.attendees || []).map(function (a) { return a.name; }).join(' '),
+          (it.decisions || []).join(' ')].join(' ').toLowerCase();
+      if (hay.indexOf(q) < 0) continue;
+    }
+    out.push(it);
+  }
+  return out;
+}
+
+function mtgCardHtml(it) {
+  var vis = it.visibility || '전사';
+  var vCls = vis === '경영진' ? 'bad' : (vis === '팀장' ? 'warn' : (vis === '참석자' ? '' : 'ok'));
+  var sCls = it.status === '공유됨' ? 'ok' : (it.status === '보관' ? '' : 'warn');
+  var atts = it.attendees || [];
+  var attHtml = atts.slice(0, 5).map(function (a) { return '<span class="chip mini mtg-att-c">' + esc(a.name) + '님</span>'; }).join('') +
+    (atts.length > 5 ? '<span class="chip mini">+' + (atts.length - 5) + '</span>' : '');
+  var total = it.actionsTotal || 0, done = it.actionsDone || 0;
+  var pct = total ? Math.round(done * 100 / total) : 0;
+  return '<a class="card mtg-card" href="#/meeting/' + esc(it.id) + '">' +
+    '<div class="mtg-card-top">' +
+      '<span class="mtg-badge mtg-b-' + (MTG_TCLS[it.type] || 'etc') + '">' + esc(it.type || '기타') + '</span>' +
+      '<span class="mtg-card-date">' + esc(mtgWhenLabel(it.meetingDate)) + '</span>' +
+      '<span class="chip mini ' + sCls + ' mtg-ml">' + esc(it.status || '초안') + '</span>' +
+    '</div>' +
+    '<div class="mtg-card-title">' + esc(it.title || '(제목 없음)') + '</div>' +
+    (it.summary ? '<div class="mtg-card-sum">' + esc(String(it.summary).replace(/\s+/g, ' ').substring(0, 130)) + '</div>' : '') +
+    (atts.length ? '<div class="mtg-card-atts">' + attHtml + '</div>' : '') +
+    '<div class="mtg-card-foot">' +
+      '<span class="mtg-meta">결정 <b>' + (it.decisionsCount || 0) + '</b>건</span>' +
+      '<span class="mtg-meta">할 일 <b>' + done + '/' + total + '</b></span>' +
+      (total ? '<span class="mtg-prog"><i style="width:' + pct + '%"></i></span>' : '') +
+      (it.myTodo ? '<span class="chip mini pink">내 할 일 ' + it.myTodo + '</span>' : '') +
+      '<span class="mtg-meta mtg-ml">' + esc(it.authorName || '') + ' · <span class="chip mini ' + vCls + '">' + MTG_VIS_ICON[vis] + ' ' + esc(MTG_VIS_LABEL[vis] || vis) + '</span></span>' +
+    '</div></a>';
+}
+
+function mtgPaintList() {
+  var box = $('#mtgList');
+  if (!box || !MTG.list) return;
+  var all = (MTG.list.items || []);
+  var list = mtgFiltered();
+  if (!all.length) {
+    box.className = 'card';
+    box.innerHTML = '<div class="empty">아직 회의록이 없습니다.<br><a class="btn sm primary" style="margin-top:8px" href="#/meeting/new">+ 첫 회의록 만들기</a></div>';
+    return;
+  }
+  if (!list.length) {
+    box.className = 'card';
+    box.innerHTML = '<div class="empty">조건에 맞는 회의록이 없습니다.<br><span class="muted">검색어나 필터를 바꿔 보세요.</span></div>';
+    return;
+  }
+  box.className = 'mtg-cards';
+  box.innerHTML = list.map(mtgCardHtml).join('');
+}
+
+/* ---------------- 상세·작성 (#/meeting/:id) ---------------- */
+function viewMeeting(id) {
+  mtgStopSpeech();
+  document.body.classList.remove('mtg-print-open');
+  document.body.classList.remove('mtg-editing');
+  id = (!id || id === 'new') ? '' : String(id);
+  var v = $('#view');
+  if (!id) {
+    MTG.rec = mtgBlank(); MTG.edit = true; MTG.justId = ''; MTG.actFilter = 'all'; MTG.aiResult = null;
+    v.innerHTML = '<div class="empty">불러오는 중…</div>';
+    mtgEnsureStaff(function () { mtgPaintEditor(); });
+    return;
+  }
+  if (MTG.justId === id && MTG.rec && MTG.rec.id === id) {
+    MTG.justId = ''; MTG.edit = false;
+    mtgEnsureStaff(function () { mtgPaintView(); });
+    return;
+  }
+  v.innerHTML = '<div class="empty">불러오는 중…</div>';
+  api('meeting_get', { id: id }).then(function (d) {
+    if (!d || !d.meeting) return;
+    MTG.rec = mtgFromServer(d.meeting);
+    MTG.edit = false; MTG.actFilter = 'all'; MTG.justId = ''; MTG.aiResult = null;
+    mtgEnsureStaff(function () { mtgPaintView(); });
+  }).catch(function (e) {
+    var box = $('#view');
+    if (!box) return;
+    box.innerHTML = pageHead('회의록', '', '<a class="btn sm ghost" href="#/meetings">← 목록</a>') +
+      '<div class="card"><div class="empty">' + esc((e && e.message) || '회의록을 불러오지 못했습니다.') + '</div></div>';
+  });
+}
+
+function mtgMetaRow(k, v) {
+  return '<div class="mtg-meta-k">' + esc(k) + '</div><div class="mtg-meta-v">' + v + '</div>';
+}
+
+/** 상세·인쇄 공용 본문(카드 내부) */
+function mtgSheetBodyHtml(r, opt) {
+  opt = opt || {};
+  var h = '';
+  h += '<div class="mtg-meta-grid">' +
+    mtgMetaRow('일시', esc(mtgWhenLabel(r.date + ' ' + r.time))) +
+    (r.location ? mtgMetaRow('장소', esc(r.location)) : '') +
+    mtgMetaRow('유형', '<span class="mtg-badge mtg-b-' + (MTG_TCLS[r.type] || 'etc') + '">' + esc(r.type || '기타') + '</span>') +
+    mtgMetaRow('공개', MTG_VIS_ICON[r.visibility || '전사'] + ' ' + esc(MTG_VIS_LABEL[r.visibility || '전사'] || r.visibility)) +
+    mtgMetaRow('참석자', ((r.attendees || []).length
+      ? r.attendees.map(function (a) { return '<span class="chip mini mtg-att-c">' + esc(a.name) + '님</span>'; }).join(' ')
+      : '<span class="muted">미입력</span>')) +
+    mtgMetaRow('작성', esc(r.authorName || '-') + (r.updatedAt ? ' <span class="muted">· ' + esc(String(r.updatedAt).substring(0, 16)) + '</span>' : ''));
+  h += '</div>';
+
+  h += '<div class="mtg-sec"><div class="mtg-h">핵심 요약</div>' +
+    (r.summary ? '<div class="mtg-summary">' + esc(r.summary).replace(/\n/g, '<br>') + '</div>'
+               : '<div class="muted small">요약이 아직 없습니다.' + (opt.interactive ? ' 편집에서 ✨ AI 자동 정리를 눌러 채울 수 있어요.' : '') + '</div>') + '</div>';
+
+  h += '<div class="mtg-sec"><div class="mtg-h">결정사항 <span class="mtg-n">' + (r.decisions || []).length + '</span></div>' +
+    ((r.decisions || []).length
+      ? '<ol class="mtg-list">' + r.decisions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>'
+      : '<div class="muted small">결정사항이 없습니다.</div>') + '</div>';
+
+  var acts = r.actions || [];
+  var doneN = 0, todoN = 0, myN = 0;
+  acts.forEach(function (a) { if (a.done) doneN++; else { todoN++; if (mtgMyCheck(a)) myN++; } });
+  var total = acts.length;
+  h += '<div class="mtg-sec mtg-sec-act"><div class="mtg-h">액션 아이템 · 할 일 <span class="mtg-n">' + doneN + '/' + total + '</span>' +
+    (total ? '<span class="mtg-prog mtg-prog-h"><i style="width:' + Math.round(doneN * 100 / total) + '%"></i></span>' : '') + '</div>';
+  if (total && opt.interactive) {
+    h += '<div class="mtg-fseg mtg-noprint">' +
+      [['all', '전체 ' + total], ['todo', '미완료 ' + todoN], ['mine', '내 할 일 ' + myN]].map(function (x) {
+        return '<button type="button" class="seg-b' + (MTG.actFilter === x[0] ? ' on' : '') + '" data-mtg-af="' + x[0] + '">' + esc(x[1]) + '</button>';
+      }).join('') + '</div>';
+  }
+  if (!total) {
+    h += '<div class="muted small">등록된 할 일이 없습니다.</div>';
+  } else {
+    var shown = acts.filter(function (a) {
+      if (MTG.actFilter === 'todo' && a.done) return false;
+      if (MTG.actFilter === 'mine' && !mtgMyCheck(a)) return false;
+      return true;
+    });
+    if (!shown.length) h += '<div class="muted small mtg-act-empty">조건에 맞는 할 일이 없습니다.</div>';
+    h += '<div class="mtg-actlist">' + shown.map(function (a) {
+      var mine = mtgMyCheck(a);
+      return '<label class="mtg-actv' + (a.done ? ' done' : '') + '">' +
+        (opt.interactive
+          ? '<input type="checkbox" data-mtg-act="' + esc(a.id) + '"' + (a.done ? ' checked' : '') + '>'
+          : '<span class="mtg-cb">' + (a.done ? '☑' : '☐') + '</span>') +
+        '<span class="mtg-actv-b"><span class="mtg-actv-t">' + esc(a.text) + '</span>' +
+          '<span class="mtg-actv-m">' +
+            (a.assignee ? '<span class="mtg-who' + (mine ? ' mine' : '') + '">' + esc(a.assignee) + '님</span>' : '<span class="mtg-who none">담당 미정</span>') +
+            (a.due ? '<span class="mtg-due">~' + esc(mtgShortDue(a.due)) + '</span>' : '') +
+            (a.done && a.doneAt ? '<span class="muted">완료 ' + esc(String(a.doneAt).substring(5, 16)) + '</span>' : '') +
+          '</span></span></label>';
+    }).join('') + '</div>';
+  }
+  h += '</div>';
+
+  h += '<div class="mtg-sec"><div class="mtg-h">다음 회의 안건 · 미결 사항 <span class="mtg-n">' + (r.nextAgenda || []).length + '</span></div>' +
+    ((r.nextAgenda || []).length
+      ? '<ul class="mtg-list mtg-dot">' + r.nextAgenda.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+      : '<div class="muted small">다음 안건이 없습니다.</div>') + '</div>';
+
+  if (r.rawText) {
+    h += '<details class="mtg-sec mtg-raw"' + (opt.openRaw ? ' open' : '') + '><summary class="mtg-h">원문 보기 <span class="muted small" style="font-weight:400">' + String(r.rawText).length + '자</span></summary>' +
+      '<pre class="mtg-pre">' + esc(r.rawText) + '</pre></details>';
+  }
+  return h;
+}
+
+function mtgViewHtml(r) {
+  var canEdit = mtgCanEditRec(r);
+  var vis = r.visibility || '전사';
+  var vCls = vis === '경영진' ? 'bad' : (vis === '팀장' ? 'warn' : (vis === '참석자' ? '' : 'ok'));
+  var sCls = r.status === '공유됨' ? 'ok' : (r.status === '보관' ? '' : 'warn');
+  var h = '';
+  h += '<div class="page-h mtg-noprint"><div><h1>' + esc(r.title || '(제목 없음)') + '</h1>' +
+       '<div class="sub">' + esc(mtgWhenLabel(r.date + ' ' + r.time)) + ' · ' + esc(r.type || '기타') + '</div></div>' +
+       '<div class="right"><a class="btn sm ghost" href="#/meetings">← 목록</a>' +
+       (canEdit ? '<button type="button" class="btn sm primary" id="mtgEditBtn">✏️ 편집</button>' : '') + '</div></div>';
+  h += '<div class="row mtg-actbar mtg-noprint">' +
+       '<span class="chip mini ' + vCls + '">' + MTG_VIS_ICON[vis] + ' ' + esc(MTG_VIS_LABEL[vis] || vis) + '</span>' +
+       '<span class="chip mini ' + sCls + '">' + esc(r.status || '초안') + '</span>' +
+       '<span class="spacer"></span>' +
+       '<button type="button" class="btn sm" id="mtgCopy">📋 복사</button>' +
+       '<button type="button" class="btn sm" id="mtgShare">💬 채팅 공유</button>' +
+       '<button type="button" class="btn sm" id="mtgPrintBtn">🖨 인쇄</button>' +
+       (canEdit ? '<button type="button" class="btn sm ghost" id="mtgDelBtn">삭제</button>' : '') +
+       '</div>';
+  h += '<div class="mtg-sheet card" id="mtgSheet">' + mtgSheetBodyHtml(r, { interactive: true }) + '</div>';
+  return h;
+}
+
+function mtgPaintView() {
+  var r = MTG.rec;
+  if (!r) return;
+  document.body.classList.remove('mtg-editing');
+  var v = $('#view');
+  v.innerHTML = mtgViewHtml(r);
+  var e = $('#mtgEditBtn'); if (e) e.onclick = function () { MTG.edit = true; mtgPaintEditor(); };
+  var c = $('#mtgCopy'); if (c) c.onclick = mtgCopyShare;
+  var s = $('#mtgShare'); if (s) s.onclick = mtgShareChat;
+  var p = $('#mtgPrintBtn'); if (p) p.onclick = mtgPrintPreview;
+  var d = $('#mtgDelBtn'); if (d) d.onclick = mtgDelete;
+  mtgBindSheetActions();
+}
+
+function mtgRepaintSheet() {
+  var box = $('#mtgSheet');
+  if (!box || !MTG.rec) return;
+  box.innerHTML = mtgSheetBodyHtml(MTG.rec, { interactive: true });
+}
+
+function mtgBindSheetActions() {
+  var sheet = $('#mtgSheet');
+  if (!sheet) return;
+  sheet.addEventListener('click', function (ev) {
+    var f = ev.target.closest ? ev.target.closest('[data-mtg-af]') : null;
+    if (f) { MTG.actFilter = f.getAttribute('data-mtg-af'); mtgRepaintSheet(); }
+  });
+  sheet.addEventListener('change', function (ev) {
+    var chk = ev.target.closest ? ev.target.closest('input[data-mtg-act]') : null;
+    if (!chk) return;
+    mtgToggleAction(chk.getAttribute('data-mtg-act'), chk.checked);
+  });
+}
+
+function mtgToggleAction(aid, on) {
+  var r = MTG.rec;
+  if (!r) return;
+  var a = null;
+  (r.actions || []).forEach(function (x) { if (x.id === aid) a = x; });
+  if (!a) return;
+  var prevDone = a.done, prevAt = a.doneAt;
+  a.done = !!on;
+  a.doneAt = on ? (nowHM() + ':00') : '';
+  mtgRepaintSheet();
+  api('meeting_action_toggle', { id: r.id, actionId: aid, done: on }).then(function (d) {
+    if (!d) return;
+    if (d.meeting) {
+      var keepEdit = r.canEdit, keepDel = r.canDelete, keepRawOpen = true;
+      MTG.rec = mtgFromServer(d.meeting);
+      MTG.rec.canEdit = keepEdit; MTG.rec.canDelete = keepDel;
+      if (!keepRawOpen) { /* noop */ }
+    }
+    mtgRepaintSheet();
+    toast(on ? '✓ 완료 체크' : '미완료로 되돌림');
+  }).catch(function (e) {
+    a.done = prevDone; a.doneAt = prevAt;
+    mtgRepaintSheet();
+    toast((e && e.message) || '체크를 저장하지 못했습니다');
+  });
+}
+
+/* ---------------- 편집 화면 ---------------- */
+function mtgVisHint(v) { return esc(MTG_VIS_HINT[v] || ''); }
+
+function mtgEditHtml(r) {
+  var p = mtgPerm();
+  var isNew = !r.id;
+  var visOpts = ['전사', '참석자'];
+  if (p.lead) visOpts.push('팀장');
+  if (p.exec) visOpts.push('경영진');
+  if (visOpts.indexOf(r.visibility) < 0) r.visibility = '전사';
+  var h = '';
+  h += '<div class="page-h"><div><h1>' + (isNew ? '새 회의록' : '회의록 편집') + '</h1>' +
+       '<div class="sub">' + esc(isNew ? '원문을 붙여넣고 ✨ AI 자동 정리로 요약·결정·할 일을 채울 수 있어요' : (r.title || '')) + '</div></div>' +
+       '<div class="right"><button type="button" class="btn sm ghost" id="mtgCancel">' + (isNew ? '← 목록' : '취소') + '</button></div></div>';
+  h += '<div class="card"><div class="card-t"><span class="dot"></span>기본 정보</div>' +
+    '<label class="f"><span class="l">제목 *</span><input id="mtgTitle" type="text" maxlength="120" placeholder="예: 12월 운영회의" value="' + esc(r.title) + '"></label>' +
+    '<div class="mtg-2col">' +
+      '<label class="f"><span class="l">회의 날짜</span><input id="mtgDate" type="date" value="' + esc(r.date) + '"></label>' +
+      '<label class="f"><span class="l">시작 시각</span><input id="mtgTime" type="time" value="' + esc(r.time) + '"></label>' +
+    '</div>' +
+    '<div class="mtg-2col">' +
+      '<label class="f"><span class="l">유형</span><select id="mtgType">' + optHtml(MTG_TYPES, r.type) + '</select></label>' +
+      '<label class="f"><span class="l">공개 범위</span><select id="mtgVis">' +
+        visOpts.map(function (x) { return '<option value="' + esc(x) + '"' + (r.visibility === x ? ' selected' : '') + '>' + MTG_VIS_ICON[x] + ' ' + esc(MTG_VIS_LABEL[x]) + '</option>'; }).join('') +
+      '</select></label>' +
+    '</div>' +
+    '<div class="muted small" id="mtgVisHint" style="margin:-4px 0 10px">' + mtgVisHint(r.visibility) + '</div>' +
+    '<label class="f"><span class="l">장소 / 채널</span><input id="mtgLoc" type="text" maxlength="80" placeholder="예: 6층 회의실 · 줌 · 카톡" value="' + esc(r.location) + '"></label>' +
+    '<div class="f"><span class="l" style="display:block;font-size:12px;color:var(--idle);margin-bottom:5px">참석자</span>' +
+      '<div id="mtgAtts" class="row" style="gap:6px"></div>' +
+      '<div class="row" style="margin-top:6px">' +
+        '<button type="button" class="btn sm" id="mtgAttPick">👥 조직도에서 선택</button>' +
+        '<input id="mtgAttFree" type="text" placeholder="직접 입력 후 추가" style="flex:1;min-width:130px">' +
+        '<button type="button" class="btn sm" id="mtgAttAdd">추가</button>' +
+      '</div></div>' +
+  '</div>';
+  h += '<div class="card"><div class="card-t"><span class="dot"></span>원문 <span class="muted small" style="font-weight:400">자유 텍스트 · 카톡 대화 · 녹취록 붙여넣기</span></div>' +
+    '<textarea id="mtgRaw" class="mtg-rawta" rows="9" placeholder="회의 내용을 붙여넣거나 아래 🎤 버튼으로 음성 받아쓰기를 시작하세요.">' + esc(r.rawText) + '</textarea>' +
+    '<div class="row" style="margin-top:8px">' +
+      '<button type="button" class="btn sm" id="mtgMic">🎤 음성 받아쓰기</button>' +
+      '<span id="mtgMicNote" class="muted small"></span>' +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="btn sm primary" id="mtgAi">✨ AI 자동 정리</button>' +
+    '</div>' +
+    '<div id="mtgAiNote" class="muted small" style="margin-top:6px"></div>' +
+  '</div>';
+  h += '<div id="mtgDyn">' + mtgEditDynHtml(r) + '</div>';
+  h += '<div class="row mtg-savebar">' +
+    '<button type="button" class="btn" id="mtgSaveDraft">초안 저장</button>' +
+    '<button type="button" class="btn primary" id="mtgSaveShare">공유하며 저장</button>' +
+    (r.id && r.status === '보관' ? '<button type="button" class="btn" id="mtgSaveKeep">보관으로 저장</button>' : '') +
+    '<span class="spacer"></span>' +
+    (isNew ? '' : '<button type="button" class="btn ghost" id="mtgDelBtn">삭제</button>') +
+  '</div>';
+  return h;
+}
+
+function mtgEditDynHtml(r) {
+  var h = '';
+  h += '<div class="card"><div class="card-t"><span class="dot"></span>핵심 요약 <span class="muted small" style="font-weight:400">3~5줄</span></div>' +
+    '<textarea id="mtgSummary" rows="4" placeholder="✨ AI 자동 정리를 누르면 여기에 요약이 채워집니다.">' + esc(r.summary) + '</textarea></div>';
+
+  h += '<div class="card"><div class="card-t"><span class="dot"></span>결정사항 <span class="mtg-n">' + (r.decisions || []).length + '</span></div>' +
+    '<div id="mtgDecList">' + (r.decisions || []).map(function (x, i) { return mtgDecRow(x, i); }).join('') + '</div>' +
+    '<button type="button" class="btn sm" id="mtgDecAdd">+ 결정사항 추가</button></div>';
+
+  h += '<div class="card"><div class="card-t"><span class="dot"></span>액션 아이템 · 할 일 <span class="mtg-n">' + (r.actions || []).length + '</span></div>' +
+    '<div id="mtgActList">' + (r.actions || []).map(function (a, i) { return mtgActRow(a, i); }).join('') + '</div>' +
+    '<button type="button" class="btn sm" id="mtgActAdd">+ 할 일 추가</button></div>';
+
+  h += '<div class="card"><div class="card-t"><span class="dot"></span>다음 회의 안건 · 미결 사항 <span class="mtg-n">' + (r.nextAgenda || []).length + '</span></div>' +
+    '<div id="mtgNextList">' + (r.nextAgenda || []).map(function (x, i) { return mtgNextRow(x, i); }).join('') + '</div>' +
+    '<button type="button" class="btn sm" id="mtgNextAdd">+ 안건 추가</button></div>';
+  return h;
+}
+
+function mtgDecRow(x, i) {
+  return '<div class="mtg-row mtg-dec">' +
+    '<span class="mtg-idx">' + (i + 1) + '</span>' +
+    '<input type="text" data-d="text" value="' + esc(x) + '" placeholder="결정사항">' +
+    '<button type="button" class="btn sm ghost mtg-x" data-d-rm="1" aria-label="삭제">✕</button></div>';
+}
+function mtgNextRow(x, i) {
+  return '<div class="mtg-row mtg-next">' +
+    '<span class="mtg-idx">•</span>' +
+    '<input type="text" data-n="text" value="' + esc(x) + '" placeholder="다음 회의 안건 · 미결 사항">' +
+    '<button type="button" class="btn sm ghost mtg-x" data-n-rm="1" aria-label="삭제">✕</button></div>';
+}
+function mtgActRow(a, i) {
+  var staff = MTG.staff || [];
+  var found = false, nameCount = 0;
+  for (var c = 0; c < staff.length; c++) if (staff[c].이름 === a.assignee) nameCount++;
+  var opts = '<option value=""' + (!a.assigneeId && !a.assignee ? ' selected' : '') + '>담당자 미정</option>';
+  for (var k = 0; k < staff.length; k++) {
+    var s = staff[k];
+    var sel = (a.assigneeId && a.assigneeId === s.staff_id) || (!a.assigneeId && a.assignee && nameCount === 1 && a.assignee === s.이름);
+    if (sel) found = true;
+    opts += '<option value="' + esc(s.staff_id) + '"' + (sel ? ' selected' : '') + '>' + esc(s.이름 + ' · ' + (s.팀 || s.파트 || '')) + '</option>';
+  }
+  if (!found && (a.assignee || a.assigneeId)) {
+    var val = a.assigneeId ? a.assigneeId : ('name:' + a.assignee);
+    opts += '<option value="' + esc(val) + '" selected>' + esc((a.assignee || a.assigneeId) + ' (명단 외)') + '</option>';
+  }
+  var dueIsDate = !a.due || /^\d{4}-\d{2}-\d{2}$/.test(a.due);
+  return '<div class="mtg-act' + (a.done ? ' done' : '') + '">' +
+    '<label class="mtg-check"><input type="checkbox" data-a="done"' + (a.done ? ' checked' : '') + ' aria-label="완료"></label>' +
+    '<input type="text" data-a="text" value="' + esc(a.text) + '" placeholder="할 일 내용">' +
+    '<select data-a="assignee" aria-label="담당자">' + opts + '</select>' +
+    (dueIsDate
+      ? '<input type="date" data-a="due" value="' + esc(a.due) + '" aria-label="기한">'
+      : '<input type="text" data-a="due" value="' + esc(a.due) + '" placeholder="기한" aria-label="기한">') +
+    '<button type="button" class="btn sm ghost mtg-x" data-a-rm="1" aria-label="삭제">✕</button></div>';
+}
+
+function mtgPaintEditor() {
+  var r = MTG.rec;
+  if (!r) return;
+  document.body.classList.add('mtg-editing');
+  $('#view').innerHTML = mtgEditHtml(r);
+  mtgPaintAtts();
+  mtgBindEditor();
+  mtgPaintMic();
+}
+
+function mtgPaintDyn() {
+  var box = $('#mtgDyn');
+  if (!box || !MTG.rec) return;
+  box.innerHTML = mtgEditDynHtml(MTG.rec);
+}
+
+function mtgPaintAtts() {
+  var box = $('#mtgAtts');
+  if (!box || !MTG.rec) return;
+  var atts = MTG.rec.attendees || [];
+  box.innerHTML = atts.length
+    ? atts.map(function (a, i) {
+        return '<span class="chip pink mtg-att">' + esc(a.name) + '님 <button type="button" class="mtg-att-x" data-att-rm="' + i + '" aria-label="빼기">×</button></span>';
+      }).join('')
+    : '<span class="muted small">아직 참석자를 고르지 않았습니다.</span>';
+  $$('#mtgAtts [data-att-rm]').forEach(function (b) {
+    b.onclick = function () {
+      MTG.rec.attendees.splice(+b.getAttribute('data-att-rm'), 1);
+      mtgPaintAtts();
+    };
+  });
+}
+
+function mtgAddFreeAtts() {
+  var inp = $('#mtgAttFree');
+  if (!inp) return;
+  var parts = String(inp.value || '').split(/[,\n]/);
+  var added = 0;
+  parts.forEach(function (p) {
+    var nm = p.replace(/\s+/g, ' ').trim().replace(/님$/, '');
+    if (!nm) return;
+    var exists = (MTG.rec.attendees || []).some(function (a) { return a.name === nm; });
+    if (exists) return;
+    var sid = '';
+    var cnt = 0;
+    (MTG.staff || []).forEach(function (s) { if (s.이름 === nm) { cnt++; sid = s.staff_id; } });
+    if (cnt !== 1) sid = '';
+    MTG.rec.attendees.push({ id: sid, name: nm });
+    added++;
+  });
+  inp.value = '';
+  if (added) mtgPaintAtts();
+}
+
+function mtgOpenAttPick() {
+  mtgSyncStatic(); mtgReadDyn();
+  var staff = MTG.staff || [];
+  var chosen = {};
+  (MTG.rec.attendees || []).forEach(function (a) { if (a.id) chosen[a.id] = 1; });
+  var html = '<h3>👥 참석자 선택</h3>' +
+    '<div class="muted small" style="margin-bottom:8px">조직도 현직 구성원입니다. 목록에 없는 참석자는 편집 화면의 "직접 입력 후 추가"에 적어 주세요.</div>' +
+    '<input id="mtgAttSearch" type="search" placeholder="이름 · 팀 · 역할 검색" style="margin-bottom:8px">' +
+    '<div class="mtg-picklist" id="mtgPickList">' + (staff.length ? staff.map(function (s) {
+      var key = (s.이름 + ' ' + (s.팀 || '') + ' ' + (s.파트 || '') + ' ' + (s.역할 || '')).toLowerCase();
+      return '<label class="mtg-pick" data-s="' + esc(key) + '">' +
+        '<input type="checkbox" value="' + esc(s.staff_id) + '"' + (chosen[s.staff_id] ? ' checked' : '') + '>' +
+        '<span class="nm">' + esc(s.이름) + '</span>' +
+        '<span class="mt">' + esc((s.팀 || s.파트 || '') + ' · ' + (s.역할 || '')) + '</span></label>';
+    }).join('') : '<div class="muted small">조직도 명단을 불러오지 못했습니다.</div>') + '</div>' +
+    '<div class="foot"><button type="button" class="btn primary block" id="mtgPickOk">선택 완료</button></div>' +
+    '<button type="button" class="btn ghost block" data-close="1" style="margin-top:8px">닫기</button>';
+  var m = modal(html, 'mtg-pickmodal');
+  var sEl = m.querySelector('#mtgAttSearch');
+  sEl.oninput = function () {
+    var q = this.value.trim().toLowerCase();
+    $$('#mtgPickList .mtg-pick', m).forEach(function (lb) { lb.hidden = !!q && lb.getAttribute('data-s').indexOf(q) < 0; });
+  };
+  m.querySelector('#mtgPickOk').onclick = function () {
+    var keep = (MTG.rec.attendees || []).filter(function (a) { return !a.id; });
+    var picked = [];
+    $$('#mtgPickList input[type=checkbox]', m).forEach(function (c) {
+      if (!c.checked) return;
+      var s = mtgStaffById(c.value);
+      if (s) picked.push({ id: s.staff_id, name: s.이름 });
+    });
+    MTG.rec.attendees = picked.concat(keep);
+    closeModal();
+    mtgPaintAtts();
+  };
+  m.querySelector('[data-close]').onclick = closeModal;
+}
+
+function mtgSyncStatic() {
+  var r = MTG.rec;
+  if (!r) return;
+  var t = $('#mtgTitle'); if (t) r.title = t.value;
+  var d = $('#mtgDate'); if (d) r.date = d.value;
+  var tm = $('#mtgTime'); if (tm) r.time = tm.value;
+  var ty = $('#mtgType'); if (ty) r.type = ty.value;
+  var vs = $('#mtgVis'); if (vs) r.visibility = vs.value;
+  var lc = $('#mtgLoc'); if (lc) r.location = lc.value;
+  var rw = $('#mtgRaw'); if (rw) r.rawText = rw.value;
+}
+
+function mtgNextAid(existing) {
+  var max = 0, used = {};
+  function scan(arr) {
+    (arr || []).forEach(function (a) {
+      if (!a || !a.id) return;
+      used[a.id] = 1;
+      var m = String(a.id).match(/^A(\d+)$/);
+      if (m) max = Math.max(max, +m[1]);
+    });
+  }
+  scan(existing);
+  scan(MTG.rec && MTG.rec.actions);
+  var n = max + 1;
+  while (used['A' + n]) n++;
+  return 'A' + n;
+}
+
+function mtgReadDyn() {
+  var r = MTG.rec;
+  if (!r) return;
+  var sm = $('#mtgSummary'); if (sm) r.summary = sm.value;
+  var decs = [];
+  $$('#mtgDecList input[data-d="text"]').forEach(function (inp) { decs.push(inp.value.trim()); });
+  r.decisions = decs;
+  var acts = [];
+  $$('#mtgActList .mtg-act').forEach(function (el, i) {
+    var prev = (r.actions && r.actions[i]) || {};
+    var txEl = el.querySelector('[data-a="text"]');
+    var tx = txEl ? txEl.value.trim() : '';
+    var chk = el.querySelector('[data-a="done"]');
+    var done = !!(chk && chk.checked);
+    var sel = el.querySelector('[data-a="assignee"]');
+    var v = sel ? sel.value : '';
+    var nm = '', id = '';
+    if (v.indexOf('name:') === 0) nm = v.substring(5);
+    else if (v) { id = v; var s = mtgStaffById(v); nm = s ? s.이름 : (prev.assignee || ''); }
+    var dueEl = el.querySelector('[data-a="due"]');
+    var due = dueEl ? dueEl.value.trim() : '';
+    acts.push({ id: prev.id || mtgNextAid(acts), text: tx, assignee: nm, assigneeId: id, due: due,
+                done: done, doneAt: done ? (prev.done ? (prev.doneAt || '') : '') : '' });
+  });
+  r.actions = acts;
+  var nexts = [];
+  $$('#mtgNextList input[data-n="text"]').forEach(function (inp) { nexts.push(inp.value.trim()); });
+  r.nextAgenda = nexts;
+}
+
+function mtgBindEditor() {
+  var r = MTG.rec;
+  var vs = $('#mtgVis');
+  if (vs) vs.onchange = function () { var h = $('#mtgVisHint'); if (h) h.innerHTML = mtgVisHint(this.value); };
+  var pick = $('#mtgAttPick'); if (pick) pick.onclick = mtgOpenAttPick;
+  var add = $('#mtgAttAdd'); if (add) add.onclick = mtgAddFreeAtts;
+  var fr = $('#mtgAttFree');
+  if (fr) fr.onkeydown = function (e) { if (e && e.key === 'Enter') { e.preventDefault(); mtgAddFreeAtts(); } };
+  var mic = $('#mtgMic'); if (mic) mic.onclick = mtgSpeechToggle;
+  var ai = $('#mtgAi'); if (ai) ai.onclick = mtgRunAi;
+  var sd = $('#mtgSaveDraft'); if (sd) sd.onclick = function () { mtgSave('초안'); };
+  var ss = $('#mtgSaveShare'); if (ss) ss.onclick = function () { mtgSave('공유됨'); };
+  var sk = $('#mtgSaveKeep'); if (sk) sk.onclick = function () { mtgSave('보관'); };
+  var cc = $('#mtgCancel'); if (cc) cc.onclick = function () {
+    mtgStopSpeech();
+    if (r && r.id) { MTG.edit = false; mtgPaintView(); } else location.hash = '#/meetings';
+  };
+  var dl = $('#mtgDelBtn'); if (dl) dl.onclick = mtgDelete;
+  var dyn = $('#mtgDyn');
+  if (!dyn) return;
+  dyn.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#mtgDecAdd')) {
+      mtgReadDyn(); mtgSyncStatic();
+      MTG.rec.decisions.push(''); mtgPaintDyn();
+      var ds = $$('#mtgDecList input[data-d="text"]'); if (ds.length) ds[ds.length - 1].focus();
+      return;
+    }
+    if (t.closest('#mtgActAdd')) {
+      mtgReadDyn(); mtgSyncStatic();
+      MTG.rec.actions.push({ id: mtgNextAid(MTG.rec.actions), text: '', assignee: '', assigneeId: '', due: '', done: false, doneAt: '' });
+      mtgPaintDyn();
+      var as = $$('#mtgActList .mtg-act input[data-a="text"]'); if (as.length) as[as.length - 1].focus();
+      return;
+    }
+    if (t.closest('#mtgNextAdd')) {
+      mtgReadDyn(); mtgSyncStatic();
+      MTG.rec.nextAgenda.push(''); mtgPaintDyn();
+      var ns = $$('#mtgNextList input[data-n="text"]'); if (ns.length) ns[ns.length - 1].focus();
+      return;
+    }
+    var rm = t.closest('[data-d-rm]');
+    if (rm) {
+      var dRow = rm.closest('.mtg-dec');
+      var dEls = $$('#mtgDecList .mtg-dec');
+      var di = dEls.indexOf(dRow);
+      mtgReadDyn(); mtgSyncStatic();
+      if (di >= 0) MTG.rec.decisions.splice(di, 1);
+      mtgPaintDyn(); return;
+    }
+    var arm = t.closest('[data-a-rm]');
+    if (arm) {
+      var aRow = arm.closest('.mtg-act');
+      var aEls = $$('#mtgActList .mtg-act');
+      var ai2 = aEls.indexOf(aRow);
+      mtgReadDyn(); mtgSyncStatic();
+      if (ai2 >= 0) MTG.rec.actions.splice(ai2, 1);
+      mtgPaintDyn(); return;
+    }
+    var nrm = t.closest('[data-n-rm]');
+    if (nrm) {
+      var nRow = nrm.closest('.mtg-next');
+      var nEls = $$('#mtgNextList .mtg-next');
+      var ni = nEls.indexOf(nRow);
+      mtgReadDyn(); mtgSyncStatic();
+      if (ni >= 0) MTG.rec.nextAgenda.splice(ni, 1);
+      mtgPaintDyn(); return;
+    }
+  });
+  dyn.addEventListener('change', function (ev) {
+    var chk = ev.target.closest ? ev.target.closest('[data-a="done"]') : null;
+    if (!chk) return;
+    var row = chk.closest('.mtg-act');
+    if (row) row.classList.toggle('done', chk.checked);
+  });
+}
+
+/* ---------------- 음성 받아쓰기 (Web Speech API ko-KR) ---------------- */
+function mtgSpeechCtor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+function mtgPaintMic() {
+  var btn = $('#mtgMic'), note = $('#mtgMicNote');
+  if (!btn) return;
+  if (!mtgSpeechCtor()) {
+    btn.hidden = true;
+    if (note) note.textContent = '이 브라우저는 음성 받아쓰기를 지원하지 않아요 — 카톡 대화·녹취록을 붙여넣어 주세요.';
+    return;
+  }
+  btn.hidden = false;
+  btn.classList.toggle('on', !!MTG.speechOn);
+  btn.textContent = MTG.speechOn ? '⏹ 받아쓰기 중지' : '🎤 음성 받아쓰기';
+  if (note) note.textContent = MTG.speechOn ? '듣는 중… 말하면 원문에 실시간으로 적힙니다.' : '한국어(ko-KR) · 마이크 권한이 필요합니다.';
+}
+function mtgStopSpeech() {
+  var was = MTG.speechOn;
+  MTG.speechOn = false;
+  if (MTG.speech) { try { MTG.speech.onend = null; MTG.speech.stop(); } catch (e) { } MTG.speech = null; }
+  if (was) {
+    var btn = $('#mtgMic');
+    if (btn && mtgSpeechCtor()) {
+      btn.textContent = '🎤 음성 받아쓰기'; btn.classList.remove('on');
+      var note = $('#mtgMicNote');
+      if (note) note.textContent = '한국어(ko-KR) · 마이크 권한이 필요합니다.';
+    }
+    if (MTG.rec && $('#mtgRaw')) MTG.rec.rawText = $('#mtgRaw').value;
+  }
+}
+function mtgSpeechToggle() {
+  if (MTG.speechOn) { mtgStopSpeech(); return; }
+  var SR = mtgSpeechCtor();
+  if (!SR) { toast('이 브라우저는 음성 받아쓰기를 지원하지 않아요. 카톡 대화·녹취록을 붙여넣어 주세요.'); return; }
+  var rec;
+  try { rec = new SR(); } catch (e) { toast('음성 받아쓰기를 시작하지 못했습니다.'); return; }
+  rec.lang = 'ko-KR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+  MTG.speechBase = (($('#mtgRaw') || {}).value || '');
+  MTG.speechFinal = '';
+  rec.onresult = function (ev) {
+    var interim = '';
+    try {
+      for (var i = ev.resultIndex || 0; i < ev.results.length; i++) {
+        var res = ev.results[i];
+        var txt = res[0] ? res[0].transcript : '';
+        if (res.isFinal) MTG.speechFinal += txt + ' ';
+        else interim += txt;
+      }
+    } catch (e) { }
+    var ta = $('#mtgRaw');
+    if (ta) {
+      var base = MTG.speechBase ? MTG.speechBase.replace(/\s+$/, '') + '\n' : '';
+      ta.value = base + MTG.speechFinal + interim;
+      ta.scrollTop = ta.scrollHeight;
+    }
+  };
+  rec.onerror = function (ev) {
+    var code = ev && ev.error ? ev.error : '';
+    if (code === 'no-speech' || code === 'aborted') return;
+    if (code === 'not-allowed' || code === 'service-not-allowed') toast('마이크 권한을 허용해 주세요.');
+    else if (code === 'network') toast('음성 인식 서버에 연결하지 못했습니다 — 텍스트 붙여넣기로 진행해 주세요.');
+    else if (code === 'audio-capture') toast('마이크를 찾지 못했습니다 — 텍스트 붙여넣기로 진행해 주세요.');
+    else toast('음성 받아쓰기 오류(' + code + ') — 텍스트 붙여넣기로 진행해 주세요.');
+    if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'network' || code === 'audio-capture') {
+      MTG.speechOn = false; MTG.speech = null;
+      if (MTG.rec && $('#mtgRaw')) MTG.rec.rawText = $('#mtgRaw').value;
+      mtgPaintMic();
+    }
+  };
+  rec.onend = function () {
+    if (MTG.speechOn && MTG.speech === rec) { try { rec.start(); } catch (e) { } return; }
+    mtgPaintMic();
+  };
+  MTG.speech = rec; MTG.speechOn = true;
+  try { rec.start(); } catch (e) { MTG.speechOn = false; MTG.speech = null; toast('음성 받아쓰기를 시작하지 못했습니다.'); }
+  mtgPaintMic();
+}
+
+/* ---------------- ✨ AI 자동 정리 ---------------- */
+function mtgNormAction(a) {
+  return { id: a.id || '', text: a.text || '', assignee: a.assignee || '', assigneeId: a.assigneeId || '',
+           due: a.due || '', done: !!a.done, doneAt: a.doneAt || '' };
+}
+function mtgAiPreviewHtml(d) {
+  var h = '<div class="mtg-aiprev">';
+  h += '<div class="mtg-aiprev-h">핵심 요약</div><div class="mtg-summary">' + (d.summary ? esc(d.summary).replace(/\n/g, '<br>') : '<span class="muted">(없음)</span>') + '</div>';
+  h += '<div class="mtg-aiprev-h">결정사항 <span class="mtg-n">' + (d.decisions || []).length + '</span></div>' +
+    ((d.decisions || []).length ? '<ol class="mtg-list">' + d.decisions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '<div class="muted small">없음</div>');
+  h += '<div class="mtg-aiprev-h">할 일 <span class="mtg-n">' + (d.actions || []).length + '</span></div>' +
+    ((d.actions || []).length ? '<div class="mtg-actlist">' + d.actions.map(function (a) {
+      return '<div class="mtg-actv"><span class="mtg-cb">☐</span><span class="mtg-actv-b"><span class="mtg-actv-t">' + esc(a.text) + '</span>' +
+        '<span class="mtg-actv-m">' + (a.assignee ? '<span class="mtg-who">' + esc(a.assignee) + '님</span>' : '<span class="mtg-who none">담당 미정</span>') +
+        (a.due ? '<span class="mtg-due">~' + esc(mtgShortDue(a.due)) + '</span>' : '') + '</span></span></div>';
+    }).join('') + '</div>' : '<div class="muted small">없음</div>');
+  h += '<div class="mtg-aiprev-h">다음 회의 안건 · 미결 <span class="mtg-n">' + (d.nextAgenda || []).length + '</span></div>' +
+    ((d.nextAgenda || []).length ? '<ul class="mtg-list mtg-dot">' + d.nextAgenda.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<div class="muted small">없음</div>');
+  h += '</div>';
+  return h;
+}
+function mtgRunAi() {
+  if (MTG.aiBusy) return;
+  mtgSyncStatic(); mtgReadDyn();
+  var r = MTG.rec;
+  var raw = String(r.rawText || '').trim();
+  if (raw.length < 10) {
+    toast('원문을 먼저 붙여넣거나 음성 받아쓰기로 입력해 주세요.');
+    var ta = $('#mtgRaw'); if (ta) ta.focus();
+    return;
+  }
+  MTG.aiBusy = true;
+  var btn = $('#mtgAi'), note = $('#mtgAiNote');
+  if (btn) { btn.disabled = true; btn.textContent = '✨ 정리 중…'; }
+  if (note) note.textContent = 'Gemini가 원문을 정리하고 있습니다… (십여 초 걸릴 수 있어요)';
+  api('meeting_ai_summarize', {
+    rawText: r.rawText, title: r.title, meetingDate: r.date, meetingTime: r.time, type: r.type,
+    attendees: JSON.stringify(r.attendees || [])
+  }).then(function (d) {
+    MTG.aiBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = '✨ AI 자동 정리'; }
+    if (!d) return;
+    MTG.aiResult = d;
+    if (note) note.textContent = 'AI 정리 완료 · ' + (d.model || 'gemini') + (d.truncated ? ' · 원문이 길어 앞부분만 분석' : '') + ' — 내용을 확인하고 저장하세요.';
+    mtgApplyAiPrompt(d);
+  }).catch(function (e) {
+    MTG.aiBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = '✨ AI 자동 정리'; }
+    var msg = (e && e.message) || 'AI 정리에 실패했습니다.';
+    if (note) note.textContent = '⚠ ' + msg + ' — 적어 둔 내용은 그대로예요. 직접 입력해도 됩니다.';
+    toast(msg);
+  });
+}
+function mtgApplyAiPrompt(d) {
+  var r = MTG.rec;
+  mtgReadDyn();
+  var hasManual = !!(String(r.summary || '').trim() || (r.decisions || []).join('').trim() || (r.actions || []).some(function (a) { return String(a.text || '').trim(); }) || (r.nextAgenda || []).join('').trim());
+  if (!hasManual) {
+    mtgApplyAi(d, true);
+    toast('AI가 요약·결정·할 일을 채웠습니다 — 내용을 확인하고 저장하세요.');
+    return;
+  }
+  var m = modal('<h3>✨ AI 자동 정리 결과</h3>' + mtgAiPreviewHtml(d) +
+    '<div class="muted small" style="margin-top:8px">이미 적어 둔 내용이 있어요. 어떻게 반영할까요?</div>' +
+    '<div class="foot" style="flex-wrap:wrap"><button type="button" class="btn primary" id="mtgAiMerge">빈 칸만 채우기</button>' +
+    '<button type="button" class="btn" id="mtgAiReplace">전부 바꾸기</button></div>' +
+    '<button type="button" class="btn ghost block" data-close="1" style="margin-top:8px">취소</button>', 'mtg-aimodal');
+  m.querySelector('#mtgAiMerge').onclick = function () { closeModal(); mtgApplyAi(d, false); toast('빈 칸을 AI 결과로 채웠습니다'); };
+  m.querySelector('#mtgAiReplace').onclick = function () { closeModal(); mtgApplyAi(d, true); toast('AI 결과로 바꿨습니다'); };
+  m.querySelector('[data-close]').onclick = closeModal;
+}
+function mtgApplyAi(d, replace) {
+  var r = MTG.rec;
+  if (!r) return;
+  if (replace) {
+    r.summary = d.summary || '';
+    r.decisions = (d.decisions || []).slice();
+    var pool = [];
+    r.actions = (d.actions || []).map(function (a) { var n = mtgNormAction(a); n.id = mtgNextAid(pool); pool.push(n); return n; });
+    r.nextAgenda = (d.nextAgenda || []).slice();
+  } else {
+    if (!String(r.summary || '').trim() && d.summary) r.summary = d.summary;
+    (d.decisions || []).forEach(function (x) { if (x && r.decisions.indexOf(x) < 0) r.decisions.push(x); });
+    (d.actions || []).forEach(function (a) {
+      var na = mtgNormAction(a);
+      var dup = (r.actions || []).some(function (x) { return x.text === na.text; });
+      if (!dup) { na.id = mtgNextAid(r.actions); r.actions.push(na); }
+    });
+    (d.nextAgenda || []).forEach(function (x) { if (x && r.nextAgenda.indexOf(x) < 0) r.nextAgenda.push(x); });
+  }
+  mtgPaintDyn();
+}
+
+/* ---------------- 저장 · 삭제 ---------------- */
+function mtgSave(status) {
+  if (MTG.saving) return;
+  mtgSyncStatic(); mtgReadDyn();
+  var r = MTG.rec;
+  if (!r) return;
+  var title = String(r.title || '').replace(/\s+/g, ' ').trim();
+  if (!title) { toast('회의 제목을 입력해 주세요.'); var ti = $('#mtgTitle'); if (ti) ti.focus(); return; }
+  if (!r.date) { toast('회의 날짜를 입력해 주세요.'); return; }
+  if (String(r.rawText || '').length > 45000) { toast('원문이 45,000자를 넘습니다 — 나눠서 저장해 주세요.'); return; }
+  MTG.saving = true;
+  var bDraft = $('#mtgSaveDraft'), bShare = $('#mtgSaveShare'), bKeep = $('#mtgSaveKeep');
+  [bDraft, bShare, bKeep].forEach(function (b) { if (b) b.disabled = true; });
+  var payload = {
+    id: r.id || '', title: title, meetingDate: r.date, meetingTime: r.time || '',
+    type: r.type, visibility: r.visibility, location: r.location || '',
+    attendees: JSON.stringify(r.attendees || []),
+    rawText: r.rawText || '', summary: r.summary || '',
+    decisions: JSON.stringify((r.decisions || []).filter(function (x) { return String(x || '').trim(); })),
+    actions: JSON.stringify((r.actions || []).filter(function (a) { return String(a.text || '').trim(); })),
+    nextAgenda: JSON.stringify((r.nextAgenda || []).filter(function (x) { return String(x || '').trim(); })),
+    status: status || r.status || '초안'
+  };
+  api('meeting_save', payload).then(function (d) {
+    MTG.saving = false;
+    if (!d || !d.meeting) return;
+    var m = mtgFromServer(d.meeting);
+    m.canEdit = true; m.canDelete = true;
+    MTG.rec = m; MTG.edit = false; MTG.justId = m.id; MTG.actFilter = 'all';
+    mtgStopSpeech();
+    toast(d.created ? '회의록을 만들었습니다' : '저장했습니다');
+    if (location.hash === '#/meeting/' + m.id) { mtgPaintView(); }
+    else { location.hash = '#/meeting/' + m.id; }
+  }).catch(function (e) {
+    MTG.saving = false;
+    [bDraft, bShare, bKeep].forEach(function (b) { if (b) b.disabled = false; });
+    toast((e && e.message) || '저장하지 못했습니다');
+  });
+}
+
+function mtgDelete() {
+  var r = MTG.rec;
+  if (!r || !r.id) return;
+  if (!window.confirm('이 회의록을 삭제할까요?\n삭제한 회의록은 목록에서 사라집니다.')) return;
+  api('meeting_delete', { id: r.id }).then(function (d) {
+    if (!d) return;
+    toast('삭제했습니다');
+    MTG.rec = null; MTG.edit = false; MTG.justId = '';
+    if (location.hash === '#/meetings') viewMeetings(); else location.hash = '#/meetings';
+  }).catch(function (e) { toast((e && e.message) || '삭제하지 못했습니다'); });
+}
+
+/* ---------------- 복사 · 채팅 공유 · A4 인쇄 ---------------- */
+function mtgShareText(r) {
+  var L = [];
+  L.push('[펫코도니아 회의록] ' + (r.title || ''));
+  L.push('일시: ' + mtgWhenLabel(r.date + ' ' + r.time) + (r.location ? ' · 장소: ' + r.location : '') + ' · 유형: ' + (r.type || '기타'));
+  if ((r.attendees || []).length) L.push('참석: ' + r.attendees.map(function (a) { return a.name + '님'; }).join(', '));
+  if (String(r.summary || '').trim()) { L.push(''); L.push('■ 핵심 요약'); L.push(String(r.summary).trim()); }
+  if ((r.decisions || []).length) {
+    L.push(''); L.push('■ 결정사항');
+    r.decisions.forEach(function (x, i) { L.push((i + 1) + '. ' + x); });
+  }
+  if ((r.actions || []).length) {
+    L.push(''); L.push('■ 할 일');
+    r.actions.forEach(function (a) {
+      L.push((a.done ? '☑ ' : '☐ ') + (a.assignee ? '[' + a.assignee + '님] ' : '') + a.text + (a.due ? ' (~' + mtgShortDue(a.due) + ')' : ''));
+    });
+  }
+  if ((r.nextAgenda || []).length) {
+    L.push(''); L.push('■ 다음 회의 안건 · 미결');
+    r.nextAgenda.forEach(function (x) { L.push('- ' + x); });
+  }
+  L.push(''); L.push('— 펫코워크스 회의록');
+  return L.join('\n');
+}
+function mtgCopyShare() {
+  var r = MTG.rec;
+  if (!r) return;
+  var txt = mtgShareText(r);
+  copyText(txt).then(function () { toast('복사됨 — 카톡·슬랙에 붙여넣기 (' + txt.length + '자)'); })
+    .catch(function () { toast('복사하지 못했습니다'); });
+}
+function mtgShareChat() {
+  var r = MTG.rec;
+  if (!r) return;
+  var txt = mtgShareText(r);
+  if (txt.length > 1900) txt = txt.substring(0, 1860) + '\n… (전문은 펫코워크스 회의록 ' + r.id + ' 에서)';
+  api('chat_rooms', {}).then(function (d) {
+    if (!d) return;
+    var rooms = (d.rooms || []).filter(function (x) { return x.구분 === '구성원'; });
+    if (!rooms.length) { toast('공유할 수 있는 사내 채팅방이 없습니다.'); return; }
+    var html = '<h3>💬 채팅방으로 요약 공유</h3>' +
+      '<div class="muted small" style="margin-bottom:8px">아래 텍스트를 선택한 사내 채팅방에 보냅니다.</div>' +
+      '<pre class="mtg-pre mtg-shareprev">' + esc(txt) + '</pre>' +
+      '<label class="f" style="margin-top:10px"><span class="l">채팅방</span><select id="mtgShareRoom">' +
+      rooms.map(function (x) { return '<option value="' + esc(x.room_id) + '">' + esc(x.이름 || x.유형) + (x.유형 === '사내전체' ? ' · 전체' : '') + '</option>'; }).join('') +
+      '</select></label>' +
+      '<div class="foot"><button type="button" class="btn primary block" id="mtgShareGo">이 방으로 보내기</button></div>' +
+      '<button type="button" class="btn ghost block" data-close="1" style="margin-top:8px">닫기</button>';
+    var m = modal(html, 'mtg-aimodal');
+    m.querySelector('#mtgShareGo').onclick = function () {
+      var roomId = m.querySelector('#mtgShareRoom').value;
+      this.disabled = true;
+      api('chat_send', { room_id: roomId, 본문: txt }).then(function () { closeModal(); toast('채팅방에 공유했습니다'); })
+        .catch(function (e) { this.disabled = false; toast((e && e.message) || '공유하지 못했습니다'); });
+    };
+    m.querySelector('[data-close]').onclick = closeModal;
+  }).catch(function (e) { toast((e && e.message) || '채팅방 목록을 불러오지 못했습니다'); });
+}
+
+function mtgPrintHtml(r) {
+  var h = '<div class="mtg-paper" id="mtgPaper">';
+  h += '<div class="mtg-p-head"><div class="mtg-p-brand">PETKODONIA · MEETING NOTES</div>' +
+    '<h1>' + esc(r.title || '(제목 없음)') + '</h1>' +
+    '<div class="mtg-p-sub">' + esc(mtgWhenLabel(r.date + ' ' + r.time)) + ' · ' + esc(r.type || '기타') + (r.location ? ' · ' + esc(r.location) : '') + '</div></div>';
+  h += '<table class="mtg-p-meta"><tbody>' +
+    '<tr><th>참석자</th><td>' + esc((r.attendees || []).map(function (a) { return a.name; }).join(', ') || '-') + '</td>' +
+    '<th>공개 범위</th><td>' + esc(MTG_VIS_LABEL[r.visibility || '전사'] || r.visibility) + '</td></tr>' +
+    '<tr><th>작성자</th><td>' + esc(r.authorName || '-') + '</td><th>상태</th><td>' + esc(r.status || '초안') + '</td></tr>' +
+    '</tbody></table>';
+  if (String(r.summary || '').trim()) {
+    h += '<div class="mtg-p-sec"><h2>핵심 요약</h2><div class="mtg-p-sum">' + esc(r.summary).replace(/\n/g, '<br>') + '</div></div>';
+  }
+  if ((r.decisions || []).length) {
+    h += '<div class="mtg-p-sec"><h2>결정사항</h2><ol>' + r.decisions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol></div>';
+  }
+  if ((r.actions || []).length) {
+    h += '<div class="mtg-p-sec"><h2>액션 아이템 · 할 일</h2><table class="mtg-p-act"><thead><tr>' +
+      '<th style="width:22px">✓</th><th>내용</th><th style="width:76px">담당</th><th style="width:84px">기한</th></tr></thead><tbody>' +
+      r.actions.map(function (a) {
+        return '<tr><td>' + (a.done ? '☑' : '☐') + '</td><td>' + esc(a.text) + '</td><td>' + esc(a.assignee || '-') + '</td><td>' + esc(a.due || '-') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  if ((r.nextAgenda || []).length) {
+    h += '<div class="mtg-p-sec"><h2>다음 회의 안건 · 미결 사항</h2><ul>' + r.nextAgenda.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+  }
+  if (String(r.rawText || '').trim()) {
+    h += '<div class="mtg-p-sec mtg-p-rawsec"><h2>원문</h2><pre class="mtg-p-raw">' + esc(r.rawText) + '</pre></div>';
+  }
+  h += '<div class="mtg-p-foot">펫코도니아 토탈케어센터 · 펫코워크스 회의록' + (r.id ? ' · ' + esc(r.id) : '') + '</div>';
+  h += '</div>';
+  return h;
+}
+
+function mtgPrintPreview() {
+  var r = MTG.rec;
+  if (!r) return;
+  var html = mtgPrintHtml(r) +
+    '<div class="foot mtg-noprint"><button type="button" class="btn primary block" id="mtgDoPrint">🖨 인쇄하기 (A4)</button></div>' +
+    '<button type="button" class="btn ghost block mtg-noprint" data-close="1" style="margin-top:8px">닫기</button>';
+  var m = modal(html, 'mtg-print-modal');
+  document.body.classList.add('mtg-print-open');
+  m.querySelector('#mtgDoPrint').onclick = function () {
+    try { window.print(); } catch (e) { toast('인쇄 창을 열지 못했습니다'); }
+  };
+  m.querySelector('[data-close]').onclick = closeModal;
+}
+/* ===== v1.8.9 END — 🗒 회의록 모듈 ===== */
