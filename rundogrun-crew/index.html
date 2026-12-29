@@ -80,9 +80,9 @@ body {
 button, input, select, textarea { font-family: inherit; }
 h1, h2, h3 { margin: 0; line-height: 1.3; }
 p { margin: 0; }
-[hidden] { display: none !important; }
+[hidden] { display: none !important; visibility: hidden !important; pointer-events: none !important; }
 
-.shell { max-width: 560px; margin: 0 auto; min-height: 100vh; }
+.shell { max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; }
 
 /* ── 상단 브랜드 바 ── */
 .top {
@@ -530,7 +530,7 @@ a.btn { text-decoration: none; }
 .tt-staff-row .role-chip { background: var(--forest); color: #fff; cursor: default; flex: 0 0 auto; min-height: 24px; }
 .tt-staff-row span:last-child { flex: 1; min-width: 180px; }
 .rr-member-row { display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; margin-bottom: 6px; }
-.rr-member-row .input { width: auto; min-width: 0; min-height: 46px; font-size: 14.5px; padding: 8px 8px; }
+.rr-member-row .input { width: auto; min-width: 0; min-height: 46px; font-size: 16px; padding: 8px 8px; }
 .rr-member-row .rr-m-name { flex: 0 0 24%; }
 .rr-member-row .rr-m-phone { flex: 1 1 0%; }
 .rr-member-row .rr-m-call { min-height: 44px; padding: 0 8px; flex: 0 0 auto; text-decoration: none; }
@@ -667,6 +667,8 @@ a.btn { text-decoration: none; }
 
 /* ═══ v2: 크루 로그인 · 파트너 바 · 달리기 랩/모니터/순위 · 영상 · 이메일 · 명단 매칭 ═══ */
 body.auth-locked .shell, body.auth-locked .fab-stack, body.auth-locked .tabbar, body.auth-locked .toast { display: none !important; }
+/* 로그인 후에는 게이트를 흔적 없이(히트테스트·페인트 모두) 제거 — iOS Safari 잔상 방지 */
+#authGate[hidden], body:not(.auth-locked) #authGate { display: none !important; visibility: hidden !important; pointer-events: none !important; z-index: -1; }
 
 /* 로그인 게이트 */
 .auth-gate { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); background: linear-gradient(170deg, #163822 0%, #1E4A2E 55%, #245132 100%); }
@@ -908,7 +910,7 @@ body.auth-locked .shell, body.auth-locked .fab-stack, body.auth-locked .tabbar, 
 .btn.rk-tool.danger { color: #A10E20; }
 .btn.rk-vbadge { min-height: 44px; font-size: 12.5px; font-weight: 900; padding: 0 10px; border-radius: 11px; background: #0E4A26; color: #fff; }
 .rk-edit { display: flex; gap: 4px; align-items: center; }
-.rk-edit .input { width: 86px; min-height: 44px; padding: 6px 8px; font-size: 15px; }
+.rk-edit .input { width: 100px; min-height: 44px; padding: 6px 8px; font-size: 16px; }
 
 /* 영상 모달 */
 .video-modal { max-width: 520px; margin: 4px 8px 16px; }
@@ -928,7 +930,7 @@ body.auth-locked .shell, body.auth-locked .fab-stack, body.auth-locked .tabbar, 
 
 /* 보호자 이메일 · 상세 */
 .email-row { display: flex; gap: 8px; align-items: stretch; }
-.email-input { flex: 1; min-width: 0; min-height: 48px; font-size: 15.5px; font-weight: 700; }
+.email-input { flex: 1; min-width: 0; min-height: 48px; font-size: 16px; font-weight: 700; }
 .email-save { flex: 0 0 auto; min-height: 48px; padding: 0 14px; }
 .det-sample-tag { font-size: 11.5px; font-weight: 800; color: var(--warn-ink); background: var(--warn-soft); border-radius: 8px; padding: 4px 8px; margin-top: 6px; display: inline-block; }
 .email-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
@@ -1006,11 +1008,11 @@ body.auth-locked .shell, body.auth-locked .fab-stack, body.auth-locked .tabbar, 
 .tt-role-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
 .tt-role-empty { font-size: 12.5px; font-weight: 700; color: var(--muted); background: var(--fill); border-radius: 10px; padding: 8px 10px; }
 .tt-role-row { display: grid; grid-template-columns: 1fr 44px; gap: 6px; background: var(--fill); border-radius: 12px; padding: 8px; }
-.tt-role-row .sr-name { grid-column: 1; grid-row: 1; min-height: 46px; font-size: 14.5px; font-weight: 800; background: #fff; border: 1.5px solid var(--line); padding: 6px 9px; }
+.tt-role-row .sr-name { grid-column: 1; grid-row: 1; min-height: 46px; font-size: 16px; font-weight: 800; background: #fff; border: 1.5px solid var(--line); padding: 6px 9px; }
 .tt-role-row .sr-del { grid-column: 2; grid-row: 1; width: 44px; min-height: 46px; padding: 0; font-size: 15px; font-weight: 900; background: #fff; color: var(--danger-ink); border: 1.5px solid var(--line); }
-.tt-role-row .sr-memo { grid-column: 1 / 3; grid-row: 2; min-height: 44px; font-size: 13.5px; font-weight: 700; background: #fff; border: 1.5px solid var(--line); padding: 6px 9px; }
+.tt-role-row .sr-memo { grid-column: 1 / 3; grid-row: 2; min-height: 44px; font-size: 16px; font-weight: 700; background: #fff; border: 1.5px solid var(--line); padding: 6px 9px; }
 .tt-role-row .sr-sel { grid-column: 1 / 3; grid-row: 3; }
-.tt-role-row .sr-sel select { min-height: 46px; font-size: 14.5px; font-weight: 800; background: #fff; border: 1.5px solid var(--forest); }
+.tt-role-row .sr-sel select { min-height: 46px; font-size: 16px; font-weight: 800; background: #fff; border: 1.5px solid var(--forest); }
 .tt-role-add { width: 100%; min-height: 46px; font-size: 13.5px; font-weight: 800; background: #fff; color: var(--forest); border: 1.5px dashed var(--forest); margin-bottom: 4px; }
 .tt-role-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 8px; line-height: 1.25; background: rgb(255 255 255 / .2); color: #fff; }
 .tt-item .tt-role-chip { background: var(--forest-soft); color: var(--ink); }
@@ -1037,7 +1039,16 @@ body.auth-locked .shell, body.auth-locked .fab-stack, body.auth-locked .tabbar, 
 .acc-inactive { font-size: 10.5px; font-weight: 800; color: var(--danger-ink); background: var(--danger-soft); border-radius: 999px; padding: 2px 7px; margin-left: 3px; }
 .acc-phone { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
 .acc-reset-row { flex-wrap: wrap; }
-.acc-reset-row .input { min-height: 46px; font-size: 14px; }
+.acc-reset-row .input { min-height: 46px; font-size: 16px; }
+
+/* ═══ iOS Safari 터치 보강 ═══ */
+/* 1) 입력창 포커스 시 자동 확대 금지 — 모든 입력창을 16px 이상으로 (iOS는 16px 미만이면 화면을 확대해 좌표가 어긋남) */
+input:not([type=range]):not([type=file]):not([type=checkbox]):not([type=radio]):not(.auth-input), select, textarea { font-size: 16px; }
+/* 2) 탭할 때 더블탭 확대 지연 없이 즉시 반응 */
+button, a, label, input, select, textarea, .btn, .tab, .fab, .subtab, .role-chip { touch-action: manipulation; }
+/* 3) iOS에서 숨김 레이어가 히트테스트에 남지 않도록 */
+.overlay[hidden], .modal-back[hidden], .sheet-back[hidden], .toast { pointer-events: none !important; }
+.toast.show { pointer-events: none !important; }
 
 </style>
 </head>
@@ -1474,18 +1485,17 @@ const TIMETABLE = [
     ],
   },
   {
-    id: 'ingress', start: '08:40', end: '09:00', short: '입차 유도·사전 체크인',
-    title: '입차 유도 · 리드줄 착용 · 사전 체크인',
-    place: '하양목장 · 주차장',
-    roles: ['parking', 'qr'],
-    detail: '주차장 입차 유도·주차 정렬 → 차량에서 내리는 순간부터 2m 이내 리드줄 착용 안내 → QR 스캔으로 5단계 완료·주의 고지 확인 → 번호표 확인 후 노란리본 배부 → 주의 개체(입질·추격·건강·접종 미확인·양 배변)는 보호자에게 구두 고지 후 현장 메모에 남김.',
+    id: 'ingress', start: '08:40', end: '09:00', short: '사전 체크인',
+    title: '리드줄 착용 · 사전 체크인',
+    place: '하양목장',
+    roles: ['qr'],
+    detail: '차량에서 내리는 순간부터 2m 이내 리드줄 착용 안내 → QR 스캔으로 5단계 완료·주의 고지 확인 → 번호표 확인 후 노란리본 배부 → 주의 개체(입질·추격·건강·접종 미확인·양 배변)는 보호자에게 구두 고지 후 현장 메모에 남김.',
     cautions: [
       '접종 미확인·서약 미서명·동물등록 미입력 팀은 입장 전 데스크에서 완료',
       '발정기·전염성 질환·맹견/공격성 개체는 참여 불가 안내',
-      '리드줄 미착용 팀은 입차 전 먼저 착용하도록 안내',
+      '리드줄 미착용 팀은 입장 전 먼저 착용하도록 안내',
     ],
     checklist: [
-      '입차 유도·주차 인원 배치',
       '리드줄 미착용 팀 안내',
       'QR 스캔 체크인 시작',
       '주의 고지 배지 확인·현장 메모',
@@ -1517,11 +1527,11 @@ const TIMETABLE = [
     id: 'transfer', start: '11:45', end: '12:20', short: '차량 이동·펜션 전환',
     title: '차량 이동 — 하양목장 → 펜션(반스힐리조트) · 12:00 전후 출발',
     place: '하양목장 → 펜션 (차량 이동)',
-    roles: ['parking', 'qr'],
-    detail: '오전 체험 마무리와 겹치는 전환 구간 — 목장 현장 마무리(펜스·깃발·타이머 등 장비 챙기기, 잔해·배설물 정리) → 차량 출발·주차 안내(펜션까지 이동 동선) → 탑승 인원(번호표) 확인 → 펜션 주차장 하차 유도·하차 즉시 2m 이내 리드줄 착용 → 짐·반려견 하차 지원 → 펜션 도착 인원 인계. *목장으로 다시 돌아오지 않습니다 — 장비·물품 전부 차량에 적재.',
+    roles: ['qr'],
+    detail: '오전 체험 마무리와 겹치는 전환 구간 — 목장 현장 마무리(펜스·깃발·타이머 등 장비 챙기기, 잔해·배설물 정리) → 차량 출발·이동 안내(펜션까지) → 탑승 인원(번호표) 확인 → 하차 즉시 2m 이내 리드줄 착용 → 짐·반려견 하차 지원 → 펜션 도착 인원 인계. *목장으로 다시 돌아오지 않습니다 — 장비·물품 전부 차량에 적재.',
     cautions: [
       '차량 이동 중 반려견은 리드줄 고정·케이지/안전벨트 권장',
-      '하차 즉시 리드줄 착용, 주차장에서 다른 반려견과 간격 유지',
+      '하차 즉시 리드줄 착용, 다른 반려견과 간격 유지',
       '목장에 남은 장비·인원·반려견 누락 없는지 최종 확인 후 출발',
     ],
     checklist: [
@@ -1529,7 +1539,7 @@ const TIMETABLE = [
       '장비·물품 차량 적재 확인',
       '목장 → 펜션 차량 출발·이동 안내 방송',
       '탑승 인원·번호표 확인',
-      '펜션 주차·하차 유도(리드줄 착용 안내)',
+      '펜션 하차 안내(리드줄 착용 안내)',
       '차량 누락·분실물 확인',
       '펜션 도착 인원 인계',
     ],
@@ -1591,7 +1601,7 @@ const TIMETABLE = [
     id: 'teardown', start: '16:00', end: '16:40', short: '철수·시설 확인·디브리핑',
     title: '철수 · 잔해 수거 · 시설 확인 · 디브리핑 (펜션 마무리)',
     place: '펜션 (반스힐리조트)',
-    roles: ['lead', 'parking'],
+    roles: ['lead'],
     detail: '펜션 잔해·쓰레기 수거 → 그릴·숯 불씨 완전 확인 → 펜션·목장 시설 확인(파손·배상 체크, 사진 기록 후 확인) → 분실물 전달 → 스태프 디브리핑과 개선사항 기록 → 최종 해산. *목장 장비는 12:00 전후 차량에 모두 적재 완료 — 누락분 확인.',
     cautions: [
       '구역·차량에 남은 반려견·인원이 없는지 최종 확인',
@@ -1614,7 +1624,7 @@ const SAFETY = [
     id: 'leash', emoji: '🦮', title: '리드줄 필수', critical: false,
     summary: '오프리쉬 구역 밖은 2m 이내 리드줄 항상 착용',
     points: [
-      '주차장·이동로·카페·대기 공간은 <b>2m 이내 짧은 리드줄</b> 필수',
+      '이동로·카페·대기 공간은 <b>2m 이내 짧은 리드줄</b> 필수',
       '<b>01 오프리쉬</b> 구역은 이중문을 한쪽씩 열고 반드시 닫기',
       '03 달리기 결승선 통과 <b>즉시 리드줄 재착용</b>, 대기선 뒤 3팀 간격 유지',
     ],
@@ -1678,16 +1688,6 @@ const RR_ROLES = [
     ],
     gear: ['무전기/핸드폰', '타임테이블·연락처', '확성기', '운영 보드·메모'],
     relief: '12:00 오전 체험 종료 시 바비큐·구급 담당과 인계 확인 · 16:40 디브리핑까지 총괄 유지 (교대 시 인수인계 메모 필수)',
-  },
-  {
-    id: 'parking', emoji: '🚗', name: '주차·동선', summary: '입차 유도·주차 정렬·이동 동선 안내',
-    tasks: [
-      '08:40~09:00 입차 유도·주차 정렬, 출차 동선 확보',
-      '이동로·교행 구간 통제, 리드줄 미착용 팀 안내',
-      '12:20·16:00 출차 집중 유도, 어린이·반려견 안전 확보',
-    ],
-    gear: ['형광 조끼 2벌', '라바콘·안전봉', '손전등', '주차 안내판'],
-    relief: '한파 주의 — 30~40분 간격 교대 · 08:40~09:00 / 16:00~16:40 집중 배치',
   },
   {
     id: 'qr', emoji: '📱', name: '접수·QR', summary: 'QR 체크인·번호표 확인·노란리본·경품 수령',
@@ -2203,19 +2203,28 @@ function rolesRowHTML(roleIds) {
 /* ── 행사 역할 구분 (타임테이블 시퀀스별 역할 · 구역/메모 · 담당 크루) ───── */
 const TT_ROLE_PRESETS = {
   setup: [ { name: '총괄·진행', memo: '전체 세팅 지휘' }, { name: '달리기 코스 세팅', memo: '결승선·타이머·깃발' }, { name: 'QR·데스크 세팅', memo: '태블릿·명단·핫팩' } ],
-  ingress: [ { name: '입차·주차', memo: '주차장 입차 유도' }, { name: '접수·QR', memo: '데스크 · 번호표 · 노란리본' } ],
+  ingress: [ { name: '접수·QR', memo: '데스크 · 번호표 · 노란리본' } ],
   morning: [ { name: '01 오프리쉬', memo: '이중문·리드줄·배변' }, { name: '02 양몰이', memo: '번호 호출·대기선' }, { name: '03 달리기 기록·촬영', memo: '스톱워치·결승선' } ],
   transfer: [ { name: '차량 이동 유도', memo: '12:00 전후 차량 적재' }, { name: '펜션 세팅', memo: '바비큐·시상물 준비' } ],
   bbq: [ { name: '바비큐 준비(3명)', memo: '그릴·화기·낙하물' }, { name: '시상·경품 준비', memo: 'TOP 5 검수·경품·추첨' } ],
   afternoon: [ { name: '오프리쉬', memo: '리드줄·시선 유지' }, { name: '방한·저체온 모니터링', memo: '20~30분 간격 점검' } ],
-  teardown: [ { name: '잔해·시설 확인', memo: '숯불·파손 사진 기록' }, { name: '출차 유도·분실물', memo: '16:00~16:40' } ]
+  teardown: [ { name: '잔해·시설 확인', memo: '숯불·파손 사진 기록' }, { name: '분실물 확인', memo: '16:00~16:40' } ]
 };
 let slotRoleSeq = 0;
 function newSlotRoleId() { slotRoleSeq++; return 'sr' + Date.now().toString(36) + slotRoleSeq; }
+function isParkingRoleItem(r) {
+  const txt = String((r && r.name) || '') + ' ' + String((r && r.memo) || '');
+  return /주차|입차|출차/.test(txt);
+}
 function getSlotRoles(slotId) {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFIX + 'slot_roles_' + slotId) || 'null');
-    if (Array.isArray(raw)) return raw;
+    if (Array.isArray(raw)) {
+      // 예전에 저장된 '입차·주차 / 출차 유도' 프리셋은 제거하고 유지 (데이터 정리)
+      const cleaned = raw.filter(r => !isParkingRoleItem(r));
+      if (cleaned.length !== raw.length) saveSlotRoles(slotId, cleaned);
+      return cleaned;
+    }
   } catch (e) { /* ignore */ }
   return (TT_ROLE_PRESETS[slotId] || []).map((pr, i) => ({ id: 'p_' + slotId + '_' + i, name: pr.name, memo: pr.memo || '', who: '' }));
 }
@@ -4804,8 +4813,14 @@ async function onLoginSubmit(ev) {
   setAuthSession({ name: acc.name, role: acc.role || 'staff', label: acc.label || (acc.role === 'admin' ? '관리자' : '스태프'), at: nowHM() });
   if (pwEl) pwEl.value = '';
   if (errEl) errEl.hidden = true;
+  // iOS Safari — 로그인 게이트를 숨기기 전에 포커스·키보드를 먼저 해제한다.
+  // (포커스가 남은 채 조상이 display:none 되면 visual viewport가 멈춰 터치 좌표가 어긋나는 iOS 버그)
+  try { if (nameEl && nameEl.blur) nameEl.blur(); } catch (e) { /* ignore */ }
+  try { if (pwEl && pwEl.blur) pwEl.blur(); } catch (e) { /* ignore */ }
+  blurActiveInput();
   applyAuthGate();
   renderAfterLogin();
+  resetTouchAfterLogin();
   toast('👋 환영합니다, ' + acc.name + ' 님');
 }
 function renderAfterLogin() {
@@ -4825,12 +4840,43 @@ function logoutCrew() {
     toast('🔒 로그아웃 — 다시 잠겼습니다');
   });
 }
+function blurActiveInput() {
+  try {
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && typeof ae.blur === 'function') ae.blur();
+  } catch (e) { /* ignore */ }
+}
+function resetTouchAfterLogin() {
+  // iOS Safari: 숨겨진 로그인 입력에 포커스가 남거나 키보드로 visual viewport가 밀린 상태면
+  // 터치 이벤트가 엉뚱한 좌표로 들어가 "화면이 안 눌리는" 증상이 생긴다.
+  // → 포커스 해제 + body 잠금 해제 + 스크롤을 되돌려 뷰포트를 강제 재계산시킨다.
+  blurActiveInput();
+  try { document.body.style.overflow = ''; document.documentElement.style.overflow = ''; } catch (e) { /* ignore */ }
+  const kick = () => {
+    try {
+      window.scrollTo(0, 0);
+      if (document.documentElement.scrollHeight > window.innerHeight) window.scrollTo(0, 1);
+      window.scrollTo(0, 0);
+      void document.documentElement.offsetHeight;
+    } catch (e) { /* ignore */ }
+  };
+  kick();
+  try { requestAnimationFrame(kick); } catch (e) { kick(); }
+  setTimeout(kick, 80);
+  setTimeout(kick, 350);
+  setTimeout(kick, 700);
+}
 function applyAuthGate() {
   const s = getAuthSession();
   const locked = !s;
   document.body.classList.toggle('auth-locked', locked);
   const gate = document.getElementById('authGate');
-  if (gate) gate.hidden = !locked;
+  if (gate) {
+    gate.hidden = !locked;
+    if (locked) { gate.style.pointerEvents = ''; gate.removeAttribute('aria-hidden'); }
+    else { gate.style.pointerEvents = 'none'; gate.setAttribute('aria-hidden', 'true'); }
+  }
+  if (locked) blurActiveInput();
   const bar = document.getElementById('crewUserBar');
   if (bar) {
     bar.hidden = locked;
@@ -4842,7 +4888,11 @@ function applyAuthGate() {
   }
   const accWrap = document.getElementById('crewAccWrap');
   if (accWrap) accWrap.hidden = locked || s.role !== 'admin';
-  if (!locked) { const ln = document.getElementById('loginErr'); if (ln) ln.hidden = true; }
+  if (!locked) {
+    const ln = document.getElementById('loginErr'); if (ln) ln.hidden = true;
+  } else {
+    try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+  }
 }
 function renderCrewAccounts() {
   const wrap = document.getElementById('crewAccWrap');
@@ -5042,6 +5092,12 @@ function init() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();
+// iOS Safari bfcache 복귀 시에도 잠금 상태·터치 뷰포트를 다시 맞춘다
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  applyAuthGate();
+  if (getAuthSession()) resetTouchAfterLogin();
+});
 
 </script>
 </body>
