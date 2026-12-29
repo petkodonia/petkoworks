@@ -714,13 +714,6 @@ input:focus, select:focus, textarea:focus {
 
 .otp-box.open { display: block; }
 
-.otp-demo-tag {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--orange);
-}
-
 /* Alert inline */
 .inline-msg {
   display: none;
@@ -1435,7 +1428,7 @@ input:focus, select:focus, textarea:focus {
   <div class="mode-note">
     <div>ℹ️</div>
     <div>
-      <strong>연동 현황:</strong> 국가동물보호정보시스템 <b>동물등록 실시간 조회 연결 완료</b>(서버 프록시) · 예방접종 <b>사진 1장 AI 판별(🟢/🟡/🔴) 연결 완료</b> — Step 2에서 바로 확인합니다.<br>
+      <strong>연동 현황:</strong> Step 1 <b>이메일 6자리 인증번호 실제 발송·서버 검증 연결 완료</b> · 국가동물보호정보시스템 <b>동물등록 실시간 조회 연결 완료</b>(서버 프록시) · 예방접종 <b>사진 1장 AI 판별(🟢/🟡/🔴) 연결 완료</b> — Step 2에서 바로 확인합니다.<br>
       별도 <b>신청자 리스트(시트/엑셀)</b>는 아직 연결 전 — 지금은 입력·조회·서명·번호표 발급까지 바로 동작합니다.
     </div>
   </div>
@@ -1460,7 +1453,7 @@ input:focus, select:focus, textarea:focus {
     <!-- STEP 1: 본인인증 -->
     <div id="step-1" class="step-pane active">
       <div class="card">
-        <h2 class="card-title"><span><span class="step-num">1</span>보호자 본인인증</span><span id="phoneAuthBadge" class="status-pill status-warn">미인증</span></h2>
+        <h2 class="card-title"><span><span class="step-num">1</span>보호자 본인인증</span><span id="emailAuthBadge" class="status-pill status-warn">미인증</span></h2>
         <div class="grid-2">
           <div class="field">
             <label for="ownerName">보호자 성함<span class="req">*</span></label>
@@ -1468,30 +1461,31 @@ input:focus, select:focus, textarea:focus {
           </div>
           <div class="field">
             <label for="ownerPhone">휴대폰 번호<span class="req">*</span></label>
-            <div class="input-row">
-              <input id="ownerPhone" type="tel" inputmode="numeric" placeholder="010-1234-5678" maxlength="13">
-              <button id="sendOtpBtn" class="btn btn-primary" type="button">인증 요청</button>
-            </div>
+            <input id="ownerPhone" type="tel" inputmode="numeric" placeholder="010-1234-5678" maxlength="13">
+            <div class="hint">비상 연락·현장 확인용이에요. (문자 인증 없음)</div>
           </div>
         </div>
 
         <div class="field" style="margin-top:11px;">
-          <label for="ownerEmail">이메일 주소 <span class="opt-label">달리기 영상·기록 발송용 · 선택</span></label>
-          <input id="ownerEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="example@email.com">
-          <div class="hint">달리기 대회 영상과 기록표를 보내드려요. 받으실 분만 입력해 주세요.</div>
+          <label for="ownerEmail">이메일 주소<span class="req">*</span></label>
+          <div class="input-row">
+            <input id="ownerEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="example@email.com">
+            <button id="sendEmailOtpBtn" class="btn btn-primary" type="button">인증번호 발송</button>
+          </div>
+          <div class="hint">입력하신 이메일로 실제 6자리 인증번호가 발송돼요. (달리기 영상·기록도 이 메일로 보내드려요!)</div>
           <div id="emailError" class="hint" style="display:none; color:var(--warn); font-weight:700;">이메일 형식을 확인해 주세요. (예: example@email.com)</div>
         </div>
 
         <div id="otpBox" class="otp-box">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:12.5px;">
-            <span>데모 인증번호 발송됨: <span id="otpHint" class="otp-demo-tag">------</span></span>
-            <span id="otpTimer" style="color:var(--ink-muted);">03:00</span>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; font-size:12.5px;">
+            <span>인증번호를 발송했어요. 메일함(스팸함 포함)을 확인해 주세요.</span>
+            <span id="otpTimer" style="color:var(--ink-muted); flex-shrink:0;">05:00</span>
           </div>
           <div class="input-row">
-            <input id="otpInput" type="tel" inputmode="numeric" maxlength="6" placeholder="6자리 인증번호 입력">
-            <button id="verifyOtpBtn" class="btn btn-outline" type="button">확인</button>
+            <input id="otpInput" type="tel" inputmode="numeric" maxlength="6" placeholder="6자리 인증번호 입력" autocomplete="one-time-code">
+            <button id="verifyOtpBtn" class="btn btn-outline" type="button">인증 확인</button>
           </div>
-          <div class="hint">실운영 시 문자(알림톡/SMS) 또는 PASS 본인인증 모듈과 연결되는 단계입니다.</div>
+          <div id="otpStatus" class="hint">메일이 오지 않으면 스팸함을 확인하거나 잠시 후 다시 발송해 주세요.</div>
         </div>
       </div>
       <div class="step-nav single">
@@ -1875,10 +1869,15 @@ function nextTicketNo() {
 // State
 let selectedSize = '소형 (7kg 미만)';
 let selectedRegType = '내장형 칩';
-let phoneVerified = false;
-let currentOtp = null;
+let emailVerified = false;
+let emailVerifiedValue = '';
+let otpSentTo = '';
 let otpTimerId = null;
-let otpLeft = 180;
+let otpLeft = 300;
+let otpCooldownId = null;
+let otpCooldownLeft = 0;
+let otpSending = false;
+let otpVerifying = false;
 let regFormatOk = false;
 let proofDataUrl = '';
 let regCheckResult = { status: '', badge: '', message: '', dog: null };
@@ -1949,24 +1948,9 @@ phoneEl.addEventListener('input', () => {
   if (d.length <= 3) phoneEl.value = d;
   else if (d.length <= 7) phoneEl.value = d.slice(0,3) + '-' + d.slice(3);
   else phoneEl.value = d.slice(0,3) + '-' + d.slice(3,7) + '-' + d.slice(7);
-  if (phoneVerified) {
-    phoneVerified = false;
-    updatePhoneBadge();
-  }
 });
 
-function updatePhoneBadge() {
-  const b = document.getElementById('phoneAuthBadge');
-  if (phoneVerified) {
-    b.textContent = '인증 완료';
-    b.className = 'status-pill status-ok';
-  } else {
-    b.textContent = '미인증';
-    b.className = 'status-pill status-warn';
-  }
-}
-
-// Email (달리기 영상·기록 수신용 · 선택)
+// Email (본인인증 · 달리기 영상·기록 수신)
 const emailEl = document.getElementById('ownerEmail');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 function emailValue() { return emailEl.value.trim(); }
@@ -1975,53 +1959,226 @@ function setEmailError(show) {
   const el = document.getElementById('emailError');
   if (el) el.style.display = show ? 'block' : 'none';
 }
-emailEl.addEventListener('input', () => setEmailError(false));
 
-// Demo OTP Flow
-document.getElementById('sendOtpBtn').addEventListener('click', () => {
-  const raw = phoneEl.value.replace(/\D/g, '');
-  if (raw.length < 10) {
-    showMsg('휴대폰 번호 10~11자리를 정확히 입력해 주세요.', 'err');
-    phoneEl.focus();
-    return;
+function updateEmailBadge() {
+  const b = document.getElementById('emailAuthBadge');
+  if (!b) return;
+  if (emailVerified) {
+    b.textContent = '🟢 이메일 인증 완료';
+    b.className = 'status-pill status-ok';
+  } else {
+    b.textContent = '미인증';
+    b.className = 'status-pill status-warn';
   }
-  clearMsg();
-  currentOtp = String(Math.floor(100000 + Math.random() * 900000));
-  document.getElementById('otpHint').textContent = currentOtp;
-  document.getElementById('otpInput').value = '';
-  document.getElementById('otpBox').classList.add('open');
-  otpLeft = 180;
-  clearInterval(otpTimerId);
-  const tick = () => {
-    const m = String(Math.floor(otpLeft / 60)).padStart(2, '0');
-    const s = String(otpLeft % 60).padStart(2, '0');
-    document.getElementById('otpTimer').textContent = m + ':' + s;
+}
+
+function fmtMMSS(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return m + ':' + s;
+}
+
+function stopOtpTimer() {
+  if (otpTimerId) { clearInterval(otpTimerId); otpTimerId = null; }
+}
+
+function stopOtpCooldownUI(label) {
+  if (otpCooldownId) { clearInterval(otpCooldownId); otpCooldownId = null; }
+  otpCooldownLeft = 0;
+  const btn = document.getElementById('sendEmailOtpBtn');
+  if (btn && !otpSending && !emailVerified) { btn.disabled = false; btn.textContent = label || '인증번호 발송'; }
+}
+
+function startOtpTimer(seconds) {
+  stopOtpTimer();
+  otpLeft = Math.max(1, Math.floor(seconds));
+  const t = document.getElementById('otpTimer');
+  const paint = () => { if (t) t.textContent = fmtMMSS(Math.max(0, otpLeft)); };
+  paint();
+  otpTimerId = setInterval(() => {
+    otpLeft -= 1;
     if (otpLeft <= 0) {
-      clearInterval(otpTimerId);
-      currentOtp = null;
-      document.getElementById('otpHint').textContent = '만료됨';
+      stopOtpTimer();
+      otpLeft = 0;
+      paint();
+      const os = document.getElementById('otpStatus');
+      if (os) os.textContent = '인증번호가 만료됐어요. [인증번호 발송]을 다시 눌러 주세요.';
+      return;
     }
-    otpLeft--;
+    paint();
+  }, 1000);
+}
+
+function startOtpCooldown(seconds) {
+  if (otpCooldownId) { clearInterval(otpCooldownId); otpCooldownId = null; }
+  otpCooldownLeft = Math.max(0, Math.floor(seconds));
+  const btn = document.getElementById('sendEmailOtpBtn');
+  const paint = () => {
+    if (!btn) return;
+    if (otpCooldownLeft > 0) {
+      btn.disabled = true;
+      btn.textContent = '재발송 (' + otpCooldownLeft + '초)';
+    } else {
+      if (otpCooldownId) { clearInterval(otpCooldownId); otpCooldownId = null; }
+      if (!emailVerified && !otpSending) { btn.disabled = false; btn.textContent = '인증번호 재발송'; }
+    }
   };
-  tick();
-  otpTimerId = setInterval(tick, 1000);
+  paint();
+  if (otpCooldownLeft > 0) {
+    otpCooldownId = setInterval(() => { otpCooldownLeft -= 1; paint(); }, 1000);
+  }
+}
+
+emailEl.addEventListener('input', () => {
+  setEmailError(false);
+  const cur = emailValue().toLowerCase();
+  if (emailVerified && cur !== emailVerifiedValue) {
+    // 인증된 주소를 수정하면 인증 상태를 안전하게 리셋
+    emailVerified = false;
+    emailVerifiedValue = '';
+    updateEmailBadge();
+    stopOtpCooldownUI('인증번호 발송');
+  }
+  if (otpSentTo && cur !== otpSentTo) {
+    // 다른 주소로 바꾸면 기존 인증번호 입력칸 정리
+    stopOtpTimer();
+    otpSentTo = '';
+    stopOtpCooldownUI('인증번호 발송');
+    document.getElementById('otpBox').classList.remove('open');
+    const os = document.getElementById('otpStatus');
+    if (os) os.textContent = '메일이 오지 않으면 스팸함을 확인하거나 잠시 후 다시 발송해 주세요.';
+  }
 });
 
-document.getElementById('verifyOtpBtn').addEventListener('click', () => {
-  const v = document.getElementById('otpInput').value.trim();
-  if (!currentOtp) {
-    showMsg('인증번호가 만료됐습니다. 다시 요청해 주세요.', 'err');
+document.getElementById('otpInput').addEventListener('input', (e) => {
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+});
+document.getElementById('otpInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('verifyOtpBtn').click(); }
+});
+
+// 이메일 인증번호 발송 (실제 메일 6자리 · 서버 캐시 5분 TTL · 30초 재발송 쿨다운)
+document.getElementById('sendEmailOtpBtn').addEventListener('click', async () => {
+  if (otpSending || emailVerified) return;
+  clearMsg();
+  const email = emailValue().toLowerCase();
+  if (!email) { showMsg('이메일 주소를 입력해 주세요. 달리기 영상·기록도 이 이메일로 보내드려요.', 'err'); emailEl.focus(); return; }
+  if (!isEmailValid(email)) { setEmailError(true); showMsg('이메일 형식을 확인해 주세요. (예: example@email.com)', 'err'); emailEl.focus(); return; }
+  setEmailError(false);
+
+  const btn = document.getElementById('sendEmailOtpBtn');
+  otpSending = true;
+  btn.disabled = true;
+  btn.textContent = '발송 중...';
+
+  let d = null;
+  try {
+    d = await fetchJsonWithTimeout(ANIMAL_PROXY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'sendEmailOtp', email: email, name: document.getElementById('ownerName').value.trim() })
+    }, 25000);
+  } catch (e) { d = null; }
+  otpSending = false;
+
+  if (!d || typeof d !== 'object') {
+    btn.disabled = false;
+    btn.textContent = '인증번호 발송';
+    showMsg('인증번호 발송 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
     return;
   }
-  if (v !== currentOtp) {
-    showMsg('인증번호가 일치하지 않습니다. 화면의 6자리 번호를 확인해 주세요.', 'err');
+  if (d.ok && d.status === 'sent') {
+    otpSentTo = email;
+    document.getElementById('otpInput').value = '';
+    const os = document.getElementById('otpStatus');
+    if (os) os.textContent = '메일이 오지 않으면 스팸함을 확인하거나 잠시 후 다시 발송해 주세요.';
+    document.getElementById('otpBox').classList.add('open');
+    startOtpTimer(Number(d.expiresIn) || 300);
+    startOtpCooldown(30);
+    showMsg('인증번호를 발송했어요. 메일함(스팸함 포함)을 확인해 주세요.', 'ok');
+    const oi = document.getElementById('otpInput');
+    if (oi) oi.focus();
     return;
   }
-  phoneVerified = true;
-  clearInterval(otpTimerId);
-  document.getElementById('otpBox').classList.remove('open');
-  updatePhoneBadge();
-  showMsg('연락처 인증이 완료되었습니다.', 'ok');
+  if (d.status === 'cooldown') {
+    const wait = Number(d.retryAfter) || 30;
+    btn.disabled = false;
+    btn.textContent = '인증번호 발송';
+    startOtpCooldown(wait);
+    showMsg(d.message || ('방금 인증번호를 보냈어요. ' + wait + '초 후에 다시 요청해 주세요.'), 'err');
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = '인증번호 발송';
+  showMsg(d.message || '인증번호 발송에 실패했어요. 잠시 후 다시 시도해 주세요.', 'err');
+});
+
+// 이메일 인증 확인 (서버 검증 · 일치 시 1회용 즉시 폐기)
+document.getElementById('verifyOtpBtn').addEventListener('click', async () => {
+  if (otpVerifying) return;
+  clearMsg();
+  const email = emailValue().toLowerCase();
+  const code = document.getElementById('otpInput').value.replace(/\D/g, '');
+  if (!email || !isEmailValid(email)) { setEmailError(true); showMsg('이메일 주소를 먼저 정확히 입력해 주세요.', 'err'); return; }
+  if (code.length !== 6) { showMsg('6자리 인증번호를 입력해 주세요.', 'err'); document.getElementById('otpInput').focus(); return; }
+
+  const vbtn = document.getElementById('verifyOtpBtn');
+  otpVerifying = true;
+  vbtn.disabled = true;
+  vbtn.textContent = '확인 중...';
+
+  let d = null;
+  try {
+    d = await fetchJsonWithTimeout(ANIMAL_PROXY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'verifyEmailOtp', email: email, code: code })
+    }, 25000);
+  } catch (e) { d = null; }
+  otpVerifying = false;
+  vbtn.disabled = false;
+  vbtn.textContent = '인증 확인';
+
+  if (!d || typeof d !== 'object') {
+    showMsg('인증 확인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
+    return;
+  }
+  if (d.ok && d.status === 'verified') {
+    emailVerified = true;
+    emailVerifiedValue = email;
+    otpSentTo = email;
+    stopOtpTimer();
+    if (otpCooldownId) { clearInterval(otpCooldownId); otpCooldownId = null; }
+    otpCooldownLeft = 0;
+    const btn = document.getElementById('sendEmailOtpBtn');
+    if (btn && !otpSending) { btn.disabled = true; btn.textContent = '인증 완료 ✓'; }
+    document.getElementById('otpBox').classList.remove('open');
+    document.getElementById('otpInput').value = '';
+    updateEmailBadge();
+    showMsg('이메일 인증이 완료되었습니다.', 'ok');
+    return;
+  }
+  if (d.status === 'mismatch') {
+    const left = Number(d.remainingAttempts);
+    if (left === 0) {
+      stopOtpTimer();
+      otpSentTo = '';
+      document.getElementById('otpBox').classList.remove('open');
+      document.getElementById('otpInput').value = '';
+      showMsg(d.message || '인증번호를 5회 잘못 입력했어요. 인증번호를 다시 발송해 주세요.', 'err');
+    } else {
+      showMsg(d.message || '인증번호가 일치하지 않아요.', 'err');
+    }
+    return;
+  }
+  if (d.status === 'expired') {
+    stopOtpTimer();
+    otpSentTo = '';
+    document.getElementById('otpBox').classList.remove('open');
+    showMsg(d.message || '인증번호가 만료됐어요. 다시 발송해 주세요.', 'err');
+    return;
+  }
+  showMsg(d.message || '인증 확인에 실패했어요. 잠시 후 다시 시도해 주세요.', 'err');
 });
 
 // Choice chips
@@ -2595,9 +2752,10 @@ document.querySelectorAll('[data-next]').forEach(btn => {
       const ownerPhone = phoneEl.value.trim();
       if (!ownerName) return showMsg('보호자 성함을 입력해 주세요.', 'err');
       if (ownerPhone.replace(/\D/g, '').length < 10) return showMsg('휴대폰 번호를 입력해 주세요.', 'err');
-      if (!phoneVerified) return showMsg('휴대폰 [인증 요청] → 6자리 확인을 먼저 완료해 주세요.', 'err');
       const ownerEmail = emailValue();
-      if (ownerEmail && !isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
+      if (!ownerEmail) { showMsg('이메일 주소를 입력해 주세요. 달리기 영상·기록도 이 이메일로 보내드려요.', 'err'); emailEl.focus(); return; }
+      if (!isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
+      if (!emailVerified || emailVerifiedValue !== ownerEmail.toLowerCase()) return showMsg('이메일 [인증번호 발송] → 6자리 인증 확인을 먼저 완료해 주세요.', 'err');
     } else if (target === 3) {
       const dogName = document.getElementById('dogName').value.trim();
       const dogBreed = document.getElementById('dogBreed').value.trim();
@@ -2630,8 +2788,9 @@ document.getElementById('submitBtn').addEventListener('click', () => {
 
   if (!ownerName) return showMsg('보호자 성함을 입력해 주세요.', 'err');
   if (ownerPhone.replace(/\D/g, '').length < 10) return showMsg('휴대폰 번호를 입력해 주세요.', 'err');
-  if (!phoneVerified) return showMsg('휴대폰 [인증 요청] → 6자리 확인을 먼저 완료해 주세요.', 'err');
-  if (ownerEmail && !isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
+  if (!ownerEmail) { setEmailError(false); return showMsg('이메일 주소를 입력해 주세요. 달리기 영상·기록도 이 이메일로 보내드려요.', 'err'); }
+  if (!isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
+  if (!emailVerified || emailVerifiedValue !== ownerEmail.toLowerCase()) return showMsg('이메일 [인증번호 발송] → 6자리 인증 확인을 먼저 완료해 주세요.', 'err');
   if (!dogName || !dogBreed) return showMsg('반려견 이름과 견종을 입력해 주세요.', 'err');
 
   if (!document.getElementById('chkPrivacy').checked) return showMsg('필수 개인정보 이용동의가 필요합니다.', 'err');
@@ -2657,7 +2816,7 @@ document.getElementById('submitBtn').addEventListener('click', () => {
     ownerName,
     ownerPhone,
     ownerEmail,
-    phoneVerified: true,
+    emailVerified: true,
     dogName,
     dogBreed,
     size: selectedSize,
@@ -2766,7 +2925,7 @@ function renderPasses() {
       <div class="ticket-body">
         <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
           <span class="status-pill ${e.checkedIn ? 'status-ok' : 'status-gold'}">${e.checkedIn ? '입장 완료 (' + escapeHtml(e.checkedInAt) + ')' : '현장 입장 대기'}</span>
-          <span class="status-pill status-ok">연락처 인증됨</span>
+          <span class="status-pill status-ok">🟢 이메일 인증됨</span>
           <span class="status-pill ${e.regFormatOk || e.hasProof ? 'status-ok' : 'status-warn'}">${e.regFormatOk ? '등록번호 형식OK' : (e.hasProof ? '증빙 첨부됨' : '현장 칩 확인')}</span>
           ${regCheckPillHtml(e)}
           ${vaccinePillHtml(e)}
@@ -2799,6 +2958,7 @@ function renderPasses() {
 }
 
 updateCount();
+updateEmailBadge();
 </script>
 </body>
 </html>
