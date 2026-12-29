@@ -2092,7 +2092,7 @@ function purgeLegacyDemo() {
     const rrRaw = localStorage.getItem(ROSTER_REF_KEY);
     if (rrRaw) {
       const rr = JSON.parse(rrRaw);
-      if (!Array.isArray(rr) || rr.some(r => /샘플|보호자A|보호자B/.test(String(r.ownerName || '')))) localStorage.removeItem(ROSTER_REF_KEY);
+      if (!Array.isArray(rr) || rr.some(r => /\[샘플\]/.test(String(r.ownerName || '')))) localStorage.removeItem(ROSTER_REF_KEY);
     }
   } catch (e) { /* ignore */ }
   try { localStorage.removeItem(PREFIX + 'seeded'); } catch (e) { /* ignore */ }
@@ -5115,7 +5115,7 @@ function emailBlockHTML(t, prefix) {
       '<input class="input email-input" id="' + p + 'EmailInput" type="email" inputmode="email" autocomplete="off" value="' + esc(email) + '" placeholder="보호자 이메일 (예: name@naver.com)">' +
       '<button class="btn primary email-save" type="button" id="' + p + 'EmailSaveBtn">저장</button>' +
     '</div>' +
-    (isSample ? '<div class="det-sample-tag">[샘플] 데모용 예시 주소입니다 — 실제 보호자 주소로 수정하세요.</div>' : '') +
+    (isSample ? '<div class="det-sample-tag">예시 주소(@example.com)입니다 — 실제 보호자 주소로 수정하세요.</div>' : '') +
     '<div class="email-actions">' +
       (draftDisabled
         ? '<button class="btn mail-draft" type="button" disabled id="' + p + 'MailDraft">✉️ 영상 메일 초안 열기</button>'
