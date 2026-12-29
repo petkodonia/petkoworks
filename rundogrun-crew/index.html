@@ -64,7 +64,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
 body {
   margin: 0;
   background: var(--bg);
@@ -75,7 +75,7 @@ body {
   font-variant-numeric: tabular-nums;
   word-break: keep-all;
   overflow-wrap: break-word;
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
 }
 button, input, select, textarea { font-family: inherit; }
 h1, h2, h3 { margin: 0; line-height: 1.3; }
@@ -84,11 +84,50 @@ p { margin: 0; }
 
 .shell { max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; }
 
-/* ── 상단 브랜드 바 ── */
+/* ── 상단 브랜드 바 (스크롤하면 접히고 아래 4탭 네비만 상단 고정) ── */
 .top {
-  position: sticky; top: 0; z-index: 30;
   background: var(--bg);
   padding: 8px 12px 4px;
+}
+/* ── 상단 고정 4탭 네비게이션 (타임테이블 · 크루정보 · 참가자정보 · 달리기기록) ── */
+.topnav {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--bg);
+  padding: 6px 12px 8px;
+  padding-top: max(6px, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 4px 12px rgb(20 40 25 / .07);
+}
+.topnav-inner {
+  max-width: 536px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 3px;
+}
+.tnav {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-height: 46px; min-width: 0; padding: 4px 2px; border-radius: 11px;
+  color: var(--muted);
+  font-family: inherit; font-size: 11.5px; font-weight: 900; line-height: 1.15; letter-spacing: -0.02em;
+  position: relative; white-space: nowrap; touch-action: manipulation;
+  transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+}
+.tnav:active { transform: scale(.96); }
+.tnav .em { font-size: 17px; line-height: 1.05; }
+.tnav .lbl { display: block; max-width: 100%; white-space: nowrap; }
+.tnav.active { background: var(--forest); color: #fff; box-shadow: 0 2px 8px rgb(36 81 50 / .30); }
+.tnav.active::after {
+  content: ''; position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%);
+  width: 16px; height: 2px; border-radius: 2px; background: var(--petko);
+}
+.tnav:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; }
+@media (max-width: 350px) {
+  .topnav { padding-left: 8px; padding-right: 8px; }
+  .tnav { font-size: 10.5px; min-height: 44px; }
+  .tnav .em { font-size: 15px; }
 }
 .brandbar {
   display: flex; align-items: center; justify-content: center; gap: 10px;
@@ -458,7 +497,7 @@ input[type=range].range::-moz-range-thumb { width: 24px; height: 24px; border-ra
 
 /* ── 토스트 · 확인 시트 · 모달 ── */
 .toast {
-  position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px);
+  position: fixed; left: 50%; bottom: calc(130px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px);
   background: var(--ink); color: var(--bg); font-size: 13.5px; font-weight: 800; padding: 10px 16px; border-radius: 999px;
   opacity: 0; pointer-events: none; transition: opacity .18s ease-out, transform .18s ease-out; z-index: 120; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
 }
@@ -481,21 +520,7 @@ input[type=range].range::-moz-range-thumb { width: 24px; height: 24px; border-ra
 }
 .radio-opt input:checked + label { background: var(--forest); color: #fff; }
 
-.tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
-  background: var(--card); border-top: 1px solid var(--line);
-  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
-}
-.tabbar-inner { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
-.tab {
-  appearance: none; border: 0; background: transparent; cursor: pointer; color: var(--muted);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  min-height: 58px; padding: 4px 1px; border-radius: 12px; font-size: 10.5px; font-weight: 800; line-height: 1.15;
-  transition: transform .12s ease-out, background-color .15s ease-out;
-}
-.tab:active { transform: scale(.96); }
-.tab .em { font-size: 20px; line-height: 1.1; }
-.tab.active { background: var(--forest-soft); color: var(--forest); }
+.tabbar { display: none; }
 
 .footer-note { text-align: center; font-size: 11.5px; color: var(--faint); padding: 8px 0 4px; line-height: 1.5; }
 
@@ -505,7 +530,7 @@ input[type=range].range::-moz-range-thumb { width: 24px; height: 24px; border-ra
 .status-badge.incomplete { background: #C41226; }
 
 a.btn { text-decoration: none; }
-.panels { padding-bottom: 108px; }
+.panels { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
 
 /* 라이브 배너 · 타임테이블 담당 역할 배지 */
 .live-roles { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
@@ -537,7 +562,7 @@ a.btn { text-decoration: none; }
 .rr-member-tag { flex: 0 0 38px; font-size: 11.5px; font-weight: 800; color: var(--muted); white-space: nowrap; }
 
 /* 플로팅 버튼 (담당자 연결 · QR 확인) */
-.fab-stack { position: fixed; right: max(12px, calc(50% - 280px + 12px)); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 45; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.fab-stack { position: fixed; right: max(12px, calc(50% - 280px + 12px)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 45; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .fab { border: 0; cursor: pointer; font-family: inherit; font-weight: 900; font-size: 13.5px; min-height: 48px; padding: 0 14px; border-radius: 999px; box-shadow: var(--shadow-float); display: inline-flex; align-items: center; gap: 5px; transition: transform .12s ease-out; }
 .fab:active { transform: scale(.95); }
 .fab.call { background: var(--card); color: var(--forest); }
@@ -666,7 +691,7 @@ a.btn { text-decoration: none; }
 }
 
 /* ═══ v2: 크루 로그인 · 파트너 바 · 달리기 랩/모니터/순위 · 영상 · 이메일 · 명단 매칭 ═══ */
-body.auth-locked .shell, body.auth-locked .fab-stack, body.auth-locked .tabbar, body.auth-locked .toast { display: none !important; }
+body.auth-locked .shell, body.auth-locked .fab-stack, body.auth-locked .topnav, body.auth-locked .toast { display: none !important; }
 /* 로그인 후에는 게이트를 흔적 없이(히트테스트·페인트 모두) 제거 — iOS Safari 잔상 방지 */
 #authGate[hidden], body:not(.auth-locked) #authGate { display: none !important; visibility: hidden !important; pointer-events: none !important; z-index: -1; }
 
@@ -1045,10 +1070,41 @@ body.auth-locked .shell, body.auth-locked .fab-stack, body.auth-locked .tabbar, 
 /* 1) 입력창 포커스 시 자동 확대 금지 — 모든 입력창을 16px 이상으로 (iOS는 16px 미만이면 화면을 확대해 좌표가 어긋남) */
 input:not([type=range]):not([type=file]):not([type=checkbox]):not([type=radio]):not(.auth-input), select, textarea { font-size: 16px; }
 /* 2) 탭할 때 더블탭 확대 지연 없이 즉시 반응 */
-button, a, label, input, select, textarea, .btn, .tab, .fab, .subtab, .role-chip { touch-action: manipulation; }
+button, a, label, input, select, textarea, .btn, .tab, .tnav, .fab, .subtab, .role-chip, .sw-rm-b, .sw-cam-offbtn { touch-action: manipulation; }
 /* 3) iOS에서 숨김 레이어가 히트테스트에 남지 않도록 */
 .overlay[hidden], .modal-back[hidden], .sheet-back[hidden], .toast { pointer-events: none !important; }
 .toast.show { pointer-events: none !important; }
+
+/* ═══ 📹 동시 촬영 + 측정 모드 (스톱워치 카드) ═══ */
+.sw-recmode-row { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.sw-rec-lbl { flex: 0 0 auto; font-size: 12px; font-weight: 900; color: #C7E3CF; letter-spacing: .01em; }
+.sw-recmode { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: rgb(255 255 255 / .12); border-radius: 13px; padding: 3px; }
+.sw-rm-b { appearance: none; border: 0; background: transparent; color: #DCE9DF; font-family: inherit; font-size: 12.5px; font-weight: 900; min-height: 44px; border-radius: 10px; cursor: pointer; padding: 4px 2px; line-height: 1.15; white-space: nowrap; touch-action: manipulation; }
+.sw-rm-b.active { background: #FFFFFF; color: #10291B; }
+.sw-rm-b[data-rec="video"].active { background: #EC1F36; color: #FFFFFF; box-shadow: 0 2px 0 #8E0E1E; }
+.sw-rm-b:disabled { opacity: .55; cursor: default; }
+
+.sw-cam { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #0B0F0C; border-radius: 14px; overflow: hidden; margin-bottom: 8px; border: 2px solid #6FE3A1; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+.sw-cam-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; display: block; }
+.sw-cam-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 800; padding: 0 12px; text-align: center; }
+.sw-cam-ov { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgb(0 0 0 / .45) 0%, rgb(0 0 0 / 0) 32%, rgb(0 0 0 / 0) 55%, rgb(0 0 0 / .55) 100%); }
+.sw-rec-badge { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: center; gap: 5px; background: rgb(0 0 0 / .68); color: #fff; font-size: 11.5px; font-weight: 900; letter-spacing: .04em; border-radius: 999px; padding: 3px 9px 3px 7px; line-height: 1.2; border: 1px solid rgb(255 255 255 / .28); }
+.sw-rec-badge i { width: 8px; height: 8px; border-radius: 50%; background: #9AA59C; display: inline-block; }
+.sw-rec-badge.live { background: #EC1F36; border-color: #FF8A97; }
+.sw-rec-badge.live i { background: #fff; animation: recblink .9s steps(1) infinite; }
+@keyframes recblink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: .15; } }
+.sw-cam-time { position: absolute; right: 10px; bottom: 8px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; font-size: clamp(22px, 8vw, 30px); font-weight: 800; color: #fff; text-shadow: 0 2px 8px rgb(0 0 0 / .9), 0 0 2px rgb(0 0 0 / .95); line-height: 1; letter-spacing: -0.02em; }
+.sw-cam-hint { position: absolute; right: 8px; top: 9px; max-width: calc(100% - 120px); text-align: right; font-size: 10px; font-weight: 800; color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .95), 0 0 2px rgb(0 0 0 / .9); line-height: 1.2; pointer-events: none; }
+.sw-cam-offbtn { position: absolute; left: 8px; bottom: 7px; appearance: none; border: 0; cursor: pointer; min-height: 44px; padding: 0 12px; border-radius: 999px; background: rgb(0 0 0 / .72); color: #fff; font-family: inherit; font-size: 11.5px; font-weight: 900; white-space: nowrap; border: 1px solid rgb(255 255 255 / .3); touch-action: manipulation; }
+.sw-cam-offbtn:active { transform: scale(.96); }
+.sw-rec-note { background: #FFE3E7; color: #8E0E1E; border-radius: 11px; padding: 8px 10px; font-size: 12.5px; font-weight: 800; line-height: 1.45; margin-bottom: 8px; text-align: left; }
+.sw-rec-note.ok { background: #DDF3E4; color: #0E4A26; }
+
+/* 완료 배너 — 🎥 처음~결승 영상 자동 첨부 + 바로 재생 */
+.sw-banner .bn-video { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgb(14 74 38 / .28); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 900; }
+.sw-banner .bn-video.fail { border-top-color: rgb(142 14 30 / .3); font-size: 12.5px; }
+.sw-banner .bn-play { min-height: 44px; padding: 0 14px; border-radius: 12px; background: #EC1F36; color: #fff; font-size: 13.5px; font-weight: 900; border: 0; flex: 0 0 auto; }
+.sw-banner .bn-play:active { transform: scale(.96); }
 
 </style>
 </head>
@@ -1105,6 +1161,16 @@ button, a, label, input, select, textarea, .btn, .tab, .fab, .subtab, .role-chip
       <button class="cu-logout" id="crewLogoutBtn" type="button">로그아웃</button>
     </div>
   </header>
+
+  <!-- ═══ 상단 고정 4탭 네비게이션 (타임테이블 · 크루정보 · 참가자정보 · 달리기기록) ═══ -->
+  <nav class="topnav" id="topNav" role="tablist" aria-label="현장 크루 메뉴">
+    <div class="topnav-inner">
+      <button class="tnav active" type="button" data-tab="home" role="tab" aria-selected="true"><span class="em" aria-hidden="true">🗓️</span><span class="lbl">타임테이블</span></button>
+      <button class="tnav" type="button" data-tab="rr" role="tab" aria-selected="false"><span class="em" aria-hidden="true">🦺</span><span class="lbl">크루정보</span></button>
+      <button class="tnav" type="button" data-tab="list" role="tab" aria-selected="false"><span class="em" aria-hidden="true">📋</span><span class="lbl">참가자정보</span></button>
+      <button class="tnav" type="button" data-tab="run" role="tab" aria-selected="false"><span class="em" aria-hidden="true">🏃</span><span class="lbl">달리기기록</span></button>
+    </div>
+  </nav>
 
   <main class="panels">
     <!-- ═══ 1. 홈·일정 ═══ -->
@@ -1187,13 +1253,8 @@ button, a, label, input, select, textarea, .btn, .tab, .fab, .subtab, .role-chip
       </div>
     </section>
 
-    <!-- ═══ 3. 참가자정보 (명단·검색 / 달리기 기록) ═══ -->
+    <!-- ═══ 3. 참가자정보 (명단·검색 전용) ═══ -->
     <section class="panel" id="panel-list" data-panel="list">
-      <div class="subtabs" id="listSubtabs" role="tablist" aria-label="참가자정보 하위 메뉴">
-        <button class="subtab active" type="button" data-sub="roster" onclick="setListSub('roster')">📋 명단·검색</button>
-        <button class="subtab" type="button" data-sub="run" onclick="setListSub('run')">🏃 달리기 기록 (TOP 5)</button>
-      </div>
-
       <div class="card pay-strip" id="listPayStrip"></div>
 
       <div class="subview" id="subview-roster">
@@ -1208,7 +1269,11 @@ button, a, label, input, select, textarea, .btn, .tab, .fab, .subtab, .role-chip
         </div>
       </div>
 
-      <div class="subview run-subview" id="subview-run" hidden>
+    </section>
+
+    <!-- ═══ 4. 달리기기록 (스톱워치 · 동시 촬영 · 실시간 모니터 · 자동 순위 보드) ═══ -->
+    <section class="panel" id="panel-run" data-panel="run">
+      <div class="run-subview" id="subview-run">
         <!-- 스톱워치 · 주자 선택 → 시작 → (랩) → 정지 자동 저장 -->
         <div class="run-board" id="runBoard">
           <div class="run-award">🏆 13:00 달리기 대회 시상 · 주자 선택 후 기록 자동 저장</div>
@@ -1217,6 +1282,26 @@ button, a, label, input, select, textarea, .btn, .tab, .fab, .subtab, .role-chip
             <span class="sw-hint" id="swStatusHint">주자 미선택</span>
           </div>
           <div class="stopwatch" id="swMain">00:00.00</div>
+
+          <!-- 기록 모드: 타이머만 / 📹 동시 촬영 + 측정 -->
+          <div class="sw-recmode-row">
+            <span class="sw-rec-lbl">기록 모드</span>
+            <div class="sw-recmode" id="swRecMode" role="tablist" aria-label="기록 모드">
+              <button class="sw-rm-b active" type="button" data-rec="timer">⏱ 타이머만</button>
+              <button class="sw-rm-b" type="button" data-rec="video">📹 동시 촬영</button>
+            </div>
+          </div>
+          <div class="sw-cam" id="swCam" hidden>
+            <video id="swCamVideo" class="sw-cam-video" autoplay playsinline muted></video>
+            <div class="sw-cam-wait" id="swCamWait">📷 후면 카메라 여는 중…</div>
+            <div class="sw-cam-ov" aria-hidden="true">
+              <span class="sw-rec-badge" id="swRecBadge"><i></i><span id="swRecLabel">REC</span></span>
+              <span class="sw-cam-time" id="swCamTime">00:00.00</span>
+            </div>
+            <span class="sw-cam-hint" id="swCamHint">후면 카메라 · 소리 함께 녹화</span>
+            <button class="sw-cam-offbtn" id="swCamOffBtn" type="button">카메라 끄기</button>
+          </div>
+          <div class="sw-rec-note" id="swRecNote" hidden></div>
 
           <label class="sw-lbl" for="runTeamSelect"><span class="sw-step">1</span> 주자 선택 <small>번호표 · 반려견 · 보호자</small></label>
           <div class="select-wrap sw-sel-wrap" id="swSelWrap">
@@ -1411,14 +1496,6 @@ button, a, label, input, select, textarea, .btn, .tab, .fab, .subtab, .role-chip
 <!-- 토스트 -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<!-- 하단 탭 3개 -->
-<nav class="tabbar" role="tablist" aria-label="현장 크루 메뉴">
-  <div class="tabbar-inner">
-    <button class="tab active" type="button" data-tab="home" role="tab"><span class="em">🗓️</span>타임테이블</button>
-    <button class="tab" type="button" data-tab="rr" role="tab"><span class="em">🦺</span>크루정보</button>
-    <button class="tab" type="button" data-tab="list" role="tab"><span class="em">📋</span>참가자정보</button>
-  </div>
-</nav>
 
 <script>
 /* jsQR 1.4.0 (QR 이미지 디코드 폴백) — MIT License */
@@ -2111,34 +2188,47 @@ function closeConfirm() {
   confirmCb = null;
 }
 
-/* ── 12. 탭 (하단 3개: 타임테이블 / 크루정보 / 참가자정보 · QR 스캔은 플로팅 버튼) ── */
+/* ── 12. 탭 (상단 고정 4탭: 타임테이블 / 크루정보 / 참가자정보 / 달리기기록 · QR 스캔은 플로팅 버튼) ── */
 let activeTab = 'home';
 let lastMainTab = 'home';
 let listSub = 'roster';
 function applyListSub() {
-  document.querySelectorAll('#listSubtabs .subtab').forEach(b => b.classList.toggle('active', b.dataset.sub === listSub));
+  // 하위 탭 없음 — 참가자정보 = 명단·검색 전용, 달리기기록 = 독립 최상위 탭(panel-run)
+  listSub = 'roster';
   const r = document.getElementById('subview-roster'), u = document.getElementById('subview-run');
-  if (r) r.hidden = listSub !== 'roster';
-  if (u) u.hidden = listSub !== 'run';
+  if (r) r.hidden = false;
+  if (u) u.hidden = false;
   const ps = document.getElementById('listPayStrip');
-  if (ps) ps.hidden = listSub === 'run';
+  if (ps) ps.hidden = false;
 }
 function setListSub(sub) {
   listSub = sub === 'run' ? 'run' : 'roster';
   applyListSub();
-  if (listSub === 'roster') renderList(); else renderRun();
+  if (listSub === 'run') renderRun(); else renderList();
 }
 function setTab(name) {
-  if (name === 'run') { setListSub('run'); name = 'list'; }
+  if (name === 'list' || (name === 'run' && !document.getElementById('panel-run'))) name = 'list';
   activeTab = name;
-  if (name === 'home' || name === 'rr' || name === 'list') lastMainTab = name;
+  if (name === 'home' || name === 'rr' || name === 'list' || name === 'run') lastMainTab = name;
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.dataset.panel === name));
-  document.querySelectorAll('.tabbar .tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  const navOn = name === 'scan' ? lastMainTab : name;
+  document.querySelectorAll('#topNav .tnav').forEach(b => {
+    const on = b.dataset.tab === navOn;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
   if (name !== 'scan' && camStream) stopCamera(false);
+  if (name !== 'run' && swState !== 'running') {
+    if (typeof stopSwCamera === 'function') stopSwCamera(true);
+  }
   window.scrollTo(0, 0);
   if (name === 'home') renderHome();
   if (name === 'scan') { renderScanResults(); renderRecent(); }
-  if (name === 'list') { applyListSub(); renderList(); renderRun(); renderNow(); }
+  if (name === 'list') { applyListSub(); renderList(); renderNow(); }
+  if (name === 'run') {
+    applyListSub(); renderRun(); renderNow();
+    if (typeof swRecMode !== 'undefined' && swRecMode === 'video' && !swCamStream && swState !== 'running') Promise.resolve(swOpenCamera()).catch(() => {});
+  }
   if (name === 'rr') { renderNow(); renderRR(); renderEmergency(); renderContacts(); renderCrewAccounts(); renderRRSync(); }
 }
 
@@ -3503,6 +3593,17 @@ let swNextN = 1;
 let swBanner = null;            // { kind, html }
 let swLastSave = null;          // { teamId, prev } — 실행 취소용
 let swFlashLapId = null;
+/* 📹 동시 촬영 + 측정 모드 */
+let swRecMode = 'timer';        // 'timer' | 'video'
+let swCamStream = null;
+let swCamAudio = false;
+let swCamOpening = false;
+let swRecorder = null;
+let swRecChunks = [];
+let swRecActive = false;        // MediaRecorder 녹화 중
+let swRecPending = null;        // { teamId, sec, ticketNo, dogName } — 정지 후 자동 첨부 대기
+let swRecMime = '';
+const SW_REC_MIMES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
 
 function fmtLap(sec) {
   if (sec == null || isNaN(sec)) return '--:--.--';
@@ -3542,6 +3643,7 @@ function swPaint() {
   if (!el) return;
   const ms = swState === 'running' ? (performance.now() - swStartTs) : swElapsed;
   el.textContent = fmtLapMs(ms);
+  swRecPaint();
 }
 function swTick() {
   if (swState !== 'running') return;
@@ -3579,7 +3681,7 @@ function lapTeamOptions() {
 function updateSwUI() {
   const badge = document.getElementById('swState');
   if (!badge) return;
-  if (swState === 'running') badge.innerHTML = '<i class="sw-dot"></i>측정 중';
+  if (swState === 'running') badge.innerHTML = '<i class="sw-dot"></i>' + (swRecActive ? '🎥 녹화 중' : '측정 중');
   else if (swState === 'stopped') badge.innerHTML = '<i class="sw-dot"></i>정지';
   else badge.innerHTML = '<i class="sw-dot"></i>대기';
   badge.className = 'sw-state ' + (swState === 'running' ? 'running' : swState === 'stopped' ? 'stopped' : 'waiting');
@@ -3606,6 +3708,11 @@ function updateSwUI() {
     b.classList.toggle('active', b.dataset.mode === swRunMode);
     b.disabled = swState === 'running';
   });
+  document.querySelectorAll('#swRecMode .sw-rm-b').forEach(b => {
+    b.classList.toggle('active', b.dataset.rec === swRecMode);
+    b.disabled = swState === 'running' || swRunMode === 'laps';
+  });
+  swRecPaint();
 
   const info = document.getElementById('swRunnerInfo');
   if (info) {
@@ -3630,10 +3737,15 @@ function updateSwUI() {
 }
 
 /* ── 스톱워치 동작 ── */
-function swStartRun() {
+async function swStartRun() {
   if (swState === 'running') return;
   const sel = swRunnerSelect();
   if (swRunMode === 'single' && (!sel || !sel.value)) { toast('주자를 먼저 선택해 주세요'); return; }
+  // 📹 동시 촬영 모드인데 미리보기 스트림이 없으면 먼저 카메라를 연다 (권한 거부 시 자동으로 타이머만)
+  if (swRecMode === 'video' && swRunMode === 'single' && !swCamStream) {
+    await swOpenCamera();
+    if (swState === 'running') return;
+  }
   if (swRunMode === 'single') {
     // 1명 측정: 이전 1명 측정 런의 랩은 이미 주자 기록에 포함됐으므로 정리 (다중 출발 랩은 유지)
     swLaps = swLaps.filter(l => l.mode !== 'single');
@@ -3642,6 +3754,23 @@ function swStartRun() {
   swElapsed = 0;
   swState = 'running';
   swStartTs = performance.now();
+  // ▶ MediaRecorder.start() 와 performance.now() 타이머를 같은 순간에 출발
+  if (swRecMode === 'video' && swRunMode === 'single' && swCamStream && window.MediaRecorder) {
+    try {
+      swRecMime = pickSwRecMime();
+      swRecChunks = [];
+      swRecorder = swRecMime ? new MediaRecorder(swCamStream, { mimeType: swRecMime }) : new MediaRecorder(swCamStream);
+      swRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) swRecChunks.push(ev.data); };
+      swRecorder.onstop = onSwRecorderStop;
+      swRecorder.onerror = () => { try { swRecActive = false; } catch (e) { /* ignore */ } updateSwUI(); };
+      swRecorder.start();
+      swRecActive = true;
+      swRecMime = swRecorder.mimeType || swRecMime || 'video/webm';
+    } catch (e) {
+      swRecActive = false; swRecorder = null;
+      swFallbackTimer('녹화를 시작하지 못했어요');
+    }
+  }
   swBanner = null; swLastSave = null; swFlashLapId = null;
   saveLapState();
   cancelAnimationFrame(swRaf);
@@ -3716,9 +3845,11 @@ function swStopRun() {
   swPaint();
   const sec = Math.round(swElapsed / 10) / 100;
   const runLaps = swLaps.filter(l => l.runId === swRunId);
+  let recTeam = null;
   if (swRunMode === 'single') {
     const t = swRunnerTeam();
     if (t) {
+      recTeam = t;
       const res = applyRunAutoSave(t.id, sec, runLaps, 'single');
       if (res) {
         swBanner = buildSavedBanner(res);
@@ -3741,18 +3872,32 @@ function swStopRun() {
       swBanner = { kind: 'info', html: '⏸ 정지 — 다중 출발 랩 모드에서는 🏁 랩을 눌러 도착 기록을 남긴 뒤, 랩 행에서 참가자를 골라 저장하세요.' };
     }
   }
+  // ⏹ MediaRecorder.stop() 도 타이머 정지와 같은 순간에 실행 → 녹화 종료 후 자동 첨부
+  if (swRecActive && swRecorder && swRecorder.state !== 'inactive') {
+    swRecPending = { teamId: recTeam ? recTeam.id : null, sec: sec, ticketNo: recTeam ? recTeam.ticketNo : '', dogName: recTeam ? recTeam.dogName : '' };
+    try { swRecorder.stop(); }
+    catch (e) { swRecActive = false; swRecPending = null; try { swRecorder = null; } catch (e2) { /* ignore */ } }
+  }
   updateSwUI();
   renderRun(); renderNow();
   if (swRunMode === 'laps' && runLaps.some(l => !l.saved)) {
     setTimeout(() => {
       const lc = document.getElementById('lapCard');
-      const sv = document.getElementById('subview-run');
-      if (lc && sv && !sv.hidden) { try { lc.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* ignore */ } }
+      if (lc && activeTab === 'run') { try { lc.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* ignore */ } }
     }, 140);
   }
 }
+function swCancelRecording() {
+  if (!swRecActive || !swRecorder) return;
+  try {
+    swRecPending = null;
+    swRecorder.onstop = () => { swRecActive = false; swRecorder = null; swRecChunks = []; stopSwCamera(true); updateSwUI(); };
+    if (swRecorder.state !== 'inactive') swRecorder.stop(); else { swRecActive = false; swRecorder = null; swRecChunks = []; }
+  } catch (e) { swRecActive = false; swRecorder = null; swRecChunks = []; }
+}
 function swDoReset() {
   cancelAnimationFrame(swRaf);
+  if (swRecActive) swCancelRecording();
   swState = 'idle'; swElapsed = 0; swRunId = null;
   swBanner = null; swLastSave = null; swFlashLapId = null;
   swPaint(); updateSwUI();
@@ -4034,6 +4179,166 @@ function saveManual() {
   const sec = parseTimeInput(document.getElementById('manualTime').value);
   if (sec == null) { toast('시간 형식이 올바르지 않아요 (예: 8.42 / 00:08.42 / 1:02.35)'); return; }
   if (saveRunRecord(teamId, sec, true)) document.getElementById('manualTime').value = '';
+}
+
+/* ── 15-C. 📹 동시 촬영 + 측정 모드 (스톱워치와 MediaRecorder 동시 출발·정지 → IndexedDB 자동 첨부) ── */
+function pickSwRecMime() {
+  if (!window.MediaRecorder) return '';
+  if (typeof MediaRecorder.isTypeSupported !== 'function') return '';
+  for (let i = 0; i < SW_REC_MIMES.length; i++) {
+    try { if (MediaRecorder.isTypeSupported(SW_REC_MIMES[i])) return SW_REC_MIMES[i]; } catch (e) { /* ignore */ }
+  }
+  return '';
+}
+function swCamSupported() {
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+}
+function setSwRecNote(msg, kind) {
+  const el = document.getElementById('swRecNote');
+  if (!el) return;
+  if (!msg) { el.hidden = true; el.textContent = ''; el.className = 'sw-rec-note'; return; }
+  el.hidden = false;
+  el.className = 'sw-rec-note' + (kind ? ' ' + kind : '');
+  el.textContent = msg;
+}
+function swRecPaint() {
+  const t = document.getElementById('swCamTime');
+  if (t) {
+    const ms = swState === 'running' ? (performance.now() - swStartTs) : swElapsed;
+    t.textContent = fmtLapMs(ms);
+  }
+  const live = !!(swRecActive && swState === 'running');
+  const b = document.getElementById('swRecBadge');
+  if (b) b.classList.toggle('live', live);
+  const lbl = document.getElementById('swRecLabel');
+  if (lbl) lbl.textContent = live ? 'REC' : '대기';
+}
+function stopSwCamera(silent) {
+  if (swRecActive) return; // 녹화 중에는 스트림을 끊지 않음
+  if (swCamStream) {
+    try { swCamStream.getTracks().forEach(tk => { try { tk.stop(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
+  }
+  swCamStream = null; swCamAudio = false; swCamOpening = false;
+  const v = document.getElementById('swCamVideo');
+  if (v) { try { v.pause(); } catch (e) { /* ignore */ } try { v.srcObject = null; } catch (e) { /* ignore */ } }
+  const cam = document.getElementById('swCam');
+  if (cam) cam.hidden = true;
+}
+async function swOpenCamera() {
+  if (swCamStream) return true;
+  if (swCamOpening) return false;
+  if (!swCamSupported()) { swFallbackTimer('이 환경은 카메라 녹화를 지원하지 않아요'); return false; }
+  swCamOpening = true;
+  const cam = document.getElementById('swCam');
+  const wait = document.getElementById('swCamWait');
+  if (cam) cam.hidden = false;
+  if (wait) wait.hidden = false;
+  swRecPaint();
+  let stream = null, audio = true, err = null;
+  const vc = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: true });
+  } catch (e1) {
+    err = e1;
+    // 마이크 거부·없음 → 영상만으로 폴백 시도
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); audio = false; err = null; }
+    catch (e2) { err = e2; }
+  }
+  swCamOpening = false;
+  if (!stream) {
+    if (cam) cam.hidden = true;
+    swCamStream = null; swCamAudio = false;
+    const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || err.name === 'PermissionDeniedError');
+    swFallbackTimer(denied ? '카메라 권한이 필요해요' : '카메라를 열 수 없어요');
+    return false;
+  }
+  swCamStream = stream; swCamAudio = audio;
+  const v = document.getElementById('swCamVideo');
+  if (v) {
+    try {
+      v.muted = true; v.playsInline = true;
+      v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.setAttribute('autoplay', '');
+      v.srcObject = stream;
+      await v.play();
+    } catch (e) { /* ignore — 자동재생 실패해도 녹화는 진행 */ }
+  }
+  if (wait) wait.hidden = true;
+  const hint = document.getElementById('swCamHint');
+  if (hint) hint.textContent = audio ? '후면 카메라 · 소리 함께 녹화' : '마이크 없음 · 영상만 녹화';
+  swRecPaint();
+  return true;
+}
+function swFallbackTimer(msg) {
+  swRecMode = 'timer';
+  stopSwCamera(true);
+  setSwRecNote('📷 ' + msg + ' · 타이머만 모드로 전환했어요. 기존 🎥 촬영/첨부 버튼은 계속 사용 가능해요', 'warn');
+  updateSwUI();
+  toast('📷 ' + msg + ' · 타이머만 모드');
+}
+async function swChooseRecMode(mode) {
+  if (swState === 'running') { toast('측정 중에는 기록 모드를 바꿀 수 없어요'); return; }
+  if (mode === 'video') {
+    if (swRunMode !== 'single') { toast('다중 출발 랩에서는 타이머만 사용해요'); return; }
+    swRecMode = 'video';
+    setSwRecNote('', '');
+    updateSwUI();
+    await swOpenCamera();
+  } else {
+    swRecMode = 'timer';
+    stopSwCamera(true);
+    setSwRecNote('', '');
+    updateSwUI();
+  }
+}
+async function onSwRecorderStop() {
+  const rec = swRecorder;
+  const pend = swRecPending;
+  swRecActive = false;
+  swRecorder = null;
+  swRecPending = null;
+  const mime = (rec && rec.mimeType) || swRecMime || 'video/webm';
+  const chunks = swRecChunks; swRecChunks = [];
+  // 촬영 종료 → 스트림 즉시 종료 (배터리·발열 관리) 및 타이머만 모드로 복귀
+  stopSwCamera(true);
+  swRecMode = 'timer';
+  let saved = null;
+  try {
+    const blob = new Blob(chunks, { type: mime });
+    if (!chunks.length || !blob.size) throw new Error('빈 영상');
+    if (pend && pend.teamId && getTeam(pend.teamId)) {
+      const t = getTeam(pend.teamId);
+      const ext = videoExt(mime, '');
+      const fname = [safeFileName(t.ticketNo), safeFileName(t.dogName), fmtLapFile(pend.sec)].join('_') + '.' + ext;
+      const recObj = {
+        id: 'v' + Date.now().toString(36) + Math.floor(Math.random() * 1e5),
+        teamId: pend.teamId,
+        name: fname, mime: mime, size: blob.size,
+        at: nowHMS(), createdAt: new Date().toISOString(),
+        sec: pend.sec,
+        uploadedBy: (getAuthSession() || {}).name || '',
+        auto: true, source: 'sync-rec',
+        blob: blob
+      };
+      await videoPut(recObj);
+      await loadVideoMeta();
+      const tt = getTeam(pend.teamId);
+      if (tt) { tt.videoUpdatedAt = nowHM(); saveTeam(tt); }
+      saved = recObj;
+    }
+  } catch (e) { saved = null; }
+  if (saved) {
+    const html = '<div class="bn-video">🎥 처음~결승 영상 자동 첨부됨! <button class="btn bn-play" type="button" onclick="openVideoModal(\'' + saved.teamId + '\')">▶ 바로 재생</button></div>';
+    swBanner = swBanner ? { kind: swBanner.kind || 'ok', html: swBanner.html + html } : { kind: 'ok', html: html };
+    toast('🎥 처음~결승 영상 자동 첨부됨!');
+  } else {
+    const html = '<div class="bn-video fail">⚠️ 영상 자동 첨부 실패 · 타이머 기록은 저장됨 (기존 🎥 촬영/첨부 버튼 사용 가능)</div>';
+    swBanner = swBanner ? { kind: swBanner.kind || 'ok', html: swBanner.html + html } : { kind: 'warn', html: html };
+    toast('⚠️ 영상 자동 첨부 실패 · 타이머 기록은 저장됨');
+  }
+  updateSwUI();
+  renderRun(); renderNow();
+  if (currentDetailId && saved && currentDetailId === saved.teamId && !document.getElementById('detailOverlay').hidden) renderDetail();
+  if (videoModalTeamId && saved && videoModalTeamId === saved.teamId && !document.getElementById('videoModal').hidden) renderVideoModal();
 }
 
 /* ── 16-B. 참가자 영상 첨부 (IndexedDB · 기기 내 저장, 5MB localStorage 우회) ── */
@@ -4836,6 +5141,8 @@ function logoutCrew() {
     if (!document.getElementById('callSheet').hidden) document.getElementById('callSheet').hidden = true;
     document.body.style.overflow = '';
     if (camStream) stopCamera(false);
+    if (swRecActive) swCancelRecording();
+    swRecMode = 'timer'; swRecPending = null; stopSwCamera(true); setSwRecNote('', '');
     applyAuthGate();
     toast('🔒 로그아웃 — 다시 잠겼습니다');
   });
@@ -4970,7 +5277,7 @@ window.crewDeleteAccount = function (id) {
 
 /* ── 18. 초기화 · 이벤트 ────────────────────────────────────────────────── */
 function bindEvents() {
-  document.querySelectorAll('.tabbar .tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  document.querySelectorAll('#topNav .tnav').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
   document.getElementById('previewSlider').addEventListener('input', e => setPreview(parseInt(e.target.value, 10)));
   document.getElementById('previewSelect').addEventListener('change', e => {
@@ -5008,9 +5315,17 @@ function bindEvents() {
   document.querySelectorAll('#swMode .sw-mode-b').forEach(b => b.addEventListener('click', () => {
     if (swState === 'running') { toast('측정 중에는 모드를 바꿀 수 없어요'); return; }
     swRunMode = b.dataset.mode === 'laps' ? 'laps' : 'single';
+    if (swRunMode === 'laps') { swRecMode = 'timer'; stopSwCamera(true); setSwRecNote('', ''); }
     updateSwUI();
     renderLaps();
   }));
+  document.querySelectorAll('#swRecMode .sw-rm-b').forEach(b => b.addEventListener('click', () => swChooseRecMode(b.dataset.rec)));
+  const swCamOffBtn = document.getElementById('swCamOffBtn');
+  if (swCamOffBtn) swCamOffBtn.addEventListener('click', () => {
+    if (swState === 'running') { toast('녹화 중에는 카메라를 끌 수 없어요'); return; }
+    swRecMode = 'timer'; stopSwCamera(true); setSwRecNote('', ''); updateSwUI();
+    toast('📷 카메라 미리보기 꺼짐 · 타이머만 모드');
+  });
   document.querySelectorAll('#lapMetric .lm-b').forEach(b => b.addEventListener('click', () => {
     swLapMetric = b.dataset.metric === 'seg' ? 'seg' : 'cum';
     saveLapState();
@@ -5043,6 +5358,8 @@ function bindEvents() {
   document.getElementById('confirmOkBtn').addEventListener('click', () => { const cb = confirmCb; closeConfirm(); if (cb) cb(); });
 }
 function resetDemo() {
+  if (swRecActive) swCancelRecording();
+  swRecMode = 'timer'; swRecPending = null; stopSwCamera(true); setSwRecNote('', '');
   const keys = [];
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(PREFIX + 'team_') === 0) keys.push(k); }
   keys.forEach(k => localStorage.removeItem(k));
