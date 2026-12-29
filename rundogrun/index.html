@@ -1320,6 +1320,34 @@ input:focus, select:focus, textarea:focus {
 .staff-notice .sn-head { font-weight: 800; color: var(--warn); margin-bottom: 3px; }
 .staff-notice b { color: var(--warn); }
 
+
+/* ---- Step 2: 국가DB 조회 · 접종 AI 판별 결과 ---- */
+.check-result {
+  margin-top: 10px;
+  border-radius: 12px;
+  padding: 11px 12px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+}
+.check-result[hidden] { display: none; }
+.check-result[data-badge="green"] { border-color: rgba(31,110,67,0.35); background: var(--ok-soft); }
+.check-result[data-badge="yellow"] { border-color: rgba(229,180,60,0.55); background: var(--gold-soft); }
+.check-result[data-badge="red"] { border-color: rgba(177,69,24,0.35); background: var(--warn-soft); }
+.check-result[data-badge="loading"] { border-color: var(--line); background: var(--bg); }
+.check-result .cr-head { display: flex; align-items: center; gap: 6px; }
+.check-badge { font-size: 14px; font-weight: 800; letter-spacing: -0.2px; }
+.check-result .cr-msg { font-size: 12.5px; line-height: 1.5; margin-top: 4px; color: var(--ink); word-break: keep-all; }
+.cr-detail { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 9px 0 0; padding-top: 8px; border-top: 1px dashed rgba(0,0,0,0.12); font-size: 12.5px; }
+.cr-detail[hidden] { display: none; }
+.cr-detail dt { color: var(--ink-muted); font-weight: 700; white-space: nowrap; }
+.cr-detail dd { margin: 0; font-weight: 600; word-break: keep-all; }
+.vaccine-card { border: 2px solid var(--petko); }
+.vaccine-card .card-title { color: var(--petko); }
+.vaccine-lead { font-size: 13px; line-height: 1.5; color: var(--ink); margin: 2px 0 12px; word-break: keep-all; }
+.card-title { word-break: keep-all; }
+.card-title > span:first-child { min-width: 0; }
+.card-title .status-pill { white-space: nowrap; flex-shrink: 0; }
 </style>
 </head>
 <body>
@@ -1374,8 +1402,8 @@ input:focus, select:focus, textarea:focus {
   <div class="mode-note">
     <div>ℹ️</div>
     <div>
-      <strong>연동 현황:</strong> 국가동물보호정보시스템 <b>동물등록 실시간 조회 API 발급·검증 완료</b>(정상 응답 확인) · 예방접종 <b>사진 1장 + AI 판별(🟢/🟡/🔴)</b> 설계 반영 중입니다.<br>
-      별도 <b>신청자 리스트(시트/엑셀)</b>가 연결되면 바로 실운영 체크인에 붙을 수 있어요.
+      <strong>연동 현황:</strong> 국가동물보호정보시스템 <b>동물등록 실시간 조회 연결 완료</b>(서버 프록시) · 예방접종 <b>사진 1장 AI 판별(🟢/🟡/🔴) 연결 완료</b> — Step 2에서 바로 확인합니다.<br>
+      별도 <b>신청자 리스트(시트/엑셀)</b>는 아직 연결 전 — 지금은 입력·조회·서명·번호표 발급까지 바로 동작합니다.
     </div>
   </div>
 
@@ -1389,7 +1417,7 @@ input:focus, select:focus, textarea:focus {
   <section id="tab-form" class="panel active">
     <div class="stepper" role="navigation" aria-label="체크인 진행 단계">
       <div class="step-pill active" data-step="1"><span class="sp-num">1</span><br>본인인증</div>
-      <div class="step-pill" data-step="2"><span class="sp-num">2</span><br>동물등록</div>
+      <div class="step-pill" data-step="2"><span class="sp-num">2</span><br>동물등록·<br>접종</div>
       <div class="step-pill" data-step="3"><span class="sp-num">3</span><br>이용동의</div>
       <div class="step-pill" data-step="4"><span class="sp-num">4</span><br>안전영상</div>
       <div class="step-pill" data-step="5"><span class="sp-num">5</span><br>안전서약</div>
@@ -1435,14 +1463,14 @@ input:focus, select:focus, textarea:focus {
         </div>
       </div>
       <div class="step-nav single">
-        <button class="btn btn-next" type="button" data-next="2">다음: 동물등록인증</button>
+        <button class="btn btn-next" type="button" data-next="2">다음: 동물등록·접종 인증</button>
       </div>
     </div>
 
-    <!-- STEP 2: 동물등록인증 -->
-    <div id="step-2" class="step-pane">
+    <!-- STEP 2: 동물등록·접종 -->
+    <div id="step-2" class="step-pane" role="group" aria-label="2. 동물등록·접종">
       <div class="card">
-        <h2 class="card-title"><span><span class="step-num">2</span>반려견 정보 · 동물등록인증</span></h2>
+        <h2 class="card-title"><span><span class="step-num">2</span>반려견 정보 · 동물등록·접종</span><span id="regCheckBadge" class="status-pill status-warn">미조회</span></h2>
         <div class="grid-2">
           <div class="field">
             <label for="dogName">반려견 이름<span class="req">*</span></label>
@@ -1473,17 +1501,32 @@ input:focus, select:focus, textarea:focus {
         </div>
 
         <div class="field">
-          <label for="regNo">동물등록번호 (15자리 숫자 권장)</label>
+          <label for="regNo">동물등록번호 (15자리)<span class="req">*</span></label>
           <div class="input-row">
-            <input id="regNo" type="text" inputmode="numeric" maxlength="15" placeholder="예: 410100012345678">
-            <button id="checkRegBtn" class="btn btn-soft" type="button">형식 확인</button>
+            <input id="regNo" type="text" inputmode="numeric" maxlength="15" placeholder="예: 410100012345678" autocomplete="off">
+            <button id="checkRegBtn" class="btn btn-primary" type="button">국가DB 실시간 조회</button>
           </div>
-          <div id="regStatus" class="hint">국가동물보호정보시스템 API 키 발급 완료 — 신청자 시트 연결 시 실시간 자동 조회됩니다.</div>
+          <div class="grid-2" style="margin-top:9px;">
+            <div class="field" style="margin-bottom:0;">
+              <label for="regOwnerName">소유자명</label>
+              <input id="regOwnerName" type="text" placeholder="Step 1 보호자 성함 자동 입력" autocomplete="off">
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label for="regOwnerBirth">소유자 생년월일 <span class="opt-label">선택 · 6자리</span></label>
+              <input id="regOwnerBirth" type="text" inputmode="numeric" maxlength="6" placeholder="예: 850926" autocomplete="off">
+            </div>
+          </div>
+          <div id="regStatus" class="hint">번호와 소유자 성함이 국가동물보호정보시스템 등록 정보와 일치하는지 실시간으로 확인합니다.</div>
+          <div id="regResult" class="check-result" data-badge="idle" hidden aria-live="polite">
+            <div class="cr-head"><span id="regResultBadge" class="check-badge"></span></div>
+            <div id="regResultMsg" class="cr-msg"></div>
+            <dl id="regResultDetail" class="cr-detail" hidden></dl>
+          </div>
           <div class="quick-links" aria-label="국가동물등록 바로가기">
             <a class="ql-btn" href="https://www.animal.go.kr/front/awtis/mypage/registAnimalList.do?menuNo=2000000019" target="_blank" rel="noopener">내 등록번호<br>1분 조회 ↗</a>
             <a class="ql-btn" href="https://www.animal.go.kr/front/awtis/record/recordAgencyList.do?boardId=recordAgency&menuNo=2000000002" target="_blank" rel="noopener">가까운 등록<br>대행병원 찾기 ↗</a>
           </div>
-          <div class="hint" style="margin-top:5px;">※ 법정 동물등록은 대행기관(동물병원) 방문·승인 후 번호가 발급됩니다.</div>
+          <div class="hint" style="margin-top:5px;">※ 법정 동물등록은 대행기관(동물병원) 방문·승인 후 번호가 발급됩니다. 조회가 안 되면 <b>현장 스캐너(칩·인식표)</b>로 확인합니다.</div>
         </div>
 
         <div class="petko-join-box">
@@ -1496,16 +1539,24 @@ input:focus, select:focus, textarea:focus {
             <span><b>[선택]</b> 지금 입력한 보호자·반려견 정보로 <b>펫코도니아 간편 프로필</b>도 함께 만들어 둘게요. (다음 방문 시 재입력 없이 체크인·혜택 안내)</span>
           </label>
         </div>
+      </div>
 
-        <div class="field">
-          <label>광견병(1년 이내) · 동물등록 증빙 사진 (선택)</label>
-          <div class="upload-box">
-            <label for="proofFile">사진 찍기 / 앨범에서 선택</label>
-            <input id="proofFile" type="file" accept="image/*">
-            <div id="proofName" class="hint" style="margin-top:6px;">수첩·병원 확인증·동물등록증·펫신분증 화면 캡처 가능</div>
-            <img id="proofPreview" class="preview-img" alt="증빙 사진 미리보기">
-          </div>
+      <!-- 광견병(1년 이내) · 접종 증빙 사진 (별도 강조 섹션) -->
+      <div class="card vaccine-card" id="vaccineCard">
+        <h2 class="card-title"><span><span class="step-num">2</span>광견병(1년 이내) · 접종 증빙 사진</span><span id="vaccineBadge" class="status-pill status-warn">미첨부</span></h2>
+        <div class="vaccine-lead">예방접종 수첩·접종 확인서·병원 영수증을 <b>사진 1장</b>으로 찍어 올리면 AI가 <b>광견병·종합백신 접종일(1년 내 여부)·병원명</b>을 판별합니다. <span class="opt-label">선택 — 현장 확인으로 대체 가능</span></div>
+        <div class="upload-box">
+          <label for="proofFile">📷 사진 찍기 / 앨범에서 선택</label>
+          <input id="proofFile" type="file" accept="image/*">
+          <div id="proofName" class="hint" style="margin-top:6px;">수첩·병원 확인증·접종 증명서·접종 앱 화면 캡처 가능</div>
+          <img id="proofPreview" class="preview-img" alt="접종 증빙 사진 미리보기">
         </div>
+        <div id="vaccineResult" class="check-result" data-badge="idle" hidden aria-live="polite">
+          <div class="cr-head"><span id="vaccineResultBadge" class="check-badge"></span></div>
+          <div id="vaccineResultMsg" class="cr-msg"></div>
+          <dl id="vaccineResultDetail" class="cr-detail" hidden></dl>
+        </div>
+        <div class="hint" style="margin-top:7px;">※ AI 판별은 참고용입니다. 결과 배지가 🟡·🔴이면 현장에서 수첩·접종 증명서를 확인합니다.</div>
       </div>
       <div class="step-nav">
         <button class="btn btn-prev" type="button" data-prev="1">이전</button>
@@ -1744,7 +1795,7 @@ const BACKEND_CONFIG = {
   mode: 'demo',
   apiBaseUrl: '',        // 예: https://script.google.com/macros/s/XXXX/exec
   passAuthUrl: '',       // 예: /api/auth/pass (NICE / KMC / 토스 본인인증)
-  animalLookupUrl: '',   // 예: /api/animal-reg/verify (국가동물보호정보시스템 연계)
+  animalLookupUrl: 'https://script.google.com/macros/s/AKfycbxXIp14wJSlFdpT8r7G7s7LW8N5T117HjRxmNTkhMEQTSb3MHHpqUpEYZ-O0QoejnyZqw/exec', // 하양목장 체크인 프록시(Apps Script 웹앱) — 국가동물등록 실시간 조회 + 접종사진 AI 판별
 };
 
 // Code 39 genuine barcode encoding (scannable by standard barcode scanners)
@@ -1811,6 +1862,9 @@ let otpTimerId = null;
 let otpLeft = 180;
 let regFormatOk = false;
 let proofDataUrl = '';
+let regCheckResult = { status: '', badge: '', message: '', dog: null };
+let vaccineResult = { status: '', badge: '', label: '', message: '', latestDate: '', hospital: '', summary: '', rabies: null, comprehensive: null, model: '' };
+let regOwnerNameEdited = false;
 let hasSignature = false;
 let selectedBite = '';   // '' | 'none' | 'yes'
 let selectedChase = '';  // '' | 'none' | 'yes'
@@ -1847,6 +1901,17 @@ function updateSigMeta() {
 document.getElementById('ownerName').addEventListener('input', updateSigMeta);
 document.getElementById('dogName').addEventListener('input', updateSigMeta);
 updateSigMeta();
+
+// Step 1 보호자 성함 → Step 2 소유자명 자동 연동 (직접 수정한 값은 유지)
+(function syncRegOwnerName() {
+  const srcEl = document.getElementById('ownerName');
+  const dstEl = document.getElementById('regOwnerName');
+  if (!srcEl || !dstEl) return;
+  const sync = () => { if (!regOwnerNameEdited) dstEl.value = srcEl.value.trim(); };
+  srcEl.addEventListener('input', sync);
+  srcEl.addEventListener('change', sync);
+  dstEl.addEventListener('input', () => { regOwnerNameEdited = true; });
+})();
 
 // Tabs
 document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1977,30 +2042,264 @@ document.querySelectorAll('#chaseGroup .choice-chip').forEach(btn => {
   });
 });
 
-// Animal registration 15-digit format check
-document.getElementById('checkRegBtn').addEventListener('click', () => {
-  const val = document.getElementById('regNo').value.replace(/\D/g, '');
-  document.getElementById('regNo').value = val;
+// ------------------------------------------------------------------
+// Step 2 · 국가DB 동물등록 실시간 조회 + 접종 증빙 사진 AI 판별 (Apps Script 프록시)
+// ------------------------------------------------------------------
+const ANIMAL_PROXY_URL = BACKEND_CONFIG.animalLookupUrl || '';
+
+function updateRegTitleBadge(badge, text) {
+  const el = document.getElementById('regCheckBadge');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'status-pill ' + (badge === 'green' ? 'status-ok' : (badge === 'red' ? 'status-warn' : 'status-gold'));
+}
+
+function setCheckResult(kind, badge, badgeText, msg, detailRows) {
+  const ids = kind === 'reg'
+    ? ['regResult', 'regResultBadge', 'regResultMsg', 'regResultDetail']
+    : ['vaccineResult', 'vaccineResultBadge', 'vaccineResultMsg', 'vaccineResultDetail'];
+  const box = document.getElementById(ids[0]);
+  const b = document.getElementById(ids[1]);
+  const m = document.getElementById(ids[2]);
+  const dl = document.getElementById(ids[3]);
+  if (!box) return;
+  box.hidden = false;
+  box.setAttribute('data-badge', badge || 'yellow');
+  b.textContent = badgeText || '';
+  m.textContent = msg || '';
+  if (detailRows && detailRows.length) {
+    dl.innerHTML = detailRows.map(r => `<dt>${escapeHtml(r[0])}</dt><dd>${escapeHtml(r[1])}</dd>`).join('');
+    dl.hidden = false;
+  } else {
+    dl.innerHTML = '';
+    dl.hidden = true;
+  }
+}
+
+function fetchJsonWithTimeout(url, opts, ms) {
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    let ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    if (ctl) timer = setTimeout(() => { try { ctl.abort(); } catch (e) {} reject(new Error('timeout')); }, ms || 20000);
+    const o = Object.assign({}, opts || {});
+    if (ctl) o.signal = ctl.signal;
+    fetch(url, o).then(r => r.text().then(txt => ({ ok: r.ok, status: r.status, txt }))).then(({ ok, status, txt }) => {
+      clearTimeout(timer);
+      if (!ok) return reject(new Error('http_' + status));
+      try { resolve(JSON.parse(txt)); } catch (e) { reject(new Error('bad_json')); }
+    }).catch(err => { clearTimeout(timer); reject(err); });
+  });
+}
+
+// JSONP 폴백 (GET + <script>) — fetch 가 막히는 환경에서만 사용
+function jsonpGet(url, ms) {
+  return new Promise((resolve, reject) => {
+    const cb = '__hrProbe_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const s = document.createElement('script');
+    let finished = false;
+    const cleanup = () => { finished = true; clearTimeout(timer); try { delete window[cb]; } catch (e) { window[cb] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); };
+    const timer = setTimeout(() => { if (!finished) { cleanup(); reject(new Error('jsonp_timeout')); } }, ms || 20000);
+    window[cb] = (d) => { cleanup(); resolve(d); };
+    s.onerror = () => { if (!finished) { cleanup(); reject(new Error('jsonp_error')); } };
+    s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + cb;
+    document.body.appendChild(s);
+  });
+}
+
+function resetRegAndVaccineUI() {
+  regCheckResult = { status: '', badge: '', message: '', dog: null };
+  vaccineResult = { status: '', badge: '', label: '', message: '', latestDate: '', hospital: '', summary: '', rabies: null, comprehensive: null, model: '' };
+  const rb = document.getElementById('regResult'); if (rb) { rb.hidden = true; rb.setAttribute('data-badge', 'idle'); }
+  const vb = document.getElementById('vaccineResult'); if (vb) { vb.hidden = true; vb.setAttribute('data-badge', 'idle'); }
+  const vbadge = document.getElementById('vaccineBadge'); if (vbadge) { vbadge.textContent = '미첨부'; vbadge.className = 'status-pill status-warn'; }
+  updateRegTitleBadge('yellow', '미조회');
   const st = document.getElementById('regStatus');
-  if (!val) {
+  if (st) { st.textContent = '번호와 소유자 성함이 국가동물보호정보시스템 등록 정보와 일치하는지 실시간으로 확인합니다.'; st.style.color = ''; }
+}
+
+function regCheckPillHtml(e) {
+  if (e.regCheckStatus === 'matched') return `<span class="status-pill status-ok">🟢 국가DB 확인${e.regDb && e.regDb.dogNm ? ' · ' + escapeHtml(e.regDb.dogNm) : ''}</span>`;
+  if (e.regCheckStatus === 'not_found') return '<span class="status-pill status-gold">🟡 국가DB 일치 없음</span>';
+  if (e.regCheckStatus === 'error') return '<span class="status-pill status-warn">🔴 국가DB 조회 오류</span>';
+  return '';
+}
+
+function vaccinePillHtml(e) {
+  if (!e.vaccineBadge) return '';
+  const cls = e.vaccineBadge === 'green' ? 'status-ok' : (e.vaccineBadge === 'red' ? 'status-warn' : 'status-gold');
+  return `<span class="status-pill ${cls}">${escapeHtml(e.vaccineLabel || '접종 확인 필요')}</span>`;
+}
+
+document.getElementById('checkRegBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('checkRegBtn');
+  const regEl = document.getElementById('regNo');
+  const val = regEl.value.replace(/\D/g, '');
+  regEl.value = val;
+  const ownerNmEl = document.getElementById('regOwnerName');
+  const ownerBirthEl = document.getElementById('regOwnerBirth');
+  const ownerNm = ownerNmEl.value.trim();
+  const ownerBirth = ownerBirthEl.value.replace(/\D/g, '');
+  ownerBirthEl.value = ownerBirth;
+  const st = document.getElementById('regStatus');
+
+  const invalid = (msg) => {
     regFormatOk = false;
-    st.textContent = '등록번호를 입력하거나 증빙 사진/현장 스캐너 확인을 이용해 주세요.';
-    st.style.color = 'var(--ink-muted)';
+    regCheckResult = { status: '', badge: 'yellow', message: msg, dog: null };
+    st.textContent = msg;
+    st.style.color = 'var(--warn)';
+    setCheckResult('reg', 'yellow', '🟡 입력 확인 필요', msg, null);
+    updateRegTitleBadge('yellow', '입력 확인');
+  };
+
+  if (!val) return invalid('등록번호를 입력하거나 현장 스캐너로 확인해 주세요.');
+  if (!/^\d{15}$/.test(val)) return invalid(`현재 ${val.length}자리입니다. 동물등록번호는 15자리 숫자입니다(410으로 시작).`);
+  regFormatOk = true;
+  if (!ownerNm && !/^\d{6}$/.test(ownerBirth) && !/^\d{8}$/.test(ownerBirth)) {
+    return invalid('소유자명을 입력해 주세요. (성함이 다르면 생년월일 6자리)');
+  }
+  if (!ANIMAL_PROXY_URL) {
+    return invalid('조회 서버 주소가 설정되지 않았습니다. 현장 스캐너로 확인해 주세요.');
+  }
+
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = '국가DB 조회 중…';
+  st.style.color = 'var(--ink-muted)';
+  st.textContent = '국가동물보호정보시스템에 실시간 조회 중입니다…';
+  setCheckResult('reg', 'loading', '⏳ 국가DB 조회 중…', '등록 정보를 확인하고 있어요.', null);
+  updateRegTitleBadge('yellow', '조회 중…');
+
+  const q = new URLSearchParams({ action: 'animalCheck', dog_reg_no: val });
+  if (ownerNm) q.set('owner_nm', ownerNm);
+  if (ownerBirth) q.set('owner_birth', ownerBirth);
+  const url = ANIMAL_PROXY_URL + '?' + q.toString();
+
+  let d = null;
+  try { d = await fetchJsonWithTimeout(url, { method: 'GET' }, 20000); }
+  catch (e1) { try { d = await jsonpGet(url, 20000); } catch (e2) { d = null; } }
+
+  btn.disabled = false; btn.textContent = label;
+
+  if (!d || typeof d !== 'object') {
+    const msg = '조회 서버에 연결하지 못했어요. 잠시 후 다시 시도하거나 현장 스캐너로 확인해 주세요.';
+    regCheckResult = { status: 'error', badge: 'red', message: msg, dog: null };
+    st.style.color = 'var(--warn)'; st.textContent = msg;
+    setCheckResult('reg', 'red', '🔴 조회 오류', msg, null);
+    updateRegTitleBadge('red', '조회 오류');
     return;
   }
-  if (/^\d{15}$/.test(val)) {
-    regFormatOk = true;
-    const prefix = val.startsWith('410') ? '국내 표준(410)' : '15자리 형식';
-    st.textContent = `✓ ${prefix} 형식 확인됨 — 실운영 API 연결 시 소유자·견명 자동 대조됩니다.`;
-    st.style.color = 'var(--ok)';
-  } else {
-    regFormatOk = false;
-    st.textContent = `현재 ${val.length}자리입니다. 동물등록번호는 보통 15자리 숫자입니다(410으로 시작).`;
-    st.style.color = 'var(--warn)';
-  }
+  renderAnimalCheckResponse(d);
 });
 
-// Proof image resize & preview
+function renderAnimalCheckResponse(d) {
+  const st = document.getElementById('regStatus');
+  const dog = d.dog || null;
+  const badge = d.badge || (d.matched ? 'green' : (d.ok ? 'yellow' : 'red'));
+  let badgeText, titleText, msg;
+  if (d.matched && dog) {
+    badgeText = '🟢 국가DB 확인됨'; titleText = '🟢 확인됨';
+    const bits = [dog.dogNm, dog.kindNm, dog.sexNm].filter(Boolean).join(' · ');
+    msg = '국가동물보호정보시스템 등록 정보와 일치합니다.' + (bits ? ' (' + bits + ')' : '');
+  } else if (d.status === 'not_found') {
+    badgeText = '🟡 일치 정보 없음'; titleText = '🟡 일치 없음';
+    msg = '일치 정보 없음 · 번호·성함 확인 또는 현장 스캐너 확인';
+  } else if (d.status === 'invalid') {
+    badgeText = '🟡 입력 확인 필요'; titleText = '입력 확인';
+    msg = d.message || '입력값을 확인해 주세요.';
+  } else {
+    badgeText = '🔴 조회 오류'; titleText = '조회 오류';
+    msg = d.message || '조회 중 오류가 발생했습니다. 현장 스캐너로 확인해 주세요.';
+  }
+  const rows = [];
+  if (d.matched && dog) {
+    rows.push(['동물명', dog.dogNm || '-']);
+    rows.push(['견종', dog.kindNm || '-']);
+    rows.push(['성별', dog.sexNm || '-']);
+    rows.push(['중성화', dog.neuterYn || '-']);
+    rows.push(['생년월일', dog.birthDt || '-']);
+    rows.push(['식별장치', [dog.rfidGubunNm || dog.rfidGubun, dog.rfidCd].filter(Boolean).join(' · ') || '-']);
+    rows.push(['관할기관', dog.orgNm || '-']);
+    rows.push(['등록일시', dog.regTm || '-']);
+  }
+  const detail = rows.filter(r => r[1] && r[1] !== '-').map(r => [r[0], r[1]]);
+  setCheckResult('reg', badge, badgeText, msg, detail);
+  regCheckResult = {
+    status: d.status || (d.matched ? 'matched' : 'error'),
+    badge: badge, message: msg, resultCode: d.resultCode || '', dog: (d.matched && dog) ? dog : null
+  };
+  st.style.color = badge === 'green' ? 'var(--ok)' : 'var(--warn)';
+  st.textContent = msg;
+  updateRegTitleBadge(badge, titleText);
+}
+
+/* ---- 접종 증빙 사진 AI 판별 ---- */
+function setVaccineLoading() {
+  setCheckResult('vac', 'loading', '⏳ AI 판별 중…', '접종 증빙 사진을 판별하고 있어요.', null);
+  const vb = document.getElementById('vaccineBadge');
+  vb.textContent = '판별 중…';
+  vb.className = 'status-pill status-gold';
+}
+
+function paintVaccine(result) {
+  const badge = result.badge || 'yellow';
+  const badgeText = result.badgeText || '';
+  const rows = [];
+  if (result.latestDate) rows.push(['최근 접종일', result.latestDate]);
+  if (result.hospital) rows.push(['병원명', result.hospital]);
+  if (result.rabies) rows.push(['광견병', result.rabies.found ? ('기록 있음' + (result.rabies.date ? ' · ' + result.rabies.date : '')) : '기록 없음']);
+  if (result.comprehensive) rows.push(['종합백신', result.comprehensive.found ? ('기록 있음' + (result.comprehensive.date ? ' · ' + result.comprehensive.date : '')) : '기록 없음']);
+  if (result.summary) rows.push(['AI 요약', result.summary]);
+  setCheckResult('vac', badge, badgeText, result.message || '', rows);
+  const vb = document.getElementById('vaccineBadge');
+  vb.textContent = badgeText;
+  vb.className = 'status-pill ' + (badge === 'green' ? 'status-ok' : (badge === 'red' ? 'status-warn' : 'status-gold'));
+  vaccineResult = result;
+}
+
+async function runVaccineCheck(dataUrl) {
+  if (!dataUrl) return;
+  if (!ANIMAL_PROXY_URL) {
+    paintVaccine({ status: 'pending_key', badge: 'yellow', badgeText: '🟡 사진 첨부 완료 · AI 판별 준비 중',
+      message: '사진 첨부 완료 · AI 자동 판별 키 연결 대기 중 (현장 확인 가능)' });
+    return;
+  }
+  setVaccineLoading();
+  let d = null;
+  try {
+    d = await fetchJsonWithTimeout(ANIMAL_PROXY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'vaccineCheck', image: dataUrl })
+    }, 60000);
+  } catch (e) { d = null; }
+  if (!d || typeof d !== 'object') {
+    paintVaccine({ status: 'error', badge: 'red', badgeText: '🔴 판별 오류', label: '판별 오류',
+      message: 'AI 판별 서버에 연결하지 못했어요. 현장에서 접종 증빙을 확인해 주세요.' });
+    return;
+  }
+  const badge = d.badge || 'yellow';
+  const emoji = badge === 'green' ? '🟢' : (badge === 'red' ? '🔴' : '🟡');
+  let badgeText;
+  if (d.status === 'pending_key') badgeText = '🟡 사진 첨부 완료 · AI 판별 준비 중';
+  else if (d.ok === false || d.status === 'error' || d.status === 'limit') {
+    badgeText = emoji + ' ' + (d.status === 'limit' ? '오늘 AI 판별 한도 도달 · 현장 확인' : 'AI 판별 실패 · 현장 확인');
+  } else badgeText = emoji + ' ' + (d.label || (badge === 'green' ? '접종 확인됨' : (badge === 'red' ? '기한 초과·미확인' : '재확인 필요')));
+  const det = d.detail || {};
+  paintVaccine({
+    status: d.status || '',
+    badge: badge,
+    badgeText: badgeText,
+    label: badgeText,
+    message: d.message || '',
+    latestDate: det.latest_date || '',
+    hospital: det.hospital || '',
+    summary: d.summary || '',
+    rabies: det.rabies || null,
+    comprehensive: det.comprehensive || null,
+    model: d.model || ''
+  });
+}
+
+// Proof image resize & preview → 접종 증빙 AI 판별
 document.getElementById('proofFile').addEventListener('change', (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
@@ -2009,16 +2308,21 @@ document.getElementById('proofFile').addEventListener('change', (e) => {
   reader.onload = () => {
     const img = new Image();
     img.onload = () => {
-      const maxW = 720;
+      const maxW = 1024;
       const scale = Math.min(1, maxW / img.width);
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * scale);
       c.height = Math.round(img.height * scale);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      proofDataUrl = c.toDataURL('image/jpeg', 0.72);
+      proofDataUrl = c.toDataURL('image/jpeg', 0.78);
       const prev = document.getElementById('proofPreview');
       prev.src = proofDataUrl;
       prev.style.display = 'block';
+      runVaccineCheck(proofDataUrl);
+    };
+    img.onerror = () => {
+      paintVaccine({ status: 'error', badge: 'red', badgeText: '🔴 사진을 읽지 못했어요', label: '사진 판독 불가',
+        message: '다른 사진으로 다시 시도하거나 현장에서 접종 증빙을 확인해 주세요.' });
     };
     img.src = reader.result;
   };
@@ -2335,6 +2639,18 @@ document.getElementById('submitBtn').addEventListener('click', () => {
     regType: selectedRegType,
     regNo,
     regFormatOk: /^\d{15}$/.test(regNo),
+    regOwnerName: document.getElementById('regOwnerName').value.trim(),
+    regCheckStatus: regCheckResult.status || '',
+    regCheckBadge: regCheckResult.badge || '',
+    regCheckMessage: regCheckResult.message || '',
+    regDb: regCheckResult.dog || null,
+    vaccineStatus: vaccineResult.status || '',
+    vaccineBadge: vaccineResult.badge || '',
+    vaccineLabel: vaccineResult.label || '',
+    vaccineMessage: vaccineResult.message || '',
+    vaccineLatestDate: vaccineResult.latestDate || '',
+    vaccineHospital: vaccineResult.hospital || '',
+    vaccineSummary: vaccineResult.summary || '',
     hasProof: Boolean(proofDataUrl),
     privacyAgree: true,
     safetyVideoWatched: true,
@@ -2358,9 +2674,13 @@ document.getElementById('submitBtn').addEventListener('click', () => {
   document.getElementById('dogName').value = '';
   document.getElementById('dogBreed').value = '';
   document.getElementById('regNo').value = '';
+  document.getElementById('regOwnerBirth').value = '';
+  document.getElementById('regOwnerName').value = document.getElementById('ownerName').value.trim();
+  regOwnerNameEdited = false;
+  resetRegAndVaccineUI();
   document.getElementById('proofFile').value = '';
   document.getElementById('proofPreview').style.display = 'none';
-  document.getElementById('proofName').textContent = '수첩·병원 확인증·동물등록증·펫신분증 화면 캡처 가능';
+  document.getElementById('proofName').textContent = '수첩·병원 확인증·접종 증명서·접종 앱 화면 캡처 가능';
   proofDataUrl = '';
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   hasSignature = false;
@@ -2422,6 +2742,8 @@ function renderPasses() {
           <span class="status-pill ${e.checkedIn ? 'status-ok' : 'status-gold'}">${e.checkedIn ? '입장 완료 (' + escapeHtml(e.checkedInAt) + ')' : '현장 입장 대기'}</span>
           <span class="status-pill status-ok">연락처 인증됨</span>
           <span class="status-pill ${e.regFormatOk || e.hasProof ? 'status-ok' : 'status-warn'}">${e.regFormatOk ? '등록번호 형식OK' : (e.hasProof ? '증빙 첨부됨' : '현장 칩 확인')}</span>
+          ${regCheckPillHtml(e)}
+          ${vaccinePillHtml(e)}
           ${e.biteHistory === '있음' ? '<span class="status-pill status-warn">⚠ 입질·물림 이력 있음</span>' : ''}
           ${e.chasePrey === '있음' ? '<span class="status-pill status-warn">⚠ 동물 추격 성향 있음</span>' : ''}
           ${e.healthNotes ? '<span class="status-pill status-gold">건강 주의사항 있음</span>' : ''}
@@ -2494,6 +2816,8 @@ function renderStaff() {
         <span class="status-pill status-ok">연락처 인증</span>
         <span class="status-pill status-ok">서약·서명 완료</span>
         <span class="status-pill ${e.regFormatOk || e.hasProof ? 'status-ok' : 'status-warn'}">${escapeHtml(e.regType)}${e.regNo ? ' · ' + escapeHtml(e.regNo.slice(-4)) : ''}</span>
+        ${regCheckPillHtml(e)}
+        ${vaccinePillHtml(e)}
         <span class="status-pill status-gold">${escapeHtml(e.size)}</span>
         ${e.biteHistory === '있음'
           ? '<span class="status-pill status-warn">⚠ 입질·물림 이력 있음</span>'
@@ -2537,12 +2861,14 @@ document.getElementById('staffSearch').addEventListener('input', renderStaff);
 document.getElementById('exportCsvBtn').addEventListener('click', () => {
   const list = loadEntries();
   if (!list.length) return;
-  const header = ['번호표','보호자','연락처','이메일','반려견','견종','체구','확인방식','등록번호','증빙첨부','마케팅동의','동의일시','입질물림이력','입질메모','추격성향','추격메모','건강주의','입장여부','입장시각'];
+  const header = ['번호표','보호자','연락처','이메일','반려견','견종','체구','확인방식','등록번호','증빙첨부','마케팅동의','동의일시','입질물림이력','입질메모','추격성향','추격메모','건강주의','입장여부','입장시각','국가DB조회','국가DB동물명','접종AI판별'];
   const rows = list.map(e => [
     e.ticketNo, e.ownerName, e.ownerPhone, e.ownerEmail || '', e.dogName, e.dogBreed, e.size, e.regType,
     e.regNo, e.hasProof ? 'Y' : 'N', e.marketingAgree ? 'Y' : 'N', (e.consentAt || e.createdAt),
     e.biteHistory || '', e.biteMemo || '', e.chasePrey || '', e.chaseMemo || '', e.healthNotes || '',
-    e.checkedIn ? '입장완료' : '대기', e.checkedInAt
+    e.checkedIn ? '입장완료' : '대기', e.checkedInAt,
+    e.regCheckStatus === 'matched' ? '확인됨' : (e.regCheckStatus === 'not_found' ? '일치없음' : (e.regCheckStatus === 'error' ? '조회오류' : '')),
+    (e.regDb && e.regDb.dogNm) || '', e.vaccineLabel || ''
   ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
   const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
