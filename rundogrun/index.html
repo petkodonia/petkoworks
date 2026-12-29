@@ -2269,7 +2269,7 @@ async function runVaccineCheck(dataUrl) {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'vaccineCheck', image: dataUrl })
-    }, 60000);
+    }, 90000);
   } catch (e) { d = null; }
   if (!d || typeof d !== 'object') {
     paintVaccine({ status: 'error', badge: 'red', badgeText: '🔴 판별 오류', label: '판별 오류',
