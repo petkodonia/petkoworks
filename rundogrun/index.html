@@ -1013,6 +1013,21 @@ input:focus, select:focus, textarea:focus {
   color: var(--gold);
   margin-bottom: 2px;
 }
+.video-caption {
+  margin: 8px 2px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--forest);
+  line-height: 1.4;
+}
+.video-fallback-link {
+  display: none;
+  margin-top: 2px;
+  background: var(--petko);
+  color: #FFFFFF;
+  padding: 11px 18px;
+  text-decoration: none;
+}
 .watch-progress-wrap {
   margin-top: 10px;
   background: var(--bg-deep);
@@ -1525,7 +1540,13 @@ input:focus, select:focus, textarea:focus {
         <h2 class="card-title"><span><span class="step-num">4</span>안전교육 영상 시청 (필수)</span><span id="videoStatusBadge" class="status-pill status-warn">미시청</span></h2>
 
         <div class="video-frame" id="videoFrame">
-          <video id="safetyVideo" playsinline controls controlsList="nodownload noplaybackrate" style="display:none;"></video>
+          <video id="safetyVideo" playsinline preload="metadata" controls controlsList="nodownload noplaybackrate" style="display:none;"></video>
+          <div id="videoFallback" class="video-placeholder" style="display:none;">
+            <span class="vp-badge">영상 연결 확인</span>
+            <div class="vp-title">안전교육 영상을 불러오지 못했어요</div>
+            <div id="videoFallbackMsg" class="vp-sub"></div>
+            <a id="videoFallbackLink" class="btn video-fallback-link" href="https://works.petkodonia.com/rundogrun/" target="_blank" rel="noopener">브라우저에서 영상 보기 ↗</a>
+          </div>
           <div id="videoPlaceholder" class="video-placeholder">
             <span class="vp-badge">필수 시청 · 건너뛰기 제한</span>
             <div class="vp-title">하양목장 반려견 체험 안전교육</div>
@@ -1538,6 +1559,7 @@ input:focus, select:focus, textarea:focus {
             <button id="demoPlayBtn" class="btn" type="button" style="background:var(--petko); color:#FFFFFF; padding:11px 18px;">▶ 데모 영상 시청 시작 (6초)</button>
           </div>
         </div>
+        <div id="videoCaption" class="video-caption" style="display:none;"></div>
 
         <div class="watch-progress-wrap" aria-label="영상 시청 진행률">
           <div id="watchProgressBar" class="watch-progress-bar"></div>
@@ -2060,14 +2082,18 @@ document.getElementById('clearSigBtn').addEventListener('click', () => {
 
 // --- 5-Step Sequential Wizard & Safety Video Gate ---
 const SAFETY_VIDEO_CONFIG = {
-  // 오늘 만들어 주실 안전교육 영상 URL 또는 data URI를 여기에 넣으면 실제 <video>가 자동 재생됩니다.
-  url: '',
-  poster: ''
+  // 하양목장 반려견 체험 안전·방한 가이드 웹본 (1280×720 · 약 92초) — works.petkodonia.com/rundogrun/ 호스팅
+  url: 'https://works.petkodonia.com/rundogrun/safety-guide.mp4',
+  poster: 'https://works.petkodonia.com/rundogrun/safety-poster.jpg',
+  title: '하양목장 반려견 체험 안전·방한 가이드 (약 92초)',
+  durationSec: 92
 };
 
 let currentStep = 1;
 let videoWatched = false;
 let demoTimer = null;
+let safetyMaxWatched = 0;          // 가장 멀리 시청한 지점(초) — 앞으로 건너뛰기 차단 기준
+const SAFETY_SEEK_TOLERANCE = 1.5; // 초 (이 안의 소폭 이동은 허용)
 
 function setStep(n) {
   currentStep = n;
@@ -2097,11 +2123,12 @@ function unlockSafetyVideo(sourceLabel) {
   note.className = 'lock-note unlocked';
   const nextBtn = document.getElementById('toPledgeBtn');
   nextBtn.disabled = false;
-  nextBtn.textContent = '다음: 안전서약서 작성하기';
+  nextBtn.textContent = '다음 단계 · 안전서약서 서명';
 }
 
 function resetSafetyVideo() {
   videoWatched = false;
+  safetyMaxWatched = 0;
   if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
   document.getElementById('watchProgressBar').style.width = '0%';
   document.getElementById('watchPercent').textContent = '0%';
@@ -2130,29 +2157,76 @@ function resetSafetyVideo() {
 (function initSafetyVideo() {
   const v = document.getElementById('safetyVideo');
   const ph = document.getElementById('videoPlaceholder');
-  if (SAFETY_VIDEO_CONFIG.url) {
-    v.src = SAFETY_VIDEO_CONFIG.url;
-    if (SAFETY_VIDEO_CONFIG.poster) v.poster = SAFETY_VIDEO_CONFIG.poster;
-    v.style.display = 'block';
-    ph.style.display = 'none';
-    let maxWatched = 0;
-    v.addEventListener('timeupdate', () => {
-      if (!v.seeking) maxWatched = Math.max(maxWatched, v.currentTime);
-      if (v.duration > 0) {
-        const pct = Math.min(100, Math.round((maxWatched / v.duration) * 100));
-        document.getElementById('watchProgressBar').style.width = pct + '%';
-        document.getElementById('watchPercent').textContent = pct + '%';
-      }
-    });
-    v.addEventListener('seeking', () => {
-      // Prevent skipping ahead beyond watched point
-      if (v.currentTime > maxWatched + 1.5 && !videoWatched) {
-        v.currentTime = maxWatched;
-        showMsg('안전교육 영상은 건너뛸 수 없어요. 끝까지 시청해 주세요.', 'err');
-      }
-    });
-    v.addEventListener('ended', () => unlockSafetyVideo('안전교육 영상 시청 완료! 이제 안전서약서로 이동할 수 있어요.'));
-  }
+  const fb = document.getElementById('videoFallback');
+  const cap = document.getElementById('videoCaption');
+  if (!SAFETY_VIDEO_CONFIG.url) return;
+
+  const cfgTitle = SAFETY_VIDEO_CONFIG.title || '하양목장 반려견 체험 안전교육 영상';
+  v.setAttribute('aria-label', cfgTitle);
+  v.title = cfgTitle;
+  v.style.display = 'block';
+  ph.style.display = 'none';
+  if (cap) { cap.textContent = '▶ ' + cfgTitle; cap.style.display = 'block'; }
+
+  // 영상을 불러오지 못했을 때(앱 내 미니앱 외부 네트워크 차단 · 오프라인 등) 자연스럽게 안내
+  const showVideoFallback = () => {
+    if (videoWatched) return;
+    v.style.display = 'none';
+    if (cap) cap.style.display = 'none';
+    const msg = document.getElementById('videoFallbackMsg');
+    const link = document.getElementById('videoFallbackLink');
+    if (location.hostname === 'works.petkodonia.com') {
+      msg.innerHTML = '잠시 네트워크 상태를 확인한 뒤 페이지를 새로고침해 주세요.';
+      if (link) link.style.display = 'none';
+    } else {
+      msg.innerHTML = '지금 보는 앱 화면에서는 외부 영상 재생이 막혀 있어요.<br>아래 버튼으로 브라우저에서 열면 영상 시청부터 안전서약서 서명·제출까지 그대로 진행할 수 있어요.';
+      if (link) link.style.display = 'inline-flex';
+    }
+    if (fb) fb.style.display = 'block';
+  };
+
+  const unlockFromVideo = () => unlockSafetyVideo('안전교육 영상 시청 완료! 이제 안전서약서로 이동할 수 있어요.');
+  const updateWatchProgress = () => {
+    if (v.duration > 0) {
+      const pct = Math.min(100, Math.round((safetyMaxWatched / v.duration) * 100));
+      document.getElementById('watchProgressBar').style.width = pct + '%';
+      document.getElementById('watchPercent').textContent = pct + '%';
+    }
+  };
+
+  v.addEventListener('error', showVideoFallback);
+
+  v.addEventListener('timeupdate', () => {
+    if (v.seeking || videoWatched) return;
+    // 일부 브라우저에서 seeking 이벤트 없이 앞으로 튀는 경우도 차단
+    if (v.currentTime > safetyMaxWatched + SAFETY_SEEK_TOLERANCE) {
+      v.currentTime = safetyMaxWatched;
+      showMsg('안전교육 영상은 건너뛸 수 없어요. 끝까지 시청해 주세요.', 'err');
+      return;
+    }
+    safetyMaxWatched = Math.max(safetyMaxWatched, v.currentTime);
+    updateWatchProgress();
+    // ended 이벤트가 누락되는 일부 모바일 브라우저 대비: 끝까지 재생되면 해제
+    if (v.duration > 0 && v.currentTime >= v.duration - 0.25) unlockFromVideo();
+  });
+
+  v.addEventListener('seeking', () => {
+    // Ensure watched point
+    if (!videoWatched && v.currentTime > safetyMaxWatched + SAFETY_SEEK_TOLERANCE) {
+      v.currentTime = safetyMaxWatched;
+      showMsg('안전교육 영상은 건너뛸 수 없어요. 끝까지 시청해 주세요.', 'err');
+    }
+  });
+
+  v.addEventListener('pause', () => {
+    if (!videoWatched && v.duration > 0 && v.currentTime >= v.duration - 0.25) unlockFromVideo();
+  });
+
+  v.addEventListener('ended', unlockFromVideo);
+
+  v.src = SAFETY_VIDEO_CONFIG.url;
+  if (SAFETY_VIDEO_CONFIG.poster) v.poster = SAFETY_VIDEO_CONFIG.poster;
+  v.load();
 })();
 
 // Demo playback simulator when no real video file is uploaded yet
