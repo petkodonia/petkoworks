@@ -257,28 +257,60 @@ input[type=range].range::-moz-range-thumb { width: 24px; height: 24px; border-ra
 .preview-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .preview-row .select-wrap { flex: 1; min-width: 0; }
 
-/* 타임테이블 목록 */
+/* 타임테이블 목록 — 아코디언(기본 전부 접힘 · 탭하면 상세 펼침) */
+.tt-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tt-sec-head > span { min-width: 0; }
+.tt-toggle-all { flex: 0 0 auto; border: 1.5px solid var(--forest); background: var(--card); color: var(--forest); font-size: 11.5px; font-weight: 900; padding: 0 11px; border-radius: 999px; min-height: 44px; white-space: nowrap; }
+.tt-toggle-all:active { transform: scale(.96); background: var(--forest-soft); }
 .tt-item { background: var(--card); border-radius: 16px; margin-bottom: 8px; overflow: hidden; }
 .tt-item.live { box-shadow: inset 0 0 0 2px var(--forest); }
 .tt-item.past { opacity: .72; }
 .tt-head {
   display: flex; align-items: center; gap: 10px; width: 100%;
   background: transparent; border: 0; text-align: left; cursor: pointer;
-  padding: 13px 14px; min-height: 60px; color: inherit;
+  padding: 10px 14px; min-height: 64px; color: inherit;
+  touch-action: manipulation;
 }
+.tt-head:active { background: var(--fill); }
 .tt-time {
-  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13.5px; font-weight: 800;
-  color: var(--forest); white-space: nowrap; min-width: 94px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; font-weight: 800;
+  color: var(--forest); white-space: nowrap; flex: 0 0 auto;
 }
 .tt-item.live .tt-time { color: var(--ok); }
-.tt-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; line-height: 1.3; }
-.tt-chev { font-size: 14px; color: var(--muted); transition: transform .15s ease-out; }
+.tt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.tt-titlerow { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.tt-short { min-width: 0; font-size: 15.5px; font-weight: 900; line-height: 1.25; letter-spacing: -0.01em; }
+.tt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.tt-place-badge, .tt-sum-chip {
+  display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800;
+  border-radius: 999px; padding: 2px 8px; line-height: 1.35; white-space: nowrap;
+  background: var(--fill); color: var(--muted);
+}
+.tt-place-badge.farm { background: var(--forest-soft); color: var(--ok); }
+.tt-place-badge.pension { background: var(--petko-soft); color: var(--danger-ink); }
+.tt-place-badge.move { background: var(--fill-2); color: var(--ink); }
+.tt-sum-chip.role { background: var(--forest-soft); color: var(--ink); }
+.tt-sum-chip.who.set { background: var(--forest); color: #fff; }
+.tt-sum-chip.who.unassigned { background: var(--warn-soft); color: var(--warn-ink); }
+.tt-chev { font-size: 14px; color: var(--muted); transition: transform .15s ease-out; flex: 0 0 auto; }
 .tt-item.open .tt-chev { transform: rotate(180deg); }
 .tt-now-tag {
   background: var(--forest); color: #fff; font-size: 10.5px; font-weight: 900;
-  border-radius: 999px; padding: 2px 7px; margin-left: 4px; white-space: nowrap;
+  border-radius: 999px; padding: 2px 7px; margin-left: 2px; white-space: nowrap;
 }
-.tt-body { padding: 0 14px 14px; }
+.tt-body { padding: 4px 14px 14px; border-top: 1px dashed var(--line); }
+@media (prefers-color-scheme: dark) {
+  .tt-sum-chip.who.unassigned { color: #FFE08A; }
+}
+@media (max-width: 350px) {
+  .tt-head { gap: 8px; padding: 10px 11px; }
+  .tt-time { font-size: 11.5px; }
+  .tt-short { font-size: 14px; }
+  .tt-meta { gap: 3px; }
+  .tt-place-badge, .tt-sum-chip { font-size: 10px; padding: 2px 6px; }
+  .tt-sec-head { gap: 6px; }
+  .tt-toggle-all { font-size: 11px; padding: 0 9px; }
+}
 .tt-block-label { font-size: 12px; font-weight: 800; color: var(--muted); margin: 10px 0 4px; }
 .tt-detail { font-size: 14px; line-height: 1.6; }
 .tt-caution { font-size: 13.5px; line-height: 1.55; color: var(--danger-ink); background: var(--danger-soft); border-radius: 12px; padding: 10px 12px; margin-top: 4px; }
@@ -540,12 +572,12 @@ a.btn { text-decoration: none; }
 .live-roles .role-chip.unassigned b { color: #FFC2C9; text-decoration: underline dotted; }
 .tt-head { cursor: pointer; }
 .tt-roles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.tt-place { display: block; font-size: 11.5px; font-weight: 800; color: var(--muted); margin-top: 3px; }
 .role-chip { display: inline-flex; align-items: center; gap: 3px; border: 0; cursor: pointer; font-family: inherit; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 8px; background: var(--fill); color: var(--muted); line-height: 1.25; min-height: 26px; }
 .role-chip b { font-weight: 900; color: var(--forest); }
 .role-chip.unassigned { background: var(--warn-soft); color: var(--warn-ink); }
 .role-chip.unassigned b { color: var(--warn-ink); text-decoration: underline dotted; }
 
-.tt-place { display: block; font-size: 11.5px; font-weight: 800; color: var(--muted); margin-top: 3px; }
 .tt-sub { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
 .tt-sub-row { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; background: var(--fill); border-radius: 10px; padding: 7px 10px; }
 .tt-sub-row b { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--forest); white-space: nowrap; }
@@ -1196,7 +1228,7 @@ button, a, label, input, select, textarea, .btn, .tab, .tnav, .fab, .subtab, .ro
         </div>
       </div>
 
-      <div class="sec-title">전체 타임테이블 — 탭하면 세부 내용·주의사항·체크리스트</div>
+      <div class="sec-title tt-sec-head"><span>전체 타임테이블 — 탭하면 상세 펼침</span><button class="btn small tt-toggle-all" id="ttToggleAll" type="button" aria-pressed="false" onclick="toggleAllTT()">모두 펼치기</button></div>
       <div id="ttList"></div>
 
       <div class="sec-title">현장 안전수칙 — 탭해서 펼치기</div>
@@ -1622,7 +1654,7 @@ const TIMETABLE = [
     ],
   },
   {
-    id: 'bbq', start: '12:20', end: '14:00', short: '바비큐 식사 & 시상·경품 추첨',
+    id: 'bbq', start: '12:20', end: '14:00', short: '바비큐·시상·경품 추첨',
     title: '바비큐 식사 & 시상·경품 추첨 (펜션) — 13:00 시상 예정 · 13:20 경품 추첨 예정',
     place: '펜션 (반스힐리조트)',
     roles: ['barbecue', 'awardprep', 'lead'],
@@ -1843,7 +1875,7 @@ const EMERGENCY = [
 /* ── 6. 행사 크루·파트너 연락처 (행사 크루 9명 / 현장·파트너 2곳 / 비상 2곳) ── */
 /* ※ 이 페이지(크루 전용 · 폐쇄 로그인 안쪽)에만 존재. 고객 체크인 페이지에는 넣지 않는다. */
 const CREW_ROSTER = [
-  { key: 'cheon', name: '천성욱 두목', short: '천성욱', title: '두목', org: '펫코도니아', phone: '010-4421-8904' },
+  { key: 'cheon', name: '천성욱 대표', short: '천성욱', title: '대표', org: '펫코도니아', phone: '010-4421-8904' },
   { key: 'jieun', name: '지은석 프로', short: '지은석', title: '프로', org: '펫코도니아', phone: '010-8103-6240' },
   { key: 'kimys', name: '김영상 프로', short: '김영상', title: '프로', org: '펫코도니아', phone: '010-5403-2456' },
   { key: 'parkjg', name: '박종관 프로', short: '박종관', title: '프로', org: '펫코도니아', phone: '010-9507-6817' },
@@ -2100,7 +2132,16 @@ function getSlotChecks(id) {
   try { return JSON.parse(localStorage.getItem(PREFIX + 'slotcheck_' + id) || '{}'); } catch (e) { return {}; }
 }
 function getRR(roleId) {
-  try { return JSON.parse(localStorage.getItem(PREFIX + 'rr_' + roleId) || '{}'); } catch (e) { return {}; }
+  try {
+    const o = JSON.parse(localStorage.getItem(PREFIX + 'rr_' + roleId) || '{}');
+    if (o && typeof o === 'object') {
+      let dirty = false;
+      if (o.name) { const n = normalizeCrewDisplayName(o.name); if (n !== o.name) { o.name = n; dirty = true; } }
+      if (Array.isArray(o.members)) o.members.forEach(m => { if (m && m.name) { const n = normalizeCrewDisplayName(m.name); if (n !== m.name) { m.name = n; dirty = true; } } });
+      if (dirty) localStorage.setItem(PREFIX + 'rr_' + roleId, JSON.stringify(o));
+    }
+    return o;
+  } catch (e) { return {}; }
 }
 function saveRR(roleId, patch) {
   const cur = getRR(roleId);
@@ -2312,8 +2353,10 @@ function getSlotRoles(slotId) {
     if (Array.isArray(raw)) {
       // 예전에 저장된 '입차·주차 / 출차 유도' 프리셋은 제거하고 유지 (데이터 정리)
       const cleaned = raw.filter(r => !isParkingRoleItem(r));
-      if (cleaned.length !== raw.length) saveSlotRoles(slotId, cleaned);
-      return cleaned;
+      let dirty = cleaned.length !== raw.length;
+      const fixed = cleaned.map(r => { const w = normalizeCrewDisplayName(r.who); if (w !== String(r.who || '')) { dirty = true; return Object.assign({}, r, { who: w }); } return r; });
+      if (dirty) saveSlotRoles(slotId, fixed);
+      return fixed;
     }
   } catch (e) { /* ignore */ }
   return (TT_ROLE_PRESETS[slotId] || []).map((pr, i) => ({ id: 'p_' + slotId + '_' + i, name: pr.name, memo: pr.memo || '', who: '' }));
@@ -2468,12 +2511,44 @@ function clearPreview() {
   renderLiveBoard(); renderTTList();
 }
 
+/* ── 타임테이블 접힘 카드 요약 (장소 배지 · 역할/담당자 요약 칩) ─────────── */
+function ttPlaceBadge(place) {
+  const p = String(place || '');
+  if (p.indexOf('→') >= 0) return { text: '목장→펜션', cls: 'move' };
+  if (p.indexOf('펜션') === 0) return { text: '펜션', cls: 'pension' };
+  if (p.indexOf('하양목장') === 0) return { text: '하양목장', cls: 'farm' };
+  return { text: p || '현장', cls: 'farm' };
+}
+function ttRoleSummaryHTML(slot) {
+  const roles = getSlotRoles(slot.id).filter(r => String(r.name || '').trim() || String(r.who || '').trim());
+  let roleCnt = roles.length;
+  let whoRaw = roles.map(r => String(r.who || '').trim()).filter(Boolean);
+  if (!roleCnt) {
+    const rrIds = slot.roles || [];
+    roleCnt = rrIds.length;
+    rrIds.forEach(id => rrNames(id).forEach(n => whoRaw.push(n)));
+  }
+  const names = [];
+  whoRaw.forEach(n => { const s = crewShortName(n); if (s && names.indexOf(s) < 0) names.push(s); });
+  let html = '<span class="tt-sum-chip role">🧩 ' + (roleCnt ? ('역할 ' + roleCnt) : '역할 없음') + '</span>';
+  if (roleCnt) {
+    if (names.length) {
+      const shown = names.slice(0, 2).join(' · ') + (names.length > 2 ? ' 외 ' + (names.length - 2) + '명' : '');
+      html += '<span class="tt-sum-chip who set">👤 ' + esc(shown) + '</span>';
+    } else {
+      html += '<span class="tt-sum-chip who unassigned">👤 미배정</span>';
+    }
+  }
+  return html;
+}
+
 function renderTTList() {
   const now = currentMinutes();
   const info = slotStateAt(now);
   const liveId = info.kind === 'live' ? info.slot.id : null;
-  if (!ttTouched && liveId) openTT = new Set([liveId]);
   const wrap = document.getElementById('ttList');
+  if (!wrap) return;
+  // 기본은 전부 접힘 — 현재 진행 슬롯은 상단 라이브 카드가 강조하므로 목록은 접힌 상태로 둔다
   wrap.innerHTML = TIMETABLE.map(slot => {
     const sMin = hmToMin(slot.start), eMin = hmToMin(slot.end);
     const isLive = slot.id === liveId;
@@ -2481,14 +2556,18 @@ function renderTTList() {
     const open = openTT.has(slot.id);
     const checks = getSlotChecks(slot.id);
     const done = slot.checklist.filter((_, i) => checks[i]).length;
+    const pb = ttPlaceBadge(slot.place);
     return '<div class="tt-item ' + (isLive ? 'live ' : '') + (isPast ? 'past ' : '') + (open ? 'open' : '') + '" data-tt="' + slot.id + '">' +
-      '<div class="tt-head" role="button" tabindex="0" onclick="toggleTT(\'' + slot.id + '\')">' +
+      '<div class="tt-head" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false') + '" onclick="toggleTT(\'' + slot.id + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTT(\'' + slot.id + '\');}">' +
         '<span class="tt-time">' + slot.start + '~' + slot.end + '</span>' +
-        '<span class="tt-name">' + esc(slot.title) + (isLive ? '<span class="tt-now-tag">지금</span>' : '') +
-          (slot.place ? '<span class="tt-place">📍 ' + esc(slot.place) + '</span>' : '') +
-          '<span class="tt-roles">' + (slotRoleChipsHTML(slot.id) || rolesRowHTML(slot.roles)) + '</span>' +
+        '<span class="tt-main">' +
+          '<span class="tt-titlerow"><span class="tt-short">' + esc(slot.short) + '</span>' + (isLive ? '<span class="tt-now-tag">지금</span>' : '') + '</span>' +
+          '<span class="tt-meta">' +
+            '<span class="tt-place-badge ' + pb.cls + '">📍 ' + esc(pb.text) + '</span>' +
+            ttRoleSummaryHTML(slot) +
+          '</span>' +
         '</span>' +
-        '<span class="tt-chev">▾</span>' +
+        '<span class="tt-chev" aria-hidden="true">▾</span>' +
       '</div>' +
       (open ? '<div class="tt-body">' +
         (slot.subschedule ? '<div class="tt-block-label">세부 일정</div><div class="tt-sub">' + slot.subschedule.map(x => '<div class="tt-sub-row"><b>' + esc(x.time) + '</b><span>' + esc(x.name) + '</span></div>').join('') + '</div>' : '') +
@@ -2505,7 +2584,16 @@ function renderTTList() {
       '</div>' : '') +
     '</div>';
   }).join('');
+  const allOpen = TIMETABLE.length > 0 && TIMETABLE.every(s => openTT.has(s.id));
+  const btn = document.getElementById('ttToggleAll');
+  if (btn) { btn.textContent = allOpen ? '모두 접기' : '모두 펼치기'; btn.setAttribute('aria-pressed', allOpen ? 'true' : 'false'); }
 }
+window.toggleAllTT = function () {
+  ttTouched = true;
+  const allOpen = TIMETABLE.length > 0 && TIMETABLE.every(s => openTT.has(s.id));
+  if (allOpen) openTT.clear(); else TIMETABLE.forEach(s => openTT.add(s.id));
+  renderTTList();
+};
 
 function renderSafetyList() {
   document.getElementById('safetyList').innerHTML = SAFETY.map(s => {
@@ -4758,7 +4846,19 @@ function findCrewByName(v) {
   if (!q) return null;
   return CREW_ROSTER.find(c => normCrewName(c.name) === q || normCrewName(c.short) === q || normCrewName(c.title ? c.short + c.title : c.short) === q) || null;
 }
-function normCrewName(s) { return String(s == null ? '' : s).replace(/\s+/g, '').replace(/(두목|프로|트레이너|수의테크니션|톡켓|펫코도니아)/g, '').toLowerCase(); }
+function normCrewName(s) { return String(s == null ? '' : s).replace(/\s+/g, '').replace(/(대표|프로|트레이너|수의테크니션|톡켓|펫코도니아)/g, '').toLowerCase(); }
+function crewShortName(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  const c = CREW_ROSTER.find(x => x.name === s || x.short === s || normCrewName(x.name) === normCrewName(s) || normCrewName(x.short) === normCrewName(s));
+  return c ? c.short : s;
+}
+function normalizeCrewDisplayName(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return s;
+  const c = CREW_ROSTER.find(x => x.short && s.indexOf(x.short) === 0);
+  return c ? c.name : s;
+}
 window.saveRRField = function (roleId, memberIdx, field, value) {
   const r = RR_ROLES.find(x => x.id === roleId);
   if (!r) return;
@@ -4963,7 +5063,7 @@ const CREW_SESS_KEY = PREFIX + 'auth_session_v2';
 /* 행사 크루 9명 계정 — 비밀번호는 평문 저장 없이 SHA-256(소금:비밀번호) 해시만 보관.
    이승섭(톡켓)은 비밀번호 미발급(hash '') — 관리자가 [🔐 크루 계정 관리]에서 설정하면 즉시 활성화. */
 const DEFAULT_CREW_ACCOUNTS = [
-  { id: 'A1', name: '천성욱', title: '두목', role: 'staff', label: '크루', salt: '1f7f3f3a318a3f16', hash: 'cbd13f3f118ae14cbc63820f57d3df695218dbbec9653f9da75ecd6789c96885', phone: '010-4421-8904', createdAt: '2027-01-01 09:00' },
+  { id: 'A1', name: '천성욱', title: '대표', role: 'staff', label: '크루', salt: '1f7f3f3a318a3f16', hash: 'cbd13f3f118ae14cbc63820f57d3df695218dbbec9653f9da75ecd6789c96885', phone: '010-4421-8904', createdAt: '2027-01-01 09:00' },
   { id: 'A2', name: '지은석', title: '프로', role: 'admin', label: '관리자', salt: '864cc8d62534a815', hash: '6d01b797291f884e0d4db8c1568b04250d3ef697ae4d1337702db79cdef97496', phone: '010-8103-6240', createdAt: '2027-01-01 09:00' },
   { id: 'A3', name: '김영상', title: '프로', role: 'staff', label: '크루', salt: '4390603914584e05', hash: '1be5636bdcda2d5cbe5f7cdbeb6c23a79f6c37e20d187b46a2f6c9e70607408b', phone: '010-5403-2456', createdAt: '2027-01-01 09:00' },
   { id: 'A4', name: '박종관', title: '프로', role: 'staff', label: '크루', salt: '0662946d47787435', hash: 'f935588b12141f55dc6c4703fc87fe7d7a84bcb739885f7a4b6b0631e0276625', phone: '010-9507-6817', createdAt: '2027-01-01 09:00' },
@@ -5051,7 +5151,12 @@ function randomSalt() {
 function loadCrewAccounts() {
   try {
     const raw = JSON.parse(localStorage.getItem(CREW_AUTH_KEY) || 'null');
-    if (Array.isArray(raw) && raw.length) return raw;
+    if (Array.isArray(raw) && raw.length) {
+      let dirty = false;
+      raw.forEach(a => { if (a && a.name === '천성욱' && a.title && a.title !== '대표') { a.title = '대표'; dirty = true; } });
+      if (dirty) saveCrewAccounts(raw);
+      return raw;
+    }
   } catch (e) { /* ignore */ }
   const seed = JSON.parse(JSON.stringify(DEFAULT_CREW_ACCOUNTS));
   try { localStorage.setItem(CREW_AUTH_KEY, JSON.stringify(seed)); } catch (e) { /* ignore */ }
@@ -5071,7 +5176,7 @@ function setAuthSession(s) {
   try { if (s) localStorage.setItem(CREW_SESS_KEY, JSON.stringify(s)); else localStorage.removeItem(CREW_SESS_KEY); } catch (e) { /* ignore */ }
 }
 function normLoginName(raw) {
-  return String(raw == null ? '' : raw).replace(/\s+/g, '').replace(/\(.*?\)/g, '').replace(/(두목|프로|트레이너|수의테크니션|톡켓|펫코도니아|관리자|크루|스태프)/g, '').toLowerCase();
+  return String(raw == null ? '' : raw).replace(/\s+/g, '').replace(/\(.*?\)/g, '').replace(/(대표|프로|트레이너|수의테크니션|톡켓|펫코도니아|관리자|크루|스태프)/g, '').toLowerCase();
 }
 function findAccountByName(accounts, raw) {
   const q = normLoginName(raw);
