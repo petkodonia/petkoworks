@@ -357,7 +357,7 @@ body {
 /* Navigation Tabs */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   margin: 14px 0 12px;
   background: var(--bg-deep);
@@ -611,6 +611,39 @@ input:focus, select:focus, textarea:focus {
 }
 
 .upload-box input[type="file"] { display: none; }
+
+/* 접종 증빙 — 카메라 촬영 / 앨범 선택 2버튼 (390px·320px 한 줄) */
+.upload-btn-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.upload-box .upload-btn-row label {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 6px;
+  margin-bottom: 0;
+  font-size: clamp(12px, 3.6vw, 13.5px);
+  line-height: 1.2;
+  white-space: nowrap;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.upload-box .upload-btn-row label.upload-btn-cam {
+  background: var(--forest);
+  border-color: var(--forest);
+  color: #FFFFFF;
+}
+
+.upload-box .upload-btn-row label:active {
+  transform: scale(0.985);
+  opacity: 0.9;
+}
 
 .preview-img {
   display: none;
@@ -1410,7 +1443,6 @@ input:focus, select:focus, textarea:focus {
   <nav class="tabs" role="tablist">
     <button class="tab-btn active" data-tab="form" type="button">사전 체크인</button>
     <button class="tab-btn" data-tab="pass" type="button">내 패스 (<span id="passCount">0</span>)</button>
-    <button class="tab-btn" data-tab="staff" type="button">스태프 관리</button>
   </nav>
 
   <!-- TAB 1: 5-Step Sequential Check-in Wizard -->
@@ -1546,8 +1578,12 @@ input:focus, select:focus, textarea:focus {
         <h2 class="card-title"><span><span class="step-num">2</span>광견병(1년 이내) · 접종 증빙 사진</span><span id="vaccineBadge" class="status-pill status-warn">미첨부</span></h2>
         <div class="vaccine-lead">예방접종 수첩·접종 확인서·병원 영수증을 <b>사진 1장</b>으로 찍어 올리면 AI가 <b>광견병·종합백신 접종일(1년 내 여부)·병원명</b>을 판별합니다. <span class="opt-label">선택 — 현장 확인으로 대체 가능</span></div>
         <div class="upload-box">
-          <label for="proofFile">📷 사진 찍기 / 앨범에서 선택</label>
-          <input id="proofFile" type="file" accept="image/*">
+          <div class="upload-btn-row">
+            <label for="proofInputCam" class="upload-btn-cam">📷 카메라로 촬영</label>
+            <label for="proofInputLib">🖼️ 앨범에서 선택</label>
+          </div>
+          <input id="proofInputCam" type="file" accept="image/*" capture="environment">
+          <input id="proofInputLib" type="file" accept="image/*">
           <div id="proofName" class="hint" style="margin-top:6px;">수첩·병원 확인증·접종 증명서·접종 앱 화면 캡처 가능</div>
           <img id="proofPreview" class="preview-img" alt="접종 증빙 사진 미리보기">
         </div>
@@ -1676,7 +1712,7 @@ input:focus, select:focus, textarea:focus {
             <textarea id="healthNotes" rows="2" placeholder="예: 심장·관절 질환, 복용 중인 약, 발정기·임신 여부 등 (없으면 비워 두세요)"></textarea>
           </div>
         </div>
-        <div class="hint" style="margin-top:6px;">※ '있음'을 선택하면 스태프 관리 화면에 ⚠ 고지 배지가 표시되어 현장 동선·리드줄을 미리 조정합니다.</div>
+        <div class="hint" style="margin-top:6px;">※ '있음'을 선택하면 현장 스태프 확인 화면에 ⚠ 고지 배지가 표시되어 현장 동선·리드줄을 미리 조정합니다.</div>
       </div>
 
       <div class="card">
@@ -1731,7 +1767,7 @@ input:focus, select:focus, textarea:focus {
               <button id="clearSigBtn" class="btn btn-soft" style="min-height:32px; padding:4px 10px; font-size:12px;" type="button">지우기</button>
             </div>
           </div>
-          <div class="hint">위 전자서명은 보호자 성명 · 반려견 이름 · 동의 일시와 함께 번호표 패스와 스태프 상세에 저장됩니다.</div>
+          <div class="hint">위 전자서명은 보호자 성명 · 반려견 이름 · 동의 일시와 함께 번호표 패스와 현장 스태프 확인 자료에 저장됩니다.</div>
         </div>
       </div>
 
@@ -1744,25 +1780,8 @@ input:focus, select:focus, textarea:focus {
 
   <!-- TAB 2: Issued Digital Pass -->
   <section id="tab-pass" class="panel">
+    <div class="hint" style="text-align:center; margin:0 0 10px; font-weight:700;">📱 현장 스탭에게 이 화면을 보여 주세요</div>
     <div id="passList"></div>
-  </section>
-
-  <!-- TAB 3: Staff Check-in Desk -->
-  <section id="tab-staff" class="panel">
-    <div class="stats-grid">
-      <div class="stat-tile"><strong id="statTotal">0</strong><span>사전 등록</span></div>
-      <div class="stat-tile"><strong id="statIn" style="color:var(--ok);">0</strong><span>입장 완료</span></div>
-      <div class="stat-tile"><strong id="statWait" style="color:var(--orange);">0</strong><span>입장 대기</span></div>
-    </div>
-
-    <div class="card">
-      <div class="input-row" style="margin-bottom:10px;">
-        <input id="staffSearch" type="search" placeholder="이름 · 반려견 · 전화 · 이메일 · 번호표 검색">
-        <button id="exportCsvBtn" class="btn btn-outline" type="button">CSV 저장</button>
-      </div>
-      <div class="hint" style="margin-bottom:8px;">체크인 버튼 한 번으로 현장 입장 처리됩니다. (브라우저 로컬 저장 기준)</div>
-      <div id="staffList"></div>
-    </div>
   </section>
 
   <div class="footer-info">
@@ -1920,7 +1939,6 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + t));
     if (t === 'pass') renderPasses();
-    if (t === 'staff') renderStaff();
   });
 });
 
@@ -2299,10 +2317,12 @@ async function runVaccineCheck(dataUrl) {
   });
 }
 
-// Proof image resize & preview → 접종 증빙 AI 판별
-document.getElementById('proofFile').addEventListener('change', (e) => {
-  const file = e.target.files && e.target.files[0];
+// Proof image resize & preview → 접종 증빙 AI 판별 (카메라·앨범 공용 핸들러)
+function handleProofFileChange(e) {
+  const input = e.target;
+  const file = input.files && input.files[0];
   if (!file) return;
+  input.value = ''; // 같은 사진을 다시 골라도 change가 발생하도록 비움
   document.getElementById('proofName').textContent = '첨부됨: ' + file.name;
   const reader = new FileReader();
   reader.onload = () => {
@@ -2327,6 +2347,11 @@ document.getElementById('proofFile').addEventListener('change', (e) => {
     img.src = reader.result;
   };
   reader.readAsDataURL(file);
+}
+
+['proofInputCam', 'proofInputLib'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', handleProofFileChange);
 });
 
 // Signature Canvas
@@ -2678,7 +2703,8 @@ document.getElementById('submitBtn').addEventListener('click', () => {
   document.getElementById('regOwnerName').value = document.getElementById('ownerName').value.trim();
   regOwnerNameEdited = false;
   resetRegAndVaccineUI();
-  document.getElementById('proofFile').value = '';
+  document.getElementById('proofInputCam').value = '';
+  document.getElementById('proofInputLib').value = '';
   document.getElementById('proofPreview').style.display = 'none';
   document.getElementById('proofName').textContent = '수첩·병원 확인증·접종 증명서·접종 앱 화면 캡처 가능';
   proofDataUrl = '';
@@ -2771,114 +2797,6 @@ function renderPasses() {
     </div>
   `).join('');
 }
-
-function renderNoticeBlock(e) {
-  const rows = [];
-  if (e.biteHistory === '있음') rows.push(`<div><b>입질·물림 이력:</b> 있음${e.biteMemo ? ' — ' + escapeHtml(e.biteMemo) : ''}</div>`);
-  if (e.chasePrey === '있음') rows.push(`<div><b>다른 동물 추격 성향:</b> 있음${e.chaseMemo ? ' — ' + escapeHtml(e.chaseMemo) : ''}</div>`);
-  if (e.healthNotes) rows.push(`<div><b>건강상 주의:</b> ${escapeHtml(e.healthNotes)}</div>`);
-  if (!rows.length) return '';
-  return `<div class="staff-notice"><div class="sn-head">⚠ 사전 고지 · 현장 확인 필요</div>${rows.join('')}</div>`;
-}
-
-function renderStaff() {
-  const all = loadEntries();
-  const q = document.getElementById('staffSearch').value.trim().toLowerCase();
-  const filtered = all.filter(e => {
-    if (!q) return true;
-    return [e.ticketNo, e.ownerName, e.ownerPhone, e.ownerEmail, e.dogName, e.dogBreed, e.regNo, e.biteMemo, e.chaseMemo, e.healthNotes]
-      .join(' ').toLowerCase().includes(q);
-  });
-
-  const inCount = all.filter(e => e.checkedIn).length;
-  document.getElementById('statTotal').textContent = String(all.length);
-  document.getElementById('statIn').textContent = String(inCount);
-  document.getElementById('statWait').textContent = String(all.length - inCount);
-
-  const wrap = document.getElementById('staffList');
-  if (!filtered.length) {
-    wrap.innerHTML = `<div class="empty-state">${all.length ? '검색 결과가 없습니다.' : '등록된 참가팀이 아직 없습니다.'}</div>`;
-    return;
-  }
-
-  wrap.innerHTML = filtered.map(e => `
-    <div class="staff-item ${e.checkedIn ? 'checked' : ''}">
-      <div class="staff-top">
-        <div>
-          <strong style="font-size:16px;">${escapeHtml(e.ticketNo)} · ${escapeHtml(e.dogName)}</strong>
-          <div style="font-size:13px; color:var(--ink-muted);">${escapeHtml(e.ownerName)} / ${escapeHtml(e.ownerPhone)} / ${escapeHtml(e.dogBreed)}</div>
-          <div style="font-size:13px; color:var(--ink-muted);">✉️ ${e.ownerEmail ? escapeHtml(e.ownerEmail) : '이메일 미입력'}</div>
-          <div style="font-size:11.5px; color:var(--ink-muted);">동의 일시 ${escapeHtml(e.consentAt || e.createdAt)} · 보호자 ${escapeHtml(e.ownerName)} · 반려견 ${escapeHtml(e.dogName)} 전자서명</div>
-        </div>
-        <span class="status-pill ${e.checkedIn ? 'status-ok' : 'status-gold'}">${e.checkedIn ? '입장 완료' : '대기'}</span>
-      </div>
-      <div class="staff-badges">
-        <span class="status-pill status-ok">연락처 인증</span>
-        <span class="status-pill status-ok">서약·서명 완료</span>
-        <span class="status-pill ${e.regFormatOk || e.hasProof ? 'status-ok' : 'status-warn'}">${escapeHtml(e.regType)}${e.regNo ? ' · ' + escapeHtml(e.regNo.slice(-4)) : ''}</span>
-        ${regCheckPillHtml(e)}
-        ${vaccinePillHtml(e)}
-        <span class="status-pill status-gold">${escapeHtml(e.size)}</span>
-        ${e.biteHistory === '있음'
-          ? '<span class="status-pill status-warn">⚠ 입질·물림 이력 있음</span>'
-          : (e.biteHistory ? '<span class="status-pill status-neutral">입질 이력 없음</span>' : '')}
-        ${e.chasePrey === '있음'
-          ? '<span class="status-pill status-warn">⚠ 다른 동물 추격 성향</span>'
-          : (e.chasePrey ? '<span class="status-pill status-neutral">추격 성향 없음</span>' : '')}
-        ${e.healthNotes ? '<span class="status-pill status-warn">건강 주의사항</span>' : ''}
-      </div>
-      ${renderNoticeBlock(e)}
-      <div class="staff-actions">
-        <button class="btn ${e.checkedIn ? 'btn-soft' : 'btn-primary'}" style="flex:1;" type="button" onclick="toggleCheckin('${e.id}')">
-          ${e.checkedIn ? '입장 취소' : '입장 완료 (번호표 발급)'}
-        </button>
-        <button class="btn btn-danger" type="button" onclick="deleteItem('${e.id}')">삭제</button>
-      </div>
-    </div>
-  `).join('');
-}
-
-window.toggleCheckin = function(id) {
-  const list = loadEntries();
-  const item = list.find(x => x.id === id);
-  if (!item) return;
-  const now = new Date();
-  const pad = n => String(n).padStart(2, '0');
-  item.checkedIn = !item.checkedIn;
-  item.checkedInAt = item.checkedIn ? `${pad(now.getHours())}:${pad(now.getMinutes())}` : '';
-  saveEntry(item);
-  renderStaff();
-};
-
-window.deleteItem = function(id) {
-  removeEntry(id);
-  updateCount();
-  renderStaff();
-};
-
-document.getElementById('staffSearch').addEventListener('input', renderStaff);
-
-document.getElementById('exportCsvBtn').addEventListener('click', () => {
-  const list = loadEntries();
-  if (!list.length) return;
-  const header = ['번호표','보호자','연락처','이메일','반려견','견종','체구','확인방식','등록번호','증빙첨부','마케팅동의','동의일시','입질물림이력','입질메모','추격성향','추격메모','건강주의','입장여부','입장시각','국가DB조회','국가DB동물명','접종AI판별'];
-  const rows = list.map(e => [
-    e.ticketNo, e.ownerName, e.ownerPhone, e.ownerEmail || '', e.dogName, e.dogBreed, e.size, e.regType,
-    e.regNo, e.hasProof ? 'Y' : 'N', e.marketingAgree ? 'Y' : 'N', (e.consentAt || e.createdAt),
-    e.biteHistory || '', e.biteMemo || '', e.chasePrey || '', e.chaseMemo || '', e.healthNotes || '',
-    e.checkedIn ? '입장완료' : '대기', e.checkedInAt,
-    e.regCheckStatus === 'matched' ? '확인됨' : (e.regCheckStatus === 'not_found' ? '일치없음' : (e.regCheckStatus === 'error' ? '조회오류' : '')),
-    (e.regDb && e.regDb.dogNm) || '', e.vaccineLabel || ''
-  ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
-  const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'hayang-ranch-checkin-20270110.csv';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-});
 
 updateCount();
 </script>
