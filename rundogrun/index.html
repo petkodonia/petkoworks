@@ -968,6 +968,10 @@ input:focus, select:focus, textarea:focus {
   object-fit: cover;
   background: #000;
 }
+.video-frame.is-fallback {
+  aspect-ratio: auto;
+  padding: 20px 16px;
+}
 .video-placeholder {
   position: relative;
   z-index: 2;
@@ -1543,7 +1547,7 @@ input:focus, select:focus, textarea:focus {
           <video id="safetyVideo" playsinline preload="metadata" controls controlsList="nodownload noplaybackrate" style="display:none;"></video>
           <div id="videoFallback" class="video-placeholder" style="display:none;">
             <span class="vp-badge">영상 연결 확인</span>
-            <div class="vp-title">안전교육 영상을 불러오지 못했어요</div>
+            <div class="vp-title">영상을 불러오지 못했어요</div>
             <div id="videoFallbackMsg" class="vp-sub"></div>
             <a id="videoFallbackLink" class="btn video-fallback-link" href="https://works.petkodonia.com/rundogrun/" target="_blank" rel="noopener">브라우저에서 영상 보기 ↗</a>
           </div>
@@ -2179,9 +2183,10 @@ function resetSafetyVideo() {
       msg.innerHTML = '잠시 네트워크 상태를 확인한 뒤 페이지를 새로고침해 주세요.';
       if (link) link.style.display = 'none';
     } else {
-      msg.innerHTML = '지금 보는 앱 화면에서는 외부 영상 재생이 막혀 있어요.<br>아래 버튼으로 브라우저에서 열면 영상 시청부터 안전서약서 서명·제출까지 그대로 진행할 수 있어요.';
+      msg.innerHTML = '지금 보는 앱 화면에서는 외부 영상 재생이 막혀 있어요.<br>아래 버튼으로 브라우저에서 열어 시청·서명까지 이어서 진행해 주세요.';
       if (link) link.style.display = 'inline-flex';
     }
+    document.getElementById('videoFrame').classList.add('is-fallback');
     if (fb) fb.style.display = 'block';
   };
 
