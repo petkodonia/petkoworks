@@ -1374,6 +1374,51 @@ input:focus, select:focus, textarea:focus {
 .card-title { word-break: keep-all; }
 .card-title > span:first-child { min-width: 0; }
 .card-title .status-pill { white-space: nowrap; flex-shrink: 0; }
+
+/* Step 1 · 카카오 1초 시작 카드 */
+.kakao-card { border: 1.5px solid #F2D900; }
+.kakao-card .card-title { font-size: 15px; gap: 6px; }
+.kakao-card .card-title .status-pill { font-size: 11px; padding: 2px 8px; max-width: 66%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn-kakao {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  min-height: 52px;
+  height: 52px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #FEE500;
+  color: #191919;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 12px rgba(254,229,0,0.32);
+  transition: transform 0.12s, opacity 0.12s;
+}
+.btn-kakao:active { transform: scale(0.98); }
+.btn-kakao:disabled { opacity: 0.72; cursor: default; }
+.btn-kakao.done { opacity: 0.9; }
+.kakao-hint { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--ink-muted); word-break: keep-all; }
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 2px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
 </style>
 </head>
 <body>
@@ -1428,7 +1473,7 @@ input:focus, select:focus, textarea:focus {
   <div class="mode-note">
     <div>ℹ️</div>
     <div>
-      <strong>연동 현황:</strong> Step 1 <b>이메일 6자리 인증번호 실제 발송·서버 검증 연결 완료</b> · 국가동물보호정보시스템 <b>동물등록 실시간 조회 연결 완료</b>(서버 프록시) · 예방접종 <b>사진 1장 AI 판별(🟢/🟡/🔴) 연결 완료</b> — Step 2에서 바로 확인합니다.<br>
+      <strong>연동 현황:</strong> Step 1 <b>카카오 1초 로그인(닉네임) + 이메일 6자리 인증번호 실제 발송·서버 검증 연결 완료</b> · 국가동물보호정보시스템 <b>동물등록 실시간 조회 연결 완료</b>(서버 프록시) · 예방접종 <b>사진 1장 AI 판별(🟢/🟡/🔴) 연결 완료</b> — Step 2에서 바로 확인합니다.<br>
       별도 <b>신청자 리스트(시트/엑셀)</b>는 아직 연결 전 — 지금은 입력·조회·서명·번호표 발급까지 바로 동작합니다.
     </div>
   </div>
@@ -1452,6 +1497,12 @@ input:focus, select:focus, textarea:focus {
 
     <!-- STEP 1: 본인인증 -->
     <div id="step-1" class="step-pane active">
+      <div class="card kakao-card" id="kakaoCard">
+        <h2 class="card-title"><span><span class="step-num">1</span>카카오 1초 시작</span><span id="kakaoAuthBadge" class="status-pill status-warn">미인증</span></h2>
+        <button id="kakaoLoginBtn" class="btn-kakao" type="button">💬 카카오로 1초 시작</button>
+        <div class="kakao-hint">카카오 계정(닉네임)으로 바로 인증해요. 카카오 인증을 마치면 이메일 6자리 인증번호는 건너뛰고 바로 다음 단계로 갑니다.</div>
+      </div>
+      <div class="auth-divider"><span>또는 이메일 인증번호로 진행하기</span></div>
       <div class="card">
         <h2 class="card-title"><span><span class="step-num">1</span>보호자 본인인증</span><span id="emailAuthBadge" class="status-pill status-warn">미인증</span></h2>
         <div class="grid-2">
@@ -1467,12 +1518,12 @@ input:focus, select:focus, textarea:focus {
         </div>
 
         <div class="field" style="margin-top:11px;">
-          <label for="ownerEmail">이메일 주소<span class="req">*</span></label>
+          <label for="ownerEmail">이메일 주소<span class="req" id="emailReqMark">*</span></label>
           <div class="input-row">
             <input id="ownerEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="example@email.com">
             <button id="sendEmailOtpBtn" class="btn btn-primary" type="button">인증번호 발송</button>
           </div>
-          <div class="hint">입력하신 이메일로 실제 6자리 인증번호가 발송돼요. (달리기 영상·기록도 이 메일로 보내드려요!)</div>
+          <div class="hint" id="emailHint">입력하신 이메일로 실제 6자리 인증번호가 발송돼요. (달리기 영상·기록도 이 메일로 보내드려요!)</div>
           <div id="emailError" class="hint" style="display:none; color:var(--warn); font-weight:700;">이메일 형식을 확인해 주세요. (예: example@email.com)</div>
         </div>
 
@@ -1799,6 +1850,7 @@ input:focus, select:focus, textarea:focus {
   </footer>
 </div>
 
+<script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js"></script>
 <script>
 // ------------------------------------------------------------------
 // 실운영 연동 설정 (구글 시트 Apps Script / PASS 본인인증 / 동물등록 API)
@@ -1878,6 +1930,10 @@ let otpCooldownId = null;
 let otpCooldownLeft = 0;
 let otpSending = false;
 let otpVerifying = false;
+let kakaoVerified = false;
+let kakaoId = '';
+let kakaoNickname = '';
+let kakaoChecking = false;
 let regFormatOk = false;
 let proofDataUrl = '';
 let regCheckResult = { status: '', badge: '', message: '', dog: null };
@@ -1966,6 +2022,9 @@ function updateEmailBadge() {
   if (emailVerified) {
     b.textContent = '🟢 이메일 인증 완료';
     b.className = 'status-pill status-ok';
+  } else if (kakaoVerified) {
+    b.textContent = '💛 카카오 인증됨';
+    b.className = 'status-pill status-gold';
   } else {
     b.textContent = '미인증';
     b.className = 'status-pill status-warn';
@@ -2753,9 +2812,14 @@ document.querySelectorAll('[data-next]').forEach(btn => {
       if (!ownerName) return showMsg('보호자 성함을 입력해 주세요.', 'err');
       if (ownerPhone.replace(/\D/g, '').length < 10) return showMsg('휴대폰 번호를 입력해 주세요.', 'err');
       const ownerEmail = emailValue();
-      if (!ownerEmail) { showMsg('이메일 주소를 입력해 주세요. 달리기 영상·기록도 이 이메일로 보내드려요.', 'err'); emailEl.focus(); return; }
-      if (!isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
-      if (!emailVerified || emailVerifiedValue !== ownerEmail.toLowerCase()) return showMsg('이메일 [인증번호 발송] → 6자리 인증 확인을 먼저 완료해 주세요.', 'err');
+      if (kakaoVerified) {
+        // 카카오 인증 완료 → 이메일 6자리 인증번호 생략. 이메일은 달리기 영상 수신용 선택(입력했다면 형식만 확인)
+        if (ownerEmail && !isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
+      } else {
+        if (!ownerEmail) { showMsg('이메일 주소를 입력해 주세요. 달리기 영상·기록도 이 이메일로 보내드려요.', 'err'); emailEl.focus(); return; }
+        if (!isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
+        if (!emailVerified || emailVerifiedValue !== ownerEmail.toLowerCase()) return showMsg('이메일 [인증번호 발송] → 6자리 인증 확인을 먼저 완료해 주세요.', 'err');
+      }
     } else if (target === 3) {
       const dogName = document.getElementById('dogName').value.trim();
       const dogBreed = document.getElementById('dogBreed').value.trim();
@@ -2788,9 +2852,13 @@ document.getElementById('submitBtn').addEventListener('click', () => {
 
   if (!ownerName) return showMsg('보호자 성함을 입력해 주세요.', 'err');
   if (ownerPhone.replace(/\D/g, '').length < 10) return showMsg('휴대폰 번호를 입력해 주세요.', 'err');
-  if (!ownerEmail) { setEmailError(false); return showMsg('이메일 주소를 입력해 주세요. 달리기 영상·기록도 이 이메일로 보내드려요.', 'err'); }
-  if (!isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
-  if (!emailVerified || emailVerifiedValue !== ownerEmail.toLowerCase()) return showMsg('이메일 [인증번호 발송] → 6자리 인증 확인을 먼저 완료해 주세요.', 'err');
+  if (kakaoVerified) {
+    if (ownerEmail && !isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
+  } else {
+    if (!ownerEmail) { setEmailError(false); return showMsg('이메일 주소를 입력해 주세요. 달리기 영상·기록도 이 이메일로 보내드려요.', 'err'); }
+    if (!isEmailValid(ownerEmail)) { setEmailError(true); return showMsg('이메일 주소 형식을 확인해 주세요. (예: example@email.com)', 'err'); }
+    if (!emailVerified || emailVerifiedValue !== ownerEmail.toLowerCase()) return showMsg('이메일 [인증번호 발송] → 6자리 인증 확인을 먼저 완료해 주세요.', 'err');
+  }
   if (!dogName || !dogBreed) return showMsg('반려견 이름과 견종을 입력해 주세요.', 'err');
 
   if (!document.getElementById('chkPrivacy').checked) return showMsg('필수 개인정보 이용동의가 필요합니다.', 'err');
@@ -2816,7 +2884,11 @@ document.getElementById('submitBtn').addEventListener('click', () => {
     ownerName,
     ownerPhone,
     ownerEmail,
-    emailVerified: true,
+    emailVerified: emailVerified === true,
+    kakaoVerified: kakaoVerified === true,
+    kakaoId: kakaoVerified ? kakaoId : '',
+    kakaoNickname: kakaoVerified ? kakaoNickname : '',
+    authMethod: kakaoVerified ? 'kakao' : 'email',
     dogName,
     dogBreed,
     size: selectedSize,
@@ -2925,7 +2997,8 @@ function renderPasses() {
       <div class="ticket-body">
         <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
           <span class="status-pill ${e.checkedIn ? 'status-ok' : 'status-gold'}">${e.checkedIn ? '입장 완료 (' + escapeHtml(e.checkedInAt) + ')' : '현장 입장 대기'}</span>
-          <span class="status-pill status-ok">🟢 이메일 인증됨</span>
+          ${e.kakaoVerified ? `<span class="status-pill status-ok">💛 카카오 인증됨${e.kakaoNickname ? ' · ' + escapeHtml(e.kakaoNickname) : ''}</span>` : ''}
+          ${e.emailVerified !== false ? '<span class="status-pill status-ok">🟢 이메일 인증됨</span>' : ''}
           <span class="status-pill ${e.regFormatOk || e.hasProof ? 'status-ok' : 'status-warn'}">${e.regFormatOk ? '등록번호 형식OK' : (e.hasProof ? '증빙 첨부됨' : '현장 칩 확인')}</span>
           ${regCheckPillHtml(e)}
           ${vaccinePillHtml(e)}
@@ -2959,6 +3032,170 @@ function renderPasses() {
 
 updateCount();
 updateEmailBadge();
+
+// ------------------------------------------------------------------
+// Step 1 · 카카오 1초 로그인 (Kakao JS SDK redirect 방식 + Apps Script 프록시 토큰 교환)
+//   - 프론트에는 JavaScript 공개 키만 사용. REST API 키는 Apps Script Script Properties 에만 있다.
+//   - 리다이렉트 복귀(?code=...) 시 sessionStorage 드래프트 복원 → history.replaceState 로 코드 제거
+//     → POST action=kakaoLogin (code, redirectUri) → 서버가 토큰 교환 + /v2/user/me 닉네임 반환
+// ------------------------------------------------------------------
+const KAKAO_JS_KEY = 'c158be4d395ccda56d409ee768ca2a7e';
+const KAKAO_REDIRECT_URI = 'https://works.petkodonia.com/rundogrun/';
+const STEP1_DRAFT_KEY = 'hayang_step1_draft_v1';
+
+function saveStep1Draft() {
+  try {
+    sessionStorage.setItem(STEP1_DRAFT_KEY, JSON.stringify({
+      ownerName: document.getElementById('ownerName').value || '',
+      ownerPhone: document.getElementById('ownerPhone').value || '',
+      ownerEmail: document.getElementById('ownerEmail').value || ''
+    }));
+  } catch (e) {}
+}
+
+function restoreStep1Draft() {
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem(STEP1_DRAFT_KEY) || 'null'); } catch (e) { d = null; }
+  if (!d || typeof d !== 'object') return false;
+  const nEl = document.getElementById('ownerName');
+  const pEl = document.getElementById('ownerPhone');
+  const eEl = document.getElementById('ownerEmail');
+  if (nEl && !nEl.value && d.ownerName) nEl.value = d.ownerName;
+  if (pEl && !pEl.value && d.ownerPhone) pEl.value = d.ownerPhone;
+  if (eEl && !eEl.value && d.ownerEmail) eEl.value = d.ownerEmail;
+  try { sessionStorage.removeItem(STEP1_DRAFT_KEY); } catch (e) {}
+  updateSigMeta();
+  return true;
+}
+
+function updateKakaoBadge() {
+  const kb = document.getElementById('kakaoAuthBadge');
+  if (kb) {
+    if (kakaoVerified) {
+      kb.textContent = '💛 카카오 인증 완료 · ' + (kakaoNickname || '카카오') + '님';
+      kb.className = 'status-pill status-ok';
+    } else if (kakaoChecking) {
+      kb.textContent = '카카오 확인 중...';
+      kb.className = 'status-pill status-gold';
+    } else {
+      kb.textContent = '미인증';
+      kb.className = 'status-pill status-warn';
+    }
+  }
+  const kbtn = document.getElementById('kakaoLoginBtn');
+  if (kbtn) {
+    if (kakaoChecking) {
+      kbtn.disabled = true;
+      kbtn.classList.remove('done');
+      kbtn.textContent = '카카오 인증 확인 중...';
+    } else if (kakaoVerified) {
+      kbtn.disabled = true;
+      kbtn.classList.add('done');
+      kbtn.textContent = '💛 카카오 인증 완료 · ' + (kakaoNickname || '카카오') + '님 ✓';
+    } else {
+      kbtn.disabled = false;
+      kbtn.classList.remove('done');
+      kbtn.textContent = '💬 카카오로 1초 시작';
+    }
+  }
+  const eh = document.getElementById('emailHint');
+  if (eh) {
+    eh.textContent = kakaoVerified
+      ? '카카오 인증을 마쳤어요. 이메일은 달리기 영상·기록 수신용(선택)이라 6자리 인증번호 없이도 다음 단계로 갑니다.'
+      : '입력하신 이메일로 실제 6자리 인증번호가 발송돼요. (달리기 영상·기록도 이 메일로 보내드려요!)';
+  }
+  const em = document.getElementById('emailReqMark');
+  if (em) em.style.display = kakaoVerified ? 'none' : '';
+  updateEmailBadge();
+}
+
+document.getElementById('kakaoLoginBtn').addEventListener('click', () => {
+  if (kakaoVerified || kakaoChecking) return;
+  clearMsg();
+  saveStep1Draft();
+  if (!window.Kakao || !window.Kakao.Auth || typeof window.Kakao.Auth.authorize !== 'function') {
+    showMsg('카카오 로그인을 불러오지 못했어요. 아래 이메일 인증번호로 진행해 주세요.', 'err');
+    return;
+  }
+  try {
+    window.Kakao.Auth.authorize({ redirectUri: KAKAO_REDIRECT_URI, scope: 'profile_nickname' });
+  } catch (e) {
+    showMsg('카카오 로그인을 시작하지 못했어요. 잠시 후 다시 시도하거나 이메일 인증번호로 진행해 주세요.', 'err');
+  }
+});
+
+['ownerName', 'ownerPhone', 'ownerEmail'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', saveStep1Draft);
+});
+
+async function handleKakaoRedirect() {
+  let u;
+  try { u = new URL(location.href); } catch (e) { return; }
+  const code = u.searchParams.get('code');
+  const errParam = u.searchParams.get('error');
+  if (!code && !errParam) return;
+
+  restoreStep1Draft();
+
+  // ?code=... 즉시 제거 — 1회용 인가 코드 재사용/새로고침 오류 방지
+  try {
+    u.searchParams.delete('code');
+    u.searchParams.delete('state');
+    u.searchParams.delete('error');
+    u.searchParams.delete('error_description');
+    const qs = u.searchParams.toString();
+    history.replaceState(null, '', u.pathname + (qs ? '?' + qs : '') + u.hash);
+  } catch (e) {}
+
+  if (errParam) {
+    showMsg('카카오 로그인이 취소되었어요. 다시 시도하거나 이메일 인증번호로 진행해 주세요.', 'err');
+    return;
+  }
+  if (!code) return;
+
+  kakaoChecking = true;
+  updateKakaoBadge();
+  let d = null;
+  try {
+    d = await fetchJsonWithTimeout(ANIMAL_PROXY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'kakaoLogin', code: code, redirectUri: KAKAO_REDIRECT_URI })
+    }, 25000);
+  } catch (e) { d = null; }
+  kakaoChecking = false;
+
+  if (d && d.ok && d.status === 'verified') {
+    kakaoVerified = true;
+    kakaoId = String(d.kakaoId || '');
+    kakaoNickname = String(d.nickname || '');
+    updateKakaoBadge();
+    showMsg('카카오 인증이 완료되었습니다' + (kakaoNickname ? ' · ' + kakaoNickname + '님' : '') + '.', 'ok');
+    return;
+  }
+  updateKakaoBadge();
+  if (d && d.status === 'not_configured') {
+    showMsg('카카오 로그인 서버 설정이 아직 끝나지 않았어요. 아래 이메일 인증번호로 진행해 주세요.', 'err');
+  } else if (d && d.status === 'expired_code') {
+    showMsg('카카오 인증 시간이 지났어요. [💬 카카오로 1초 시작]을 다시 눌러 주세요.', 'err');
+  } else {
+    showMsg((d && d.message) || '카카오 인증에 실패했어요. 다시 시도하거나 이메일 인증번호로 진행해 주세요.', 'err');
+  }
+}
+
+function initKakaoAuth() {
+  try {
+    if (window.Kakao && typeof window.Kakao.init === 'function'
+        && !(typeof window.Kakao.isInitialized === 'function' && window.Kakao.isInitialized())) {
+      window.Kakao.init(KAKAO_JS_KEY);
+    }
+  } catch (e) {}
+  updateKakaoBadge();
+  handleKakaoRedirect();
+}
+
+initKakaoAuth();
 </script>
 </body>
 </html>
